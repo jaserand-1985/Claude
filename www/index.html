@@ -2200,7 +2200,7 @@ function drawBossLimbs(dt) {
   for (let i = bossLimbs.length - 1; i >= 0; i--) if (bossLimbs[i].t > 8.5) bossLimbs.splice(i, 1);
 }
 function killZombie(z, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) {
-  z.dying = .0001; G.kills++; sfx.splat(z.x); z.mask = z.type === 'boss' ? z.mask || 0 : 0; // a boss dies without the limbs it already lost z.hitT = 0; z.flash = 0;
+  z.dying = .0001; G.kills++; sfx.splat(z.x); z.mask = z.type === 'boss' ? z.mask || 0 : 0; z.hitT = 0; z.flash = 0; // a boss dies without the limbs it already lost
   G.coinsRun += (z.type === 'brute' ? 4 : z.type === 'boss' ? 0 : 1) * G.st.coin;
   const sc = zScale(z), chest = .62 * sc;
   if (cause === 'fire') { // burned to death: no gore, a charred body and a column of smoke
