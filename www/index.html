@@ -1334,7 +1334,7 @@ function bloodMist(x, y, z, green) {
 
 /* ================= maps: streets and ground ================= */
 // Each map has its own sky, fog, light, road surface, ground and scenery. Scenery models are CC0 Quaternius kits
-// (Downtown City MegaKit, Stylized Nature MegaKit, Street Pack), shrunk for phones by tools/scenery.
+// (Downtown City MegaKit, Stylized Nature MegaKit, Street Pack), trimmed for phones by tools/scenery, with their textures shared in scenery/tex.
 function groundTex(base, specks, draw) { const t = canvasTex(256, 256, (g, w, h) => { g.fillStyle = base; g.fillRect(0, 0, w, h); for (const [c, n, a] of specks) for (let i = 0; i < n; i++) { g.fillStyle = c; g.globalAlpha = rand(a * .4, a); g.fillRect(Math.random() * w, Math.random() * h, rand(1, 4), rand(1, 4)); } g.globalAlpha = 1; if (draw) draw(g, w, h); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
 const GROUND = {
   grass: groundTex('#58743a', [['#6f8f45', 2500, .7], ['#3e5528', 1800, .6], ['#8aa35a', 500, .5]], g => { g.strokeStyle = 'rgba(40,60,20,.35)'; for (let i = 0; i < 400; i++) { const x = rand(0, 256), y = rand(0, 256); g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-2, 2), y - rand(3, 7)); g.stroke(); } }),
@@ -1358,11 +1358,33 @@ const ROADS = {
 };
 const CHUNK = 50, Z_MIN = ROAD_Z0 - ROAD_LEN - 40;
 const glbCache = {};
+// scenery textures (tools/scenery/textures.py): a model's materials name their colour, normal and roughness maps, and each
+// map is loaded once however many models share it (the trees their bark, the buildings their brick and trim)
+const sceneryTexs = {};
+const sceneryTex = (name, srgb) => name ? sceneryTexs[name] ||= texLoader.loadAsync(`scenery/tex/${name}.webp`).then(t => {
+  t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; }, () => null) : null;
+async function dressScenery(m) {
+  const T = m.userData.tex; if (!T) return;
+  const [map, nrm, orm] = await Promise.all([sceneryTex(T.map, true), hiQ && sceneryTex(T.normal), hiQ && sceneryTex(T.orm)]); // LOW: colour only
+  m.map = map || null;
+  if (nrm) { m.normalMap = nrm; m.normalScale.set(1, -1); } // glTF normal maps on meshes without tangents (as three's GLTFLoader sets them)
+  if (orm) { m.roughnessMap = m.metalnessMap = m.aoMap = orm; m.aoMapIntensity = .85; }
+  else if (T.orm) { m.roughness = .85; m.metalness = 0; } // its roughness and metalness come from the map it is going without
+  if (T.alpha) m.alphaToCoverage = true; // leaf edges smoothed by the multisampling instead of cut hard
+  m.needsUpdate = true;
+}
 function loadGLB(name) {
-  return glbCache[name] ||= new Promise((res, rej) => new GLTFLoader().load(`scenery/${name}.glb`, g => {
+  return glbCache[name] ||= new Promise((res, rej) => new GLTFLoader().load(`scenery/${name}.glb`, async g => {
     const root = g.scene; root.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(root);
-    const off = new THREE.Matrix4().makeTranslation(-(bx.min.x + bx.max.x) / 2, -bx.min.y, -(bx.min.z + bx.max.z) / 2), parts = [];
-    root.traverse(o => { if (o.isMesh) parts.push({ geo: o.geometry, mat: o.material, m: off.clone().multiply(o.matrixWorld) }); });
+    const off = new THREE.Matrix4().makeTranslation(-(bx.min.x + bx.max.x) / 2, -bx.min.y, -(bx.min.z + bx.max.z) / 2), parts = [], mats = new Set();
+    root.traverse(o => { if (!o.isMesh) return; const m = off.clone().multiply(o.matrixWorld); [].concat(o.material).forEach(x => mats.add(x));
+      if (!Array.isArray(o.material) || !o.geometry.groups.length) { parts.push({ geo: o.geometry, mat: o.material, m }); return; }
+      for (const gr of o.geometry.groups) { // one part per material (a multi-material mesh draws once per material anyway), so a tint can pick out the brick alone
+        const geo = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) geo.setAttribute(k, o.geometry.attributes[k]);
+        geo.setIndex(o.geometry.index); geo.setDrawRange(gr.start, gr.count); geo.boundingSphere = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere);
+        parts.push({ geo, mat: o.material[gr.materialIndex], m });
+      } });
+    await Promise.all([...mats].map(dressScenery));
     res({ parts, size: bx.getSize(new THREE.Vector3()) });
   }, undefined, rej));
 }
@@ -1373,7 +1395,11 @@ const brickTex = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#7a3b2c'; g.f
   for (let y = 10; y < h - 6; y += 22) for (let x = 8; x < w - 8; x += 24) { g.fillStyle = '#d8cdb8'; g.fillRect(x - 2, y - 2, 18, 16); g.fillStyle = Math.random() < .4 ? '#38506a' : '#22303f'; g.fillRect(x, y, 14, 12); } });
 const proxyMats = {};
 // place a model many times; instances are grouped into 50 m chunks so far chunks are culled
-function place(grp, model, list, { cast = false, tint = null, tintColors = null, lod = null } = {}) {
+// tintColors(t): a colour per instance, for parts flagged tint or whose material name matches tintMat; vary: every instance a
+// touch lighter or darker, warmer or cooler, so a row of the same tree or building does not read as copies
+const _vc = new THREE.Color();
+function varyColor(t, v) { if (!t.vc) { const a = rand(-v, v * .6), h = rand(-v, v) * .45; t.vc = [1 + a + h, 1 + a + h * .2, 1 + a - h]; } return _vc.setRGB(...t.vc); }
+function place(grp, model, list, { cast = false, tint = null, tintColors = null, tintMat = null, vary = 0, lod = null } = {}) {
   const chunks = new Map();
   for (const t of list) { const k = Math.floor(t.z / CHUNK); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(t); }
   for (const [k, items] of chunks) {
@@ -1386,8 +1412,10 @@ function place(grp, model, list, { cast = false, tint = null, tintColors = null,
     }
     for (const p of model.parts) {
     let mat = p.mat; if (tint) { mat = [].concat(p.mat).map(m => { const c = m.clone(); c.color = c.color.clone().multiply(new THREE.Color(tint)); return c; }); if (mat.length === 1) mat = mat[0]; }
-    const im = new THREE.InstancedMesh(p.geo, mat, items.length);
-    items.forEach((t, i) => { _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)); _sv.set(t.s || 1, (t.s || 1) * (t.sy || 1), t.s || 1); _m.compose(_v.set(t.x, t.y || 0, t.z), _q, _sv).multiply(p.m); im.setMatrixAt(i, _m); if (tintColors && p.tint) im.setColorAt(i, tintColors(t)); });
+    const im = new THREE.InstancedMesh(p.geo, mat, items.length), tinted = tintColors && (p.tint || (tintMat && tintMat.test([].concat(p.mat)[0].name || '')));
+    items.forEach((t, i) => { _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)); _sv.set(t.s || 1, (t.s || 1) * (t.sy || 1), t.s || 1); _m.compose(_v.set(t.x, t.y || 0, t.z), _q, _sv).multiply(p.m); im.setMatrixAt(i, _m);
+      if (tinted) im.setColorAt(i, tintColors(t)); else if (vary) im.setColorAt(i, varyColor(t, vary)); });
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere(); im.receiveShadow = true; im.castShadow = cast; grp.add(im); if (entry) entry.detail.push(im);
     }
   }
@@ -1428,6 +1456,7 @@ async function roadMat(kind) {
 const along = (step, fn, z0 = ROAD_Z0 + 20) => { const l = []; for (let z = z0; z > Z_MIN; z -= step) fn(z, l); return l; };
 const dens = () => hiQ ? 1 : .6;
 
+const BRICKS = [[1, 1, 1], [1, 1, 1], [.72, .7, .68], [1.28, 1.42, 1.45], [.9, .74, .6], [1.1, 1.22, 1.12], [.6, .6, .64]]; // brick multipliers (linear)
 async function buildDowntown(grp) {
   const [med, small, light, traffic, stop, bollard, planter] = await Promise.all(['Building_Medium_2_001', 'Building_Small_1', 'Streetlight_Single', 'TrafficLight', 'Sign_Stop', 'Prop_Bollard', 'Prop_Planter_Single'].map(loadGLB));
   await groundPlane(grp, 'concrete', 120, 6, -.05);
@@ -1448,7 +1477,8 @@ async function buildDowntown(grp) {
       const big = Math.random() < .55, mdl = big ? med : small, wid = mdl.size.x, dep = mdl.size.z;
       z -= wid / 2; (big ? lm : ls).push({ x: s * (HALF + 6.2 + dep / 2), z, ry: s < 0 ? Math.PI / 2 : -Math.PI / 2 }); z -= wid / 2 + rand(.3, 2.5);
     }
-    place(grp, med, lm, { lod: { dist: 85, shape: 'box' } }); place(grp, small, ls, { lod: { dist: 85, shape: 'box' } });
+    const brick = t => _vc.setRGB(...(t.bc ||= pick(BRICKS))); // each building its own brick: soot-dark, brown, pale, the kit's red
+    place(grp, med, lm, { lod: { dist: 85, shape: 'box' }, tintColors: brick, tintMat: /Brick/, vary: .07 }); place(grp, small, ls, { lod: { dist: 85, shape: 'box' }, tintColors: brick, tintMat: /Brick/, vary: .07 });
   }
   place(grp, light, along(22, (z, l) => { for (const s of [-1, 1]) l.push({ x: s * (HALF + .7), z: z + (s > 0 ? 11 : 0), ry: s < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1.6 }); }));
   place(grp, traffic, along(95, (z, l) => l.push({ x: HALF + .8, z: z - 30, ry: -Math.PI / 2, s: 1.5 })));
@@ -1469,8 +1499,8 @@ async function buildForest(grp) {
   shoulder.position.set(0, -.015, ROAD_Z0 - ROAD_LEN / 2); shoulder.receiveShadow = true; grp.add(shoulder);
   const trees = { Pine_1: [], Pine_2: [], CommonTree_1: [], CommonTree_2: [], Birch_1: [] }, kinds = Object.keys(trees);
   along(6.5 / dens(), (z, l) => { for (const s of [-1, 1]) { trees[pick(kinds)].push({ x: s * rand(HALF + 3.5, HALF + 9), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.9, 1.35) }); if (Math.random() < .45) trees[pick(['Pine_1', 'Pine_2'])].push({ x: s * rand(HALF + 11, 34), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(1.3, 2.1) }); } });
-  for (const k of kinds) place(grp, M[k], trees[k], { lod: k.startsWith('Pine') ? { dist: 70, shape: 'cone', color: '#2f4a2a', w: .8 } : { dist: 70, shape: 'blob', color: k === 'Birch_1' ? '#8a9a4a' : '#6b5a2e', w: .85, h: .9 } });
-  const near = (mdl, every, x0, x1, s0, s1) => place(grp, mdl, along(every / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) l.push({ x: s * rand(x0, x1), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(s0, s1) }); }));
+  for (const k of kinds) place(grp, M[k], trees[k], { vary: .16, lod: k.startsWith('Pine') ? { dist: 70, shape: 'cone', color: '#2f4a2a', w: .8 } : { dist: 70, shape: 'blob', color: k === 'Birch_1' ? '#8a9a4a' : '#6b5a2e', w: .85, h: .9 } });
+  const near = (mdl, every, x0, x1, s0, s1) => place(grp, mdl, along(every / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) l.push({ x: s * rand(x0, x1), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(s0, s1) }); }), { vary: .14 });
   near(M.Bush_Common, 7, HALF + 1.6, HALF + 4, .7, 1.1); near(M.Bush_Large, 16, HALF + 2.5, HALF + 7, .6, 1); near(M.Fern_1, 9, HALF + 1.5, HALF + 5, .25, .4);
   near(M.Rock_Medium_1, 14, HALF + 1.8, HALF + 8, .3, .7); near(M.Rock_Big_1, 45, HALF + 6, 20, .5, 1); near(M.Grass_Common_Tall, 3, HALF + .9, HALF + 3.5, .8, 1.3);
   // a few abandoned cars pulled off onto the shoulder
@@ -1486,12 +1516,12 @@ async function buildDesert(grp) {
   instStatic(dune, sandMat, along(18, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .8) l.push([s * rand(16, 70), -rand(2, 6), z, [rand(10, 22), rand(4, 9), rand(10, 22)], rand(0, 3)]); }), grp);
   instStatic(mesa, mesaMat, along(60, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) { const h = rand(18, 40); l.push([s * rand(90, 160), h / 2 - 2, z, [rand(14, 30), h, rand(14, 30)], rand(0, 3)]); } }), grp);
   const T = '#e6a874';
-  place(grp, M.Rock_Big_1, along(30 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .6) l.push({ x: s * rand(HALF + 5, 26), z, ry: rand(0, TAU), s: rand(.6, 1.6) }); }), { tint: T });
-  place(grp, M.Rock_Medium_1, along(12 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 14), z, ry: rand(0, TAU), s: rand(.4, .9) }); }), { tint: T });
-  place(grp, M.Rock_Medium_2, along(15 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 18), z, ry: rand(0, TAU), s: rand(.4, 1) }); }), { tint: T });
+  place(grp, M.Rock_Big_1, along(30 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .6) l.push({ x: s * rand(HALF + 5, 26), z, ry: rand(0, TAU), s: rand(.6, 1.6) }); }), { vary: .12, tint: T });
+  place(grp, M.Rock_Medium_1, along(12 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 14), z, ry: rand(0, TAU), s: rand(.4, .9) }); }), { vary: .12, tint: T });
+  place(grp, M.Rock_Medium_2, along(15 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 18), z, ry: rand(0, TAU), s: rand(.4, 1) }); }), { vary: .12, tint: T });
   place(grp, M.DeadTree_1, along(55, (z, l) => l.push({ x: pick([-1, 1]) * rand(HALF + 5, 22), z, ry: rand(0, TAU), s: rand(.5, .8) })), { tint: '#c9b8a0' });
   place(grp, M.DeadTree_2, along(70, (z, l) => l.push({ x: pick([-1, 1]) * rand(HALF + 6, 25), z, ry: rand(0, TAU), s: rand(.5, .8) })), { tint: '#c9b8a0' });
-  place(grp, M.Bush_Common, along(9 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 1.5, 12), z, ry: rand(0, TAU), s: rand(.35, .6) }); }), { tint: '#b59a58' });
+  place(grp, M.Bush_Common, along(9 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 1.5, 12), z, ry: rand(0, TAU), s: rand(.35, .6) }); }), { vary: .12, tint: '#b59a58' });
   // guard rails and telephone poles with sagging wires
   const railMat = std('#a9adb2', { metalness: .5, roughness: .4 }), wood = std('#6b4b2e', { roughness: .9 });
   for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, ROAD_LEN), railMat); r.position.set(s * (HALF + .55), .62, ROAD_Z0 - ROAD_LEN / 2); grp.add(r); }
@@ -1508,7 +1538,7 @@ async function buildDeadWoods(grp) {
   await groundPlane(grp, 'deadgrass', 300, 8);
   const trees = { TwistedTree_1: [], DeadTree_1: [], DeadTree_2: [] };
   along(8.5 / dens(), (z, l) => { for (const s of [-1, 1]) { trees[pick(['DeadTree_1', 'DeadTree_2', 'DeadTree_1'])].push({ x: s * rand(HALF + 3, HALF + 11), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.7, 1.1) }); if (Math.random() < .35) trees.TwistedTree_1.push({ x: s * rand(HALF + 12, 30), z, ry: rand(0, TAU), s: rand(.6, .9) }); } });
-  for (const k in trees) place(grp, M[k], trees[k], { tint: k === 'TwistedTree_1' ? '#8a7a8a' : '#9a8f86', lod: { dist: 60, shape: 'cone', color: '#2a2226', w: .35, h: .9 } });
+  for (const k in trees) place(grp, M[k], trees[k], { vary: .14, tint: k === 'TwistedTree_1' ? '#8a7a8a' : '#9a8f86', lod: { dist: 60, shape: 'cone', color: '#2a2226', w: .35, h: .9 } });
   place(grp, M.Rock_Medium_1, along(10, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 1.5, 10), z, ry: rand(0, TAU), s: rand(.3, .7) }); }), { tint: '#8c8494' });
   place(grp, M.Bush_Large, along(14 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 9), z, ry: rand(0, TAU), s: rand(.5, .8) }); }), { tint: '#6b5a4a' });
   // a roadside graveyard: tombstones and a crooked iron fence
