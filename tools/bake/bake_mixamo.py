@@ -46,13 +46,20 @@ if tris > MAX_TRIS:
         o.modifiers.move(o.modifiers.find(d.name), 0)  # decimate before the armature, so topology is the same every frame
 
 # body-part groups for dismemberment: 0 torso, 1 head, 2/3 arms, 4/5 legs
-def group_of(bone):
-    k = bone_key(bone)
+def _group(k):  # a Mixamo bone's group, or None for a bone that isn't one (a Sketchfab model's own claw, finger or eyelid bones)
     if k.startswith(('Head', 'Neck')) or k.endswith('Eye'): return 1
     side = 2 if k.startswith('Left') else 3 if k.startswith('Right') else 0
     if side and any(s in k for s in ('Shoulder', 'Arm', 'Hand')): return side
     if side and any(s in k for s in ('UpLeg', 'Leg', 'Foot', 'Toe')): return side + 2
-    return 0
+    if k.startswith(('Hips', 'Spine')): return 0
+    return None
+def group_of(bone):  # extra bones take the group of their nearest Mixamo ancestor, so a claw rigged under RightHand comes off with that arm
+    b = arm.data.bones.get(bone)
+    while b is not None:
+        g = _group(bone_key(b.name))
+        if g is not None: return g
+        b = b.parent
+    g = _group(bone_key(bone)); return 0 if g is None else g
 
 # ---- load animation clips onto the character's skeleton
 clips = []
