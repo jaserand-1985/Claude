@@ -533,7 +533,7 @@ function renderFrame() {
     U.tAO.value = post.ao.texture;
   }
   if (gfx !== 'low') U.tBloom.value = renderBloom(post.rt.texture);
-  U.exposure.value = renderer.toneMappingExposure; U.time.value = performance.now() / 1000;
+  U.exposure.value = renderer.toneMappingExposure * (G && G.fps ? 1 - .24 * G.fps.k : 1); U.time.value = performance.now() / 1000; // the first-person boss fight has its own key light: back off the map brightening there
   post.quad.material = fin; renderer.setRenderTarget(null); post.quad.render(renderer);
 }
 function resize() {
