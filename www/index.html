@@ -140,7 +140,7 @@ h2{font-family:var(--display);font-size:clamp(30px,9vw,40px);margin:0;color:var(
     <div class="credlist">
       <p><b>Boss and zombie models</b> from Sketchfab, used under the Sketchfab Standard license:</p>
       <p>The Butcher: "Horror Maniac with Knife" by loundzzz<br>The Crawler: "Scary Monster" by L. (A2555)<br>The Flayed: "Undead" by Regulator<br>The Axeman: "Zombie" by David Glynch<br>The Abomination: "Mutant Monster" by raydev<br>Punk and Clerk zombies: "spiky haired male zombie" and "male office worker zombie character" by PJ8080!<br>Lurker zombie: "Zombie" by L. (A2555)<br>The Mutagen: "William Birkin Stage" by Vasian-Digital3D (fan model)</p>
-      <p><b>Boss arena:</b> "old factory FREE" by dasy444 (Sketchfab Standard license)</p>
+      <p><b>Factory District and its boss arena:</b> "old factory FREE" by dasy444 (Sketchfab Standard license)</p>
       <p>Squad and other zombies: Mixamo characters and animations, and Quaternius (CC0). Scenery: Quaternius (CC0). Sounds: CC0 recordings, see audio/CREDITS.md.</p>
     </div>
     <button class="btn" id="creditsClose">BACK</button>
@@ -1405,7 +1405,7 @@ function place(grp, model, list, { cast = false, tint = null, tintColors = null,
   for (const [k, items] of chunks) {
     const entry = lod ? { z: (k + .5) * CHUNK, dist: lod.dist, detail: [], proxy: [] } : null;
     if (lod) {
-      const key = lod.shape + lod.color; const mat = proxyMats[key] ||= lod.shape === 'box' ? std('#ffffff', { map: brickTex, roughness: .9 }) : std(lod.color, { flatShading: true, roughness: .9 });
+      const key = lod.shape + lod.color; const mat = proxyMats[key] ||= lod.shape === 'box' && !lod.color ? std('#ffffff', { map: brickTex, roughness: .9 }) : std(lod.color, { flatShading: true, roughness: .9 });
       const im = new THREE.InstancedMesh(PROXY_GEO[lod.shape], mat, items.length), sz = model.size;
       items.forEach((t, i) => { const sc = t.s || 1; _q.setFromEuler(_e.set(0, t.ry || 0, 0)); _sv.set(sz.x * sc * (lod.w || 1), sz.y * sc * (lod.h || 1), sz.z * sc * (lod.w || 1)); im.setMatrixAt(i, _m.compose(_v.set(t.x, (t.y || 0) + (lod.y || 0) * sz.y * sc, t.z), _q, _sv)); });
       im.computeBoundingSphere(); im.visible = false; grp.add(im); entry.proxy.push(im); lodChunks.push(entry);
@@ -1413,7 +1413,7 @@ function place(grp, model, list, { cast = false, tint = null, tintColors = null,
     for (const p of model.parts) {
     let mat = p.mat; if (tint) { mat = [].concat(p.mat).map(m => { const c = m.clone(); c.color = c.color.clone().multiply(new THREE.Color(tint)); return c; }); if (mat.length === 1) mat = mat[0]; }
     const im = new THREE.InstancedMesh(p.geo, mat, items.length), tinted = tintColors && (p.tint || (tintMat && tintMat.test([].concat(p.mat)[0].name || '')));
-    items.forEach((t, i) => { _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)); _sv.set(t.s || 1, (t.s || 1) * (t.sy || 1), t.s || 1); _m.compose(_v.set(t.x, t.y || 0, t.z), _q, _sv).multiply(p.m); im.setMatrixAt(i, _m);
+    items.forEach((t, i) => { _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)); _sv.set((t.s || 1) * (t.sx || 1), (t.s || 1) * (t.sy || 1), (t.s || 1) * (t.sz || 1)); _m.compose(_v.set(t.x, t.y || 0, t.z), _q, _sv).multiply(p.m); im.setMatrixAt(i, _m);
       if (tinted) im.setColorAt(i, tintColors(t)); else if (vary) im.setColorAt(i, varyColor(t, vary)); });
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.computeBoundingSphere(); im.receiveShadow = true; im.castShadow = cast; grp.add(im); if (entry) entry.detail.push(im);
@@ -1552,15 +1552,124 @@ async function buildDeadWoods(grp) {
   placeCars(grp, carList([-(HALF + 1.6), HALF + 1.6], 80).map(c => Object.assign(c, { col: '#2a2420' })));
 }
 
+// Factory District: the road runs between halls cut from the boss arena's factory (tools/scenery/factory_parts.js), open ends to
+// the street and dark inside, with tank farms, stacked shipping containers, pipe racks, chain-link fence, oil drums, sodium
+// lamps and smokestacks in the haze. The level ends in the factory itself (arena: true).
+const paintTex = canvasTex(256, 256, (g, w, h) => { // painted steel: plates, seams, rust running down from them
+  g.fillStyle = '#cdcac2'; g.fillRect(0, 0, w, h); speckle(g, w, h, 2200, .07);
+  for (let y = 0; y < h; y += 64) { g.fillStyle = 'rgba(40,36,32,.45)'; g.fillRect(0, y, w, 2); for (let x = (y / 64 % 2) * 64; x < w; x += 128) g.fillRect(x, y, 2, 64); }
+  for (let i = 0; i < 34; i++) { const x = rand(0, w), y = Math.floor(rand(0, 4)) * 64 + 2, l = rand(10, 60), gr = g.createLinearGradient(0, y, 0, y + l);
+    gr.addColorStop(0, `rgba(118,62,28,${rand(.25, .6)})`); gr.addColorStop(1, 'rgba(118,62,28,0)'); g.fillStyle = gr; g.fillRect(x, y, rand(1.5, 4), l); }
+  g.fillStyle = 'rgba(60,50,40,.25)'; g.fillRect(0, h - 26, w, 26); });
+paintTex.wrapS = paintTex.wrapT = THREE.RepeatWrapping;
+const fenceTex = canvasTex(64, 64, (g, w, h) => { g.strokeStyle = 'rgba(176,180,184,1)'; g.lineWidth = 2.2; g.beginPath();
+  for (let k = -64; k <= 128; k += 16) { g.moveTo(k, 0); g.lineTo(k + 64, 64); g.moveTo(k + 64, 0); g.lineTo(k, 64); } g.stroke(); });
+fenceTex.wrapS = fenceTex.wrapT = THREE.RepeatWrapping;
+const stackTex = canvasTex(32, 256, (g, w, h) => { g.fillStyle = '#8d8a84'; g.fillRect(0, 0, w, h); speckle(g, w, h, 500, .1);
+  for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? '#d8d2c8' : '#a8342a'; g.fillRect(0, k * 9, w, 9); }
+  const gr = g.createLinearGradient(0, 0, 0, 30); gr.addColorStop(0, 'rgba(20,18,16,.85)'); gr.addColorStop(1, 'rgba(20,18,16,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, 30); }); // soot at the mouth
+const TANK_COLS = ['#e4e0d6', '#d2d6d2', '#b9c4b0', '#c9b8a2', '#9fa7ad'], DRUM_COLS = ['#2f4f86', '#8a2a22', '#6b6f2e', '#9a7a2a', '#ffffff', '#3d3a36'];
+function instColor(geo, mat, list, grp) { // instStatic with a colour per instance: [x, y, z, [sx, sy, sz], ry, colour, rx]
+  const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
+  list.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.rotation.set(p[6] || 0, p[4] || 0, 0); o.scale.set(...(p[3] || [1, 1, 1])); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, _c.set(p[5] || '#ffffff')); });
+  m.instanceColor.needsUpdate = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); return m;
+}
+function partBox(p) { // a part's own triangles (its slice of a shared geometry), in model space
+  const g = p.geo, pos = g.attributes.position, idx = g.index, b = new THREE.Box3(), n = (idx ? idx.count : pos.count);
+  for (let i = g.drawRange.start, e = Math.min(n, g.drawRange.start + g.drawRange.count); i < e; i++) b.expandByPoint(_v.fromBufferAttribute(pos, idx ? idx.getX(i) : i));
+  return b.applyMatrix4(p.m);
+}
+async function buildIndustrial(grp) {
+  const names = ['factory_hall', 'container_orange', 'container_grey', 'container_blue', 'Streetlight_Single'];
+  const [hall, cO, cG, cB, light] = await Promise.all(names.map(loadGLB)), rust = await sceneryTex('factory_M003', true);
+  for (const p of hall.parts) arenaMat(p.mat, true); // dark inside unless a face looks out, grime along the walls, the ceiling tubes lit
+  await groundPlane(grp, 'concrete', 340, 7, -.05);
+  const curbMat = std('#8f8d89', { roughness: .85 });
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.25, .22, ROAD_LEN + 120), curbMat); c.position.set(s * (HALF + .12), .11, ROAD_Z0 - ROAD_LEN / 2); c.receiveShadow = true; grp.add(c); }
+  // a phone held upright sees only about 11 m either side of the road 30 m ahead, so the street is built close in: every lot
+  // has a hall, its open end to the road, either right at the kerb or set back behind a tank farm or a container yard
+  const halls = [], tanks = [], domes = [], boxes = { o: [], g: [], b: [] }, drums = [], racks = [], fenceRuns = [];
+  const yard = (s, z0, len, x0, cols) => { // a grid of container stacks, one to three high, lengthwise along the road
+    for (let c = 0; c < cols; c++) for (let zz = z0 + len / 2 - 3.3; zz > z0 - len / 2 + 3; zz -= 6.6) {
+      if (Math.random() < .3) continue; const h = 1 + (Math.random() * 3 | 0), x = s * (x0 + 1.3 + c * 2.75), ry = (Math.random() < .5 ? 0 : Math.PI) + rand(-.03, .03);
+      for (let k = 0; k < h; k++) boxes[pick(['o', 'g', 'g', 'b'])].push({ x: x + rand(-.12, .12), y: k * 2.54, z: zz + rand(-.25, .25), ry: ry + rand(-.02, .02), s: 3.85, sz: 1.15 });
+    } };
+  const drumsAt = (x, z, n) => { for (let i = 0; i < n; i++) { const a = rand(0, TAU), r = rand(0, 1.2), down = Math.random() < .15, col = pick(DRUM_COLS);
+    drums.push(down ? [x + Math.cos(a) * r, .3, z + Math.sin(a) * r, [1, 1, 1], rand(0, TAU), col, Math.PI / 2] : [x + Math.cos(a) * r, .44, z + Math.sin(a) * r, [1, 1, 1], rand(0, TAU), col]); } };
+  for (const s of [-1, 1]) {
+    for (let z = ROAD_Z0 + 20 - (s > 0 ? 0 : 26); z > Z_MIN + 20;) {
+      const HS = rand(1.9, 2.5), HW = 20.7 * HS, HD = 32.6 * HS, zc = z - HW / 2, r = Math.random(); // this hall's scale, frontage and depth
+      const back = r < .5 ? 0 : 16; // a hall at the kerb, or set back behind a yard
+      halls.push({ x: s * (HALF + 6 + back + HD / 2), z: zc, ry: (s > 0 ? -Math.PI / 2 : Math.PI / 2) + rand(-.03, .03), s: HS });
+      if (!back) { // the apron in front of the open doors: drums, a parked container
+        if (Math.random() < .7) drumsAt(s * (HALF + rand(2.6, 4.5)), zc + rand(-HW / 3, HW / 3), 3 + (Math.random() * 5 * dens() | 0));
+        if (Math.random() < .4) yard(s, zc + pick([-1, 1]) * HW / 3, 8, HALF + 2.2, 1);
+      } else if (r < .78) { // a tank farm behind the fence, a pipe rack running along it
+        for (let zz = zc + HW / 2 - 7; zz > zc - HW / 2 + 5;) { const R = rand(3.2, 5.2), H = rand(7, 13), x = s * (HALF + 5.4 + R + rand(0, 15 - 2 * R)), col = pick(TANK_COLS);
+          tanks.push([x, 0, zz - R, [R, H, R], rand(0, TAU), col]); domes.push([x, H, zz - R, [R * 1.01, R * .26, R * 1.01], 0, col]); zz -= 2 * R + rand(1.5, 4); }
+        racks.push([s, zc + HW / 2, HW]); fenceRuns.push([s, zc + HW / 2, HW]);
+      } else { yard(s, zc, HW - 4, HALF + 3.2, 3 + (Math.random() * 3 | 0)); fenceRuns.push([s, zc + HW / 2, HW]); if (Math.random() < .5) drumsAt(s * (HALF + 3.4), zc + rand(-HW / 3, HW / 3), 4); }
+      z -= HW + rand(3, 10);
+    }
+  }
+  place(grp, hall, halls, { vary: .1, lod: { dist: 95, shape: 'box', color: '#55524c', w: .97, h: .7 } });
+  place(grp, cO, boxes.o, { vary: .12 }); place(grp, cG, boxes.g, { vary: .12 }); place(grp, cB, boxes.b, { vary: .12 });
+  const paint = (rx, ry, o = {}) => { const t = paintTex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return std('#ffffff', Object.assign({ map: t, roughness: .62, metalness: .35 }, o)); };
+  const tankMat = paint(4, 2);
+  instColor(new THREE.CylinderGeometry(1, 1, 1, 28, 1).translate(0, .5, 0), tankMat, tanks, grp);
+  instColor(new THREE.SphereGeometry(1, 28, 6, 0, TAU, 0, Math.PI / 2), tankMat, domes, grp);
+  // steel ladders up the tanks, and a ring of railing round each roof
+  const railMat = std('#2a2826', { metalness: .6, roughness: .5 });
+  const ladders = tanks.map(t => { const a = t[4]; return [t[0] + Math.cos(a) * (t[3][0] + .14), 0, t[2] + Math.sin(a) * (t[3][0] + .14), [1, t[3][1] + .9, 1], -a + Math.PI / 2]; });
+  instStatic(mergeGeos([box(.06, 1, .06, -.25, .5, 0), box(.06, 1, .06, .25, .5, 0)]), railMat, ladders, grp);
+  instStatic(new THREE.BoxGeometry(.5, .04, .04), railMat, ladders.flatMap(l => { const out = []; for (let y = .3; y < l[3][1]; y += .32) out.push([l[0], y, l[2], [1, 1, 1], l[4]]); return out; }), grp);
+  instStatic(new THREE.TorusGeometry(1, .03, 4, 36).rotateX(Math.PI / 2), railMat, tanks.map(t => [t[0], t[3][1] + .9, t[2], [t[3][0] * .92, 1, t[3][0] * .92]]), grp);
+  // oil drums: rusted steel under their paint
+  const dr = rust.clone(); dr.repeat.set(1, 1); dr.needsUpdate = true;
+  instColor(new THREE.CylinderGeometry(.29, .29, .88, 16, 1), std('#ffffff', { map: dr, roughness: .6, metalness: .45 }), drums, grp);
+  // pipe racks along the tank farms: steel frames every 8 m carrying three pipes
+  const rackX = HALF + 3.6, frames = [], pipes = [];
+  for (const [s, z0, len] of racks) { for (let zz = z0 - 3; zz > z0 - len + 2; zz -= 8) frames.push([s * rackX, 0, zz]);
+    [[-.55, .3, '#c9a227'], [.05, .2, '#9aa3aa'], [.6, .42, '#b8b2a8']].forEach(([dx, r, col]) => pipes.push([s * (rackX + dx), 4.95 + r, z0 - len / 2, [r, r, len], 0, col])); }
+  if (frames.length) { instStatic(mergeGeos([box(.24, 4.95, .24, -.95, 2.47, 0), box(.24, 4.95, .24, .95, 2.47, 0), box(2.3, .24, .3, 0, 4.83, 0), new THREE.BoxGeometry(.1, 2.5, .1).rotateZ(.66).translate(0, 3.55, 0)]), railMat, frames, grp);
+    instColor(new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).rotateX(Math.PI / 2), paint(2, 30, { side: THREE.DoubleSide }), pipes, grp); }
+  // chain-link fence in front of the yards and tank farms
+  const fenceMat = new THREE.MeshStandardMaterial({ map: fenceTex, alphaTest: .4, alphaToCoverage: true, side: THREE.DoubleSide, metalness: .6, roughness: .45, color: '#b4b8bc' });
+  fenceTex.repeat.set(12 / 1.1, 2.3 / 1.1);
+  const fences = [], posts = [];
+  for (const [s, z0, len] of fenceRuns) for (let z = z0; z > z0 - len + 6; z -= 12) { if (Math.random() < .12) continue; fences.push([s * (HALF + 2.3), 1.15, z - 6]); for (let k = 0; k < 12; k += 3) posts.push([s * (HALF + 2.3), 1.25, z - k]); }
+  instStatic(new THREE.PlaneGeometry(12, 2.3).rotateY(Math.PI / 2), fenceMat, fences, grp);
+  instStatic(new THREE.CylinderGeometry(.045, .045, 2.5, 6), railMat, posts, grp);
+  instStatic(new THREE.CylinderGeometry(.03, .03, 12, 5).rotateX(Math.PI / 2), railMat, fences.map(f => [f[0], 2.32, f[2]]), grp);
+  // smokestacks in the haze, a red aircraft lamp on each
+  const stacks = []; for (let z = ROAD_Z0 - rand(20, 80), k = 0; z > Z_MIN; z -= rand(110, 170), k++) { const s = k % 2 ? 1 : -1, h = rand(45, 72), r = rand(2.2, 3.4); stacks.push([s * rand(38, 75), 0, z, [r, h, r]]); }
+  instStatic(new THREE.CylinderGeometry(.72, 1, 1, 20, 1).translate(0, .5, 0), std('#ffffff', { map: stackTex, roughness: .9 }), stacks, grp);
+  const redLamp = new THREE.MeshStandardMaterial({ color: '#400', emissive: '#ff2a12', emissiveIntensity: 4 });
+  instStatic(new THREE.SphereGeometry(.45, 8, 6), redLamp, stacks.map(t => [t[0], t[3][1] + .4, t[2]]), grp);
+  // sodium lamps along the road: orange heads, a halo in the haze and a pool of light on the asphalt under each
+  const lamps = along(26, (z, l) => { const s = l.length % 2 ? 1 : -1; l.push({ x: s * (HALF + .7), z, ry: s < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1.6 }); });
+  const sodium = new THREE.MeshStandardMaterial({ color: '#ffd9a8', emissive: '#ff9a3c', emissiveIntensity: 2.6, roughness: .4 });
+  const lampModel = { size: light.size, parts: light.parts.map(p => ({ ...p, mat: /Light|Glass/.test([].concat(p.mat)[0].name) ? sodium : p.mat })) };
+  place(grp, lampModel, lamps);
+  const hp = light.parts.find(p => /Light/.test([].concat(p.mat)[0].name)), head = hp ? partBox(hp).getCenter(new THREE.Vector3()) : new THREE.Vector3(0, light.size.y * .95, 0);
+  const heads = lamps.map(t => head.clone().multiplyScalar(t.s).applyAxisAngle(Y_AXIS, t.ry).add(_v.set(t.x, 0, t.z)));
+  const halo = new THREE.Points(new THREE.BufferGeometry().setFromPoints(heads), new THREE.PointsMaterial({ map: glowTex, color: '#ffae5a', size: 3.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55 }));
+  halo.frustumCulled = false; grp.add(halo);
+  const poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: '#ff9640', transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });
+  instStatic(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, heads.map(h => [h.x, .03, h.z, [11, 1, 11]]), grp);
+  placeCars(grp, carList([-(HALF + 1.5), HALF + 1.5], 75));
+}
+
 const THEMES = {
   // exposure darkens the whole frame; grade: [shadow tint, saturation, vignette], applied in the final pass; wet: how much rain water stands on the road; storm: lightning flashes per second (0 = none)
   bridge:    { name: 'HIGHWAY BRIDGE', sky: ['#121926', '#2b3546', '#5b5e66'], sunDir: [.45, .22, -1], fog: ['#3a4250', 32, 165], hemi: ['#93a3bf', '#2a2826', .62], sun: ['#ffc9a0', 2.1], env: .42, exposure: 0.8, road: 'asphalt', ground: '#3a3c40', grade: ['#dde4f2', .96, .6], storm: .07, wet: .6, build: buildBridge },
   downtown:  { name: 'DOWNTOWN', sky: ['#14181a', '#343a36', '#646656'], sunDir: [-.6, .3, -1], fog: ['#454a45', 22, 118], hemi: ['#a8b2a0', '#2c2a26', .62], sun: ['#ffd8a0', 1.9], env: .4, exposure: 0.88, road: 'asphalt', ground: '#3e3d3b', grade: ['#e0e8da', .94, .62], storm: .05, wet: 0.55, build: buildDowntown },
   forest:    { name: 'PINE FOREST', sky: ['#151d1a', '#36443e', '#6c7a72'], sunDir: [.6, .3, -1], fog: ['#4f5c55', 16, 100], hemi: ['#acbcaa', '#262c1e', .66], sun: ['#e6e2c8', 1.8], env: .4, exposure: 0.8, road: 'dirt', ground: '#2e3a22', grade: ['#dae6dc', .95, .62], storm: 0, wet: 0.45, build: buildForest },
   desert:    { name: 'DESERT HIGHWAY', sky: ['#1c1624', '#55363a', '#b06a48'], sunDir: [.35, .16, -1], fog: ['#6e5040', 36, 180], hemi: ['#dcbca4', '#4a3424', .64], sun: ['#ff9c62', 2.5], env: .45, exposure: 0.72, road: 'desert', ground: '#7a5c40', grade: ['#f0dfd4', 1.0, .58], storm: 0, wet: 0, build: buildDesert },
+  industrial: { name: 'FACTORY DISTRICT', short: 'FACTORY', sky: ['#16120e', '#3e3026', '#8f603a'], sunDir: [-.5, .18, -1], fog: ['#4b3e34', 22, 130], hemi: ['#c9ae92', '#2a231d', .62], sun: ['#ffc68e', 2.0], env: .42, exposure: 0.86, road: 'asphalt', ground: '#3b3833', grade: ['#ecdccb', .95, .62], storm: .03, wet: 0.5, arena: true, build: buildIndustrial },
   deadwoods: { name: 'DEAD WOODS', sky: ['#0d0c17', '#33223a', '#8e3e36'], sunDir: [.15, .1, -1], fog: ['#382c3a', 16, 100], hemi: ['#a08ab4', '#1e1816', .56], sun: ['#ff9868', 2.0], env: .38, exposure: 0.92, road: 'dirt', ground: '#2a241e', grade: ['#e2d8ea', .98, .65], storm: .04, wet: 0.4, build: buildDeadWoods }
 };
-const THEME_ORDER = ['bridge', 'downtown', 'forest', 'desert', 'deadwoods'];
+const THEME_ORDER = ['bridge', 'downtown', 'forest', 'desert', 'deadwoods', 'industrial'];
 let themeId = null;
 ensureTheme('bridge'); // builds the shared road too
 const themeFor = L => save.map && save.map !== 'auto' && THEMES[save.map] ? save.map : THEME_ORDER[(L - 1) % THEME_ORDER.length];
@@ -1594,8 +1703,8 @@ const MOODS = [
   { name: 'DEAD OF NIGHT', dark: .9, fog: .6 },
   { name: 'FOG BANK', dark: .5, fog: 1 }
 ];
-function moodFor(L) { // six moods against five maps, so each map comes round in a different mood; later levels creep darker
-  const m = MOODS[(L - 1) % MOODS.length], ramp = L > 1 ? clamp(.1 + (L - 2) * .02, 0, .3) : 0;
+function moodFor(L) { // each time round the maps the moods move along one, so a map comes back in a different mood; later levels creep darker
+  const m = MOODS[(L - 1 + Math.floor((L - 1) / THEME_ORDER.length)) % MOODS.length], ramp = L > 1 ? clamp(.1 + (L - 2) * .02, 0, .3) : 0;
   return { name: m.name, dark: clamp(m.dark + ramp, 0, .95), fog: clamp(m.fog + ramp * .5, 0, 1) };
 }
 const LOOK_EXP = 1.35; // the whole game a little brighter than the maps' own exposure, so buildings, trees and rocks keep their detail
@@ -1725,16 +1834,17 @@ const ARENA_GLSL = `varying vec3 vLP, vWP; uniform vec3 aLamp[5], aLampC[5]; uni
 float ah(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float an(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(ah(i), ah(i + vec2(1., 0.)), f.x), mix(ah(i + vec2(0., 1.)), ah(i + vec2(1., 1.)), f.x), f.y); }\n`;
-function arenaMat(m) {
+function arenaMat(m, roadside = false) { // roadside: a Factory District hall, instanced along the road, dark inside with no lamps of its own
   const s = ARENA_SURF[m.name]; if (s) { m.roughness = s[0]; m.metalness = s[1]; }
   for (const k of ['map', 'normalMap']) if (m[k]) m[k].anisotropy = maxAniso;
-  const tube = m.emissiveIntensity > 1 && !m.map; // the ceiling tubes
-  if (tube) { m.defines = { ARENA_TUBE: '' }; m.emissiveIntensity = 6; }
+  const tube = (m.emissiveIntensity > 1 || (roadside && m.name === 'Material')) && !m.map; // the ceiling tubes
+  if (tube) { m.defines = { ARENA_TUBE: '' }; m.emissiveIntensity = roadside ? 3.5 : 6; }
+  if (roadside) m.defines = Object.assign(m.defines || {}, { HALL_ROADSIDE: '' });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, ARENA_U);
     sh.vertexShader = 'varying vec3 vLP, vWP;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;\n#else\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;\n#endif');
     const lights = THREE.ShaderChunk.lights_fragment_begin
       .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= aDirK;')
       .replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal ) * aAmbK;');
@@ -1757,7 +1867,7 @@ function arenaMat(m) {
           totalEmissiveRadiance *= li * step(.2, ah(vec2(r, c) + 3.7)); } // a few tubes are dead
         #endif`)
       .replace('#include <lights_fragment_begin>', lights + `
-        #if defined( RE_Direct )
+        #if defined( RE_Direct ) && !defined( HALL_ROADSIDE )
         for (int k = 0; k < 5; k++) { // the hall's own lamps (lighting only its inside)
           vec3 lv = (viewMatrix * vec4(aLamp[k], 1.)).xyz - geometryPosition; float ld = length(lv);
           directLight.direction = lv / ld; directLight.color = aLampC[k] * (getDistanceAttenuation(ld, 48., 2.) * aHall); directLight.visible = true;
@@ -1773,7 +1883,7 @@ function arenaMat(m) {
         #endif`)
       .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('mix( gl_FragColor.rgb, fogColor, fogFactor )', 'mix( gl_FragColor.rgb, fogColor * (1. - .82 * aIn), fogFactor * (1. - .3 * aIn) )')); // no daylight in the hall's own haze
   };
-  m.customProgramCacheKey = () => 'arena' + (tube ? 'T' : '');
+  m.customProgramCacheKey = () => 'arena' + (tube ? 'T' : '') + (roadside ? 'R' : '');
 }
 // dusty daylight falling through the broken skylights
 const shaftMat = new THREE.ShaderMaterial({
@@ -3205,7 +3315,7 @@ function updateWeaponChip() { if (!G) return; const c = $('wpnChip'); c.textCont
 function refreshLoadout() {
   if (!weaponUnlocked(save.weapon) || save.weapon === 'rocket') save.weapon = 'rifle';
   $('wpnBtn').textContent = 'WEAPON: ' + WEAPONS[save.weapon].name;
-  $('mapBtn').textContent = 'MAP: ' + (save.map === 'auto' ? 'AUTO' : THEMES[save.map].name.split(' ').pop());
+  $('mapBtn').textContent = 'MAP: ' + (save.map === 'auto' ? 'AUTO' : THEMES[save.map].short || THEMES[save.map].name.split(' ').pop());
 }
 function refreshSound() { const t = 'SOUND: ' + (soundOn ? 'ON' : 'OFF'); $('soundBtn').textContent = t; $('soundBtn2').textContent = t;
   const g = 'GRAPHICS: ' + gfx.toUpperCase(); $('gfxBtn').textContent = g; $('gfxBtn2').textContent = g;
