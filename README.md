@@ -97,6 +97,20 @@ Each level ends with one of twelve bosses, in turn. Several of them carry weapon
 
 Firepower (+20% damage), Fire Rate (+10%), Recruits (+1 starting soldier), Scavenger (+25% coins).
 
+## Last Stand
+
+A second way to play, picked with the **RUN / LAST STAND** switch on the menu. RUN is the campaign above, unchanged. In LAST STAND the squad never marches: it holds one spot near the end of the road and the zombies come to it.
+
+- **Slide, don't steer.** Drag left and right to slide the squad across the road. The squad starts with a few more soldiers than a RUN level (and backup after a loss, as in RUN), but only rifles.
+- **The tide** pours down the middle of the road in surges (three on the first stands, up to six later), each bigger and more bunched up than the last, with brutes in the last surges from stand 2. A banner names each surge, and the counter under the progress bar shows how many zombies are left. The first stand can be held with the starting squad; after that it can't, so you have to grow it.
+- **Columns of blocks** line both edges of the road behind a low concrete barrier. Slide over to a column and the soldiers lined up with it shoot its front block; when its count runs out you get what it holds and the next block moves up. Soldiers switch back to the zombies by themselves when walkers get close in their lane. Every shot at a block is one not fired at the tide, so the time to blast a column is while the next surge is still far off.
+  - **Armory side:** a new gun every few blocks (shotgun, then flamer, then 20 seconds of rockets), Rapid Fire, Hollow Points, extra soldiers, and then the **hero** standing on a plinth. Later blocks repeat rockets, Airstrikes, Sentry Guns, extra soldiers and the MEGA cache.
+  - **Supply side:** extra soldiers (`+1` and up, more the further back the block), with a power-up every third block.
+  - A block's number is a few seconds of the whole squad's fire, so it costs about the same however big the squad has grown. The sides swap every stand.
+- **The hero** leaps off the plinth, lands beside the squad and fights with a minigun. While the hero stands, the whole squad does **double damage**. Zombies that reach the hero bite it, and boss stomps hurt it; after several bites it goes down.
+- **The boss** walks in once the last surge is down, as in RUN (first person by default). Its health grows with the squad more slowly than in RUN, so the squad you built up shortens the fight.
+- Coins and Armory upgrades are shared with RUN. Stands count separately from RUN levels (**PLAY STAND n**), and NEW GAME resets both.
+
 ## Install on Android
 
 The GitHub Actions workflow in `.github/workflows/android.yml` builds an APK on every push.
@@ -165,6 +179,9 @@ node tools/playtest/scenarios.js /tmp/playtest       # each weapon, every power-
 node tools/playtest/shot.js 4 /tmp/horde.png 13 nofire   # screenshot of a horde 13 m out
 node tools/playtest/fps.js /tmp/fps 1,2,3,4,5,6           # first-person boss fight for each boss: screenshots, aimed fight, camera back out
 node tools/playtest/fps-touch.js /tmp/fps                 # real-time touch drags at phone size: aiming, fight end, win screen
+node tools/playtest/stand.js 1 8 /tmp/stand               # LAST STAND 1-8 with an autopilot that blasts the columns between surges
+POLICY=none node tools/playtest/stand.js 1 8 /tmp/stand   # ...or never touches them (POLICY=greedy: always at a column)
+node tools/playtest/stand-shot.js /tmp/stand-shots start:3,tide:3,column:3,hero:3,champ:3,boss:3   # phone-size screenshots of stand 3
 ```
 
 ## Build the APK yourself

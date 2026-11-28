@@ -76,6 +76,13 @@ canvas{display:block;width:100%;height:100%}
 .btn.ghost:active{box-shadow:0 2px 0 #0b1120}
 .btn:focus-visible,.iconbtn:focus-visible,.up:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#111a2b;border-radius:12px;padding:5px}
+.mode{font-family:var(--display);font-size:15px;letter-spacing:.03em;padding:9px 6px 8px;border-radius:8px;border:0;cursor:pointer;background:transparent;color:var(--muted)}
+.mode small{display:block;font-family:var(--body);font-weight:800;font-size:9px;letter-spacing:.12em;margin-top:3px}
+.mode.on{background:#24314d;color:var(--ink);box-shadow:inset 0 0 0 2px var(--hazard)}
+.mode.on small{color:var(--hazard)}
+.mode:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.tidec{position:absolute;left:50%;top:calc(100% + 5px);transform:translateX(-50%);font-family:var(--display);font-size:12px;color:#ffd0c8;white-space:nowrap;text-shadow:0 2px 0 #000;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 .row2 .btn.ghost{font-size:13px;padding-inline:8px;white-space:nowrap}
 .ups{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .up{display:flex;flex-direction:column;gap:3px;text-align:left;background:#1b2640;border:2px solid #2c3b5e;border-radius:10px;padding:9px 10px;color:var(--ink);cursor:pointer;font-family:var(--body)}
@@ -108,7 +115,7 @@ h2{font-family:var(--display);font-size:clamp(30px,9vw,40px);margin:0;color:var(
   <div class="hud" id="hud" hidden>
     <div class="toprow">
       <span class="lv" id="hudLv">LEVEL 1</span>
-      <div class="prog"><i id="progBar"></i><b>☠</b></div>
+      <div class="prog"><i id="progBar"></i><b>☠</b><span class="tidec" id="tideC" hidden></span></div>
       <span class="coins"><span class="coin"></span><span id="hudCoins">0</span></span>
       <button class="iconbtn" id="pauseBtn" aria-label="Pause">II</button>
     </div>
@@ -124,6 +131,7 @@ h2{font-family:var(--display);font-size:clamp(30px,9vw,40px);margin:0;color:var(
   <div id="menu">
     <div class="titlewrap"><h1 class="title">DEAD<br>TIDE</h1><div class="tag">BRIDGE BREAKOUT</div></div>
     <div class="sheet"><div class="panel">
+      <div class="modes" role="group" aria-label="Game mode"><button class="mode on" id="modeRun" aria-pressed="true">RUN<small>CHARGE DOWN THE ROAD</small></button><button class="mode" id="modeStand" aria-pressed="false">LAST STAND<small>HOLD AGAINST THE TIDE</small></button></div>
       <button class="btn" id="playBtn">PLAY LEVEL 1</button>
       <div class="headrow"><h3>ARMORY</h3><span class="coins"><span class="coin"></span><span id="menuCoins">0</span></span></div>
       <div class="ups" id="ups"></div>
@@ -169,7 +177,7 @@ h2{font-family:var(--display);font-size:clamp(30px,9vw,40px);margin:0;color:var(
     <h2>SQUAD LOST</h2>
     <div class="stats">
       <div class="stat"><small>KILLS</small><b id="lKills">0</b></div>
-      <div class="stat"><small>DISTANCE</small><b id="lDist">0%</b></div>
+      <div class="stat"><small id="lDistLbl">DISTANCE</small><b id="lDist">0%</b></div>
       <div class="stat"><small>COINS</small><b id="lCoins">0</b></div>
     </div>
     <p class="note" id="loseTip">Tip: shoot red gates to raise their number before you pass through.</p>
@@ -197,8 +205,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('deadtide2.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('deadtide2.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const save = { fails: store.get('fails', {}), seen: store.get('seen', []), weapon: store.get('weapon', 'rifle'), map: store.get('map', 'auto'), level: store.get('level', 1), coins: store.get('coins', 0), up: Object.assign({ dmg: 0, rate: 0, men: 0, coin: 0 }, store.get('up', {})) };
-function persist() { store.set('weapon', save.weapon); store.set('map', save.map); store.set('level', save.level); store.set('coins', save.coins); store.set('up', save.up); }
+const save = { fails: store.get('fails', {}), seen: store.get('seen', []), weapon: store.get('weapon', 'rifle'), map: store.get('map', 'auto'), level: store.get('level', 1), stand: store.get('stand', 1), mode: store.get('mode', 'run'), coins: store.get('coins', 0), up: Object.assign({ dmg: 0, rate: 0, men: 0, coin: 0 }, store.get('up', {})) };
+function persist() { store.set('weapon', save.weapon); store.set('map', save.map); store.set('level', save.level); store.set('stand', save.stand); store.set('mode', save.mode); store.set('coins', save.coins); store.set('up', save.up); }
 
 /* ================= audio: recorded CC0 samples (see audio/CREDITS.md) ================= */
 let fpsOn = store.get('fps', true); // boss fights in first person through the squad leader's eyes (OFF = the classic overhead view)
@@ -2261,7 +2269,10 @@ const POWER = {
   mega:    { label: 'MEGA CACHE', short: 'MEGA', col: '#ffc531', dur: 0, unlock: 2, hint: 'ROCKETS, HOLLOW POINTS, RAPID FIRE AND BACKUP' },
   w_shotgun: { label: 'SHOTGUNS', short: 'SHOTGUN', col: '#ffb15a', dur: 0, unlock: 1, crate: 1 },
   w_rocket:  { label: 'ROCKET LAUNCHERS', short: 'ROCKETS', col: '#ff5a3d', dur: 20, unlock: 1, crate: 1, hint: 'ROCKETS FOR 20 SECONDS' },
-  w_flamer:  { label: 'FLAMETHROWERS', short: 'FLAMER', col: '#ff8a1f', dur: 0, unlock: 2, crate: 1 }
+  w_flamer:  { label: 'FLAMETHROWERS', short: 'FLAMER', col: '#ff8a1f', dur: 0, unlock: 2, crate: 1 },
+  // LAST STAND only: blocks in the side columns
+  plus:    { label: 'REINFORCEMENTS', short: '+', col: '#4fa8ff', dur: 0, unlock: 99 },
+  hero:    { label: 'HERO', short: 'HERO', col: '#ffcc33', dur: 0, unlock: 99, hint: 'A HERO FIGHTS BESIDE YOU: DOUBLE DAMAGE' }
 };
 // squad weapons. rate is relative to the rifle; part selects the gun baked into the soldier model
 const WEAPONS = {
@@ -2347,6 +2358,7 @@ function makeToken(x, z, type) {
 }
 function disposeToken(k) { scene.remove(k.grp); k.disc.material[1].map.dispose(); for (const m of [...k.disc.material, k.beam.material, k.ring.material]) m.dispose(); }
 function drawCrate(c) {
+  if (c.block) { drawBlock(c); return; }
   const g = c.ctx, w = 128, P = POWER[c.type];
   if (c.mega) { // the mega cache: a gold strongbox with a countdown of the hits it still needs
     g.fillStyle = '#2a2210'; g.fillRect(0, 0, w, w); g.strokeStyle = '#ffc531'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, w - 10);
@@ -2402,18 +2414,21 @@ function newGame(L, preview = false) {
   G = { L, preview, st, t: 0, sx: 0, tx: 0, sz: 0, speed: 5.4, vel: 5.4, halt: false, phase: 'run', len: Math.min(560, 230 + L * 26), R: 1,
     soldiers: [], fallen: [], zombies: [], bullets: [], gates: [], crates: [], tokens: [], hordes: [], boss: null, bossSpawned: false, bossHp: 300,
     pw: { rapid: 0, spread: 0, shield: 0, freeze: 0, power: 0, sprint: 0, magnet: 0, double: 0, turret: 0, w_rocket: 0 }, magT: 0, turT: 0, lossAcc: 0, lossT: 0, weapon: save.weapon && save.weapon !== 'rocket' && weaponUnlocked(save.weapon) ? save.weapon : 'rifle', rockets: [], flaming: false, strikes: [], kills: 0, coinsRun: 0, shake: 0, hurt: 0, doneT: 0, bubblePop: 0, shotN: 0, stompT: 0 };
+  G.mode = !preview && save.mode === 'stand' ? 'stand' : 'run'; // LAST STAND: the squad holds one spot and the tide comes to it
+  if (G.mode === 'stand') { G.sz = STAND_Z; G.vel = 0; G.weapon = 'rifle'; } // weapons are won from the armory column
   // failed this level before? backup joins at the start (up to three retries' worth), and crates lean helpful
-  G.help = preview ? 0 : Math.min(3, save.fails[L] || 0); G.backup = G.help * (2 + Math.ceil(L / 2));
-  for (let i = 0; i < st.men + G.backup; i++) addSoldier(true);
+  G.help = preview ? 0 : Math.min(3, save.fails[failKey(L)] || 0); G.backup = G.help * (2 + Math.ceil(L / 2));
+  for (let i = 0, n = st.men + G.backup + (G.mode === 'stand' ? 4 + L : 0); i < n; i++) addSoldier(true);
   layoutSquad(true);
-  arena.ready = placeArena(G);
-  if (!preview) genLevel(L);
+  arena.ready = G.mode === 'stand' ? (clearArena(), Promise.resolve()) : placeArena(G); // no factory at the end of the road in a stand
+  if (!preview) { if (G.mode === 'stand') genStand(L); else genLevel(L); }
   else for (let i = 0; i < 40; i++) G.zombies.push(makeZombie(rand(-3.6, 3.6), -26 - rand(0, 14), 'walker'));
   debris.length = 0; sparks.clear(); flashes.clear(); muzzle.clear(); fireFx.clear(); smokeFx.clear(); flameFx.clear(); groundFires.length = 0; boomLightT = 0; boomLight.intensity = 0; bloodDecals.clear(); scorchDecals.clear(); gibs.length = 0; drops.length = 0; sprays.length = 0;
   for (const r of rings) r.m.visible = false;
   camPos.set(0, 11, 12); camLook.set(0, 0, -9);
+  if (G.mode === 'stand') { camPos.set(0, 10.4, G.sz + 8.4); camLook.set(0, 0, G.sz - 17.5); }
 }
-function teardown() { for (const g of G.gates) disposeObj(g.grp); for (const c of G.crates) if (!c.dead) { disposeObj(c.mesh); disposeObj(c.halo); } for (const k of G.tokens) if (!k.dead) disposeToken(k); }
+function teardown() { if (G.standGrp) disposeObj(G.standGrp); for (const g of G.gates) disposeObj(g.grp); for (const c of G.crates) if (!c.dead) { disposeObj(c.mesh); disposeObj(c.halo); } for (const k of G.tokens) if (!k.dead) disposeToken(k); }
 
 const unlockedPowers = (L, carrier) => Object.keys(POWER).filter(k => POWER[k][carrier] && POWER[k].unlock <= L);
 function genLevel(L) {
@@ -2454,6 +2469,197 @@ function genLevel(L) {
     z -= rand(20, 26);
   }
   G.bossHp = Math.round(25 * Math.max(8, E) * G.st.dmg * (G.st.rate / 3.4) * (1 + L * .05));
+}
+
+/* ---------- LAST STAND: the squad holds one spot and the tide comes to it ----------
+   The zombies pour down the middle of the road in surges. Both edges hold a column of blocks: shoot the front block until
+   its count runs out to take what it holds, and the next one moves up. One side is the armory (new weapons, then a hero on
+   a plinth), the other the supply line (soldiers and power-ups). Every shot at a block is one not fired at the tide, so the
+   time to blast a column is while the next surge is still far off. When the last surge is down, the boss walks in. */
+const STAND_Z = -24, COL_X = HALF - 1, COL_FRONT = 8.5, COL_GAP = 4.4, COL_N = 6, TIDE_LANE = 1.8, TIDE_HP = .75;
+const BLOCK_W = 1.75, BLOCK_H = 2, PLINTH_H = 1.3, CHAMP_SC = 2.3, CHAMP_TINT = new THREE.Color('#ffcc33');
+const TIDE_GRP = { x: 0 }; // tide walkers keep their own lane (z.ox) until the last few metres, like a clump that never drifts
+const ARMORY_SEQ = ['w_shotgun', 'plus', 'w_flamer', 'rapid', 'w_rocket', 'power', 'hero'], ARMORY_LOOP = ['plus', 'w_rocket', 'strike', 'plus', 'mega', 'turret', 'w_rocket', 'plus'];
+const standMode = () => !!(G && G.mode === 'stand');
+const tideLeft = () => G.tide ? G.tide.total - G.tide.spawned + G.tide.alive : 0;
+const standCleared = () => G.tide ? clamp(1 - tideLeft() / G.tide.total, 0, 1) : 0;
+const playLevel = () => save.mode === 'stand' ? save.stand : save.level; // the level the PLAY button starts, in the mode picked on the menu
+const failKey = L => save.mode === 'stand' ? 's' + L : L;
+function genStand(S) {
+  // the whole tide, split into surges that grow
+  const total = Math.round(240 + S * 90), ns = Math.min(6, 3 + Math.floor((S - 1) / 2));
+  const w = Array.from({ length: ns }, (_, k) => 1 + k * .3), ws = w.reduce((a, b) => a + b, 0);
+  const surges = w.map((x, k) => ({ n: Math.max(10, Math.round(total * x / ws)), brutes: S >= 2 && k >= ns - 2 ? Math.max(0, Math.min(4, Math.ceil(S / 3)) - (k === ns - 2 ? 1 : 0)) : 0 }));
+  // the pace is set once, from what the starting squad can kill with its rifles: the first surge comes a little slower than
+  // that, and every one after comes faster, bunched into a crowd the starting squad can't hold on its own after the first stand.
+  // Growing the squad and winning guns from the columns is what keeps you ahead of it
+  const hp = (4 + S * 1.5 + S * S * .03) * Math.min(1, .55 + S * .15) * TIDE_HP;
+  const kills = (G.soldiers.length * G.st.rate * G.st.dmg + G.st.rate * 2.2 * 1.5) / hp;
+  surges.forEach((s, k) => { s.rate = clamp(kills * (.9 + .8 * k), 2, 30); s.dur = s.n / s.rate; });
+  G.tide = { surges, k: -1, state: 'lull', wait: 1.2, acc: 0, spawned: 0, alive: 0, total: surges.reduce((a, s) => a + s.n + s.brutes, 0) };
+  const left = S % 2 ? 'armory' : 'supply'; // the sides swap every stand
+  G.cols = [makeColumn(-1, left), makeColumn(1, left === 'armory' ? 'supply' : 'armory')];
+  for (const col of G.cols) for (let j = 0; j < COL_N; j++) colPush(col, true);
+  // a low concrete barrier keeps the tide off each column until it's almost on the squad, a striped and spiked end facing you
+  const grp = new THREE.Group(); scene.add(grp); G.standGrp = grp;
+  const conc = std('#8d8b86', { roughness: .92 }), steel = std('#b9bcc2', { roughness: .35, metalness: .8 });
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; const g = cv.getContext('2d');
+  g.fillStyle = '#ffc531'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#141414'; for (let i = -64; i < 64; i += 22) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 11, 64); g.lineTo(i + 75, 0); g.lineTo(i + 64, 0); g.fill(); }
+  const stripeTex = new THREE.CanvasTexture(cv); stripeTex.colorSpace = THREE.SRGBColorSpace; const stripe = std('#ffffff', { map: stripeTex, roughness: .6 });
+  const z0 = G.sz - 6.9, z1 = G.sz - COL_FRONT - (COL_N - 1) * COL_GAP - 2.2, len = z0 - z1;
+  for (const s of [-1, 1]) {
+    const bx = s * (COL_X - BLOCK_W / 2 - .42);
+    const wall = new THREE.Mesh(box(.32, .62, len, 0, .31, 0), conc); wall.position.set(bx, 0, (z0 + z1) / 2); wall.castShadow = wall.receiveShadow = true; grp.add(wall);
+    const cap = new THREE.Mesh(box(.44, .9, .5, 0, .45, 0), stripe); cap.position.set(bx, 0, z0 + .2); cap.castShadow = true; grp.add(cap);
+    for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(.07, .42, 6).rotateX(Math.PI / 2), steel); sp.position.set(bx + (i - 1.5) * .1, .32 + (i % 2) * .3, z0 + .62); grp.add(sp); }
+  }
+}
+function makeColumn(side, kind) { return { side, kind, x: side * COL_X, made: 0, taken: 0, blocks: [] }; }
+function colSpec(col) { // what the column's next block holds, and how many seconds of the whole squad's fire it costs
+  const i = col.made++, S = G.L;
+  if (col.kind === 'armory') {
+    const t = i < ARMORY_SEQ.length ? ARMORY_SEQ[i] : ARMORY_LOOP[(i - ARMORY_SEQ.length) % ARMORY_LOOP.length];
+    if (t === 'plus') { const amt = Math.min(6, 2 + Math.floor(i / 5)) + Math.floor(S / 4); return { type: t, i, amt, secs: 1.8 + amt * .45 }; }
+    return { type: t, i, secs: { hero: 6, mega: 5, w_shotgun: 2.6, w_flamer: 3.4, w_rocket: 3 }[t] || 2.4 };
+  }
+  // the supply line: soldiers, with a power-up every third block
+  if (i % 3 === 2) { const pool = ['rapid', 'shield', 'spread', 'power', 'freeze', 'strike', 'turret'].filter(k => POWER[k].unlock <= S + 1); return { type: pool[Math.floor(i / 3) % pool.length], i, secs: 2.2 }; }
+  const amt = Math.min(5, 1 + Math.floor(i / 4)) + Math.floor(S / 4);
+  return { type: 'plus', i, amt, secs: 1.8 + amt * .45 };
+}
+function colPush(col, instant) { // a new block joins the back of the column (rising out of the road unless the stand is just starting)
+  const spec = colSpec(col), z = G.sz - COL_FRONT - col.blocks.length * COL_GAP;
+  // its price, in hits: a few seconds of the whole squad's fire as it is now, so a block costs about the same however big the squad has grown
+  const fp = Math.max(6, G.soldiers.length) * G.st.rate * ({ shotgun: 2, flamer: .7, rocket: 1.3 }[G.weapon] || 1);
+  const hp = Math.max(8, Math.round(fp * spec.secs * (1 + .04 * spec.i)));
+  const hero = spec.type === 'hero', h = hero ? PLINTH_H : BLOCK_H;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 144; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(BLOCK_W, h, .5), std('#ffffff', { map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: .5, roughness: .5 }));
+  mesh.position.set(col.x, h / 2 + .01, z); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(.95, 1.1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: POWER[spec.type].col, transparent: true, opacity: .6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  halo.position.set(col.x, .05, z); scene.add(halo);
+  const c = { x: col.x, z, type: spec.type, amt: spec.amt || 0, hp, maxHp: hp, w: 1, h, block: true, col, smart: true, mesh, halo, ctx: cv.getContext('2d'), tex, dead: false, flash: 0, dirty: 0, rise: instant ? 1 : 0 };
+  if (!instant) mesh.position.y = -h / 2;
+  drawCrate(c); col.blocks.push(c); G.crates.push(c); return c;
+}
+function drawBlock(c) { // the block's face: what it holds, big, and the hits it still needs
+  const g = c.ctx, w = 128, H = 144, P = POWER[c.type], t = c.type, left = Math.max(0, Math.ceil(c.hp));
+  const weapon = t.startsWith('w_'), plus = t === 'plus', hero = t === 'hero';
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  if (plus) { gr.addColorStop(0, '#5fb4ff'); gr.addColorStop(1, '#1546b8'); }
+  else if (weapon || t === 'mega') { gr.addColorStop(0, '#3a3220'); gr.addColorStop(1, '#17130a'); }
+  else if (hero) { gr.addColorStop(0, '#55555c'); gr.addColorStop(1, '#232328'); }
+  else { gr.addColorStop(0, '#2b2f3a'); gr.addColorStop(1, '#12141a'); }
+  g.fillStyle = gr; g.fillRect(0, 0, w, H);
+  g.strokeStyle = plus ? '#d9ecff' : P.col; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, H - 8);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 4; g.shadowOffsetY = 3;
+  if (plus) { g.font = (c.amt > 9 ? 50 : 60) + 'px Bungee, Impact, sans-serif'; g.fillText('+' + c.amt, w / 2, 56); }
+  else if (weapon) { g.fillStyle = P.col; g.font = (P.short.length > 6 ? 19 : 23) + 'px Bungee, Impact, sans-serif'; g.fillText(P.short, w / 2, 38); g.fillStyle = '#fff'; g.font = '14px Bungee, Impact, sans-serif'; g.fillText(t === 'w_rocket' ? '20 SECONDS' : 'NEW GUN', w / 2, 70); }
+  else if (hero) { g.fillStyle = P.col; g.font = '34px Bungee, Impact, sans-serif'; g.fillText('HERO', w / 2, 40); g.fillStyle = '#fff'; g.font = '14px Bungee, Impact, sans-serif'; g.fillText('DAMAGE x2', w / 2, 72); }
+  else if (t === 'mega') { g.fillStyle = P.col; g.font = '28px Bungee, Impact, sans-serif'; g.fillText('MEGA', w / 2, 40); g.fillStyle = '#fff'; g.font = '13px Bungee, Impact, sans-serif'; g.fillText('EVERYTHING', w / 2, 72); }
+  else { g.shadowBlur = 0; g.shadowColor = 'transparent'; drawPowerIcon(g, t, w / 2, 40, 24, P.col); g.fillStyle = '#fff'; g.font = (P.short.length > 6 ? 14 : 17) + 'px Bungee, Impact, sans-serif'; g.fillText(P.short, w / 2, 80); }
+  g.shadowBlur = 0; g.shadowColor = 'transparent';
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(14, H - 50, w - 28, 38);
+  g.fillStyle = plus ? '#fff' : '#ffd23f'; g.font = (left > 999 ? 22 : 28) + 'px Bungee, Impact, sans-serif'; g.fillText(left, w / 2, H - 30);
+  c.tex.needsUpdate = true;
+}
+// what the front block of each column is worth shooting at right now: not while walkers are close in that lane
+function standAims() {
+  const out = [];
+  for (const col of G.cols) {
+    const b = col.blocks.find(c => !c.dead && c.rise >= 1);
+    const threat = G.zombies.some(z => !z.dying && z.type !== 'boss' && G.sz - z.z > -1 && G.sz - z.z < 7.5 && Math.abs(z.x - col.x) < 2.6);
+    out.push({ x: col.x, block: b && G.sz - b.z < RANGE ? b : null, threat });
+  }
+  return out;
+}
+function spawnTide(type) {
+  const T = G.tide, far = T.k === 0 ? rand(34, 40) : rand(50, 57); // the first surge starts closer, so the stand opens with a fight
+  const x = rand(-TIDE_LANE + .15, TIDE_LANE - .15), zb = makeZombie(x, G.sz - far, type);
+  if (type === 'walker') { zb.hp = zb.maxHp = zb.hp * TIDE_HP; zb.spd = rand(2, 2.8) + G.L * .04; zb.grp = TIDE_GRP; zb.ox = x; }
+  zb.tide = true; G.zombies.push(zb); T.spawned++;
+}
+function standUpdate(dt) {
+  const T = G.tide; T.alive = 0; for (const z of G.zombies) if (z.tide && !z.dying) T.alive++;
+  if (G.phase === 'run') {
+    if (T.state === 'lull') { T.wait -= dt; if (T.wait <= 0) startSurge(); }
+    else if (T.state === 'surge') {
+      const s = T.surges[T.k]; s.t += dt; T.acc = Math.min(3, T.acc + dt * s.rate);
+      let room = Math.min(MAXZ - 12, gfx === 'low' ? 170 : 250) - G.zombies.length; // dying walkers still take a slot
+      while (T.acc >= 1 && s.left > 0 && room-- > 0) { T.acc--; s.left--; spawnTide('walker'); }
+      if (s.bLeft > 0 && s.t > s.dur * (s.brutes - s.bLeft + 1) / (s.brutes + 1)) { s.bLeft--; spawnTide('brute'); }
+      if (s.left <= 0 && s.bLeft <= 0) { T.state = 'clear'; T.clearT = 0; }
+    } else if (T.state === 'clear') {
+      T.clearT += dt; const s = T.surges[T.k];
+      if (T.k === T.surges.length - 1) { if (T.alive === 0) { T.state = 'boss'; T.wait = 1.4; } }
+      else if (T.alive <= Math.max(4, s.n * .2) || T.clearT > 12) { // the next surge sets off while the last of this one is still coming
+        T.state = 'lull'; T.wait = rand(1.2, 2.2);
+        if (!G.cols.some(c => c.taken)) for (const col of G.cols) { const b = col.blocks[0]; if (b) floatText(col.kind === 'armory' ? 'GUNS · SHOOT IT' : 'SOLDIERS · SHOOT IT', b.x * .75, 3.3, b.z + 1, POWER[b.type].col, 19); } // nothing taken yet: point at the columns
+      }
+    } else if (T.state === 'boss') { T.wait -= dt; if (T.wait <= 0) { T.state = 'done'; standBoss(); } }
+  }
+  // columns: blocks close up behind a broken one, and a new one rises at the back
+  for (const col of G.cols) {
+    col.blocks = col.blocks.filter(c => !c.dead);
+    col.blocks.forEach((c, j) => {
+      const tz = G.sz - COL_FRONT - j * COL_GAP; if (c.z < tz) c.z = Math.min(tz, c.z + dt * 10);
+      if (c.rise < 1) c.rise = Math.min(1, c.rise + dt * 2.2);
+      c.mesh.position.z = c.halo.position.z = c.z; c.mesh.position.y = c.h / 2 + .01 - (1 - c.rise) * c.h;
+    });
+    if (G.phase === 'run') while (col.blocks.length < COL_N) colPush(col);
+  }
+}
+function startSurge() {
+  const T = G.tide; T.k++; T.state = 'surge'; T.acc = 1;
+  const s = T.surges[T.k]; s.left = s.n; s.bLeft = s.brutes; s.t = 0;
+  banner('SURGE ' + (T.k + 1), T.k === T.surges.length - 1 ? 'THE LAST ONE' : (T.surges.length - T.k - 1) + ' MORE AFTER THIS', 1300, '#ff6a5a');
+}
+function standBoss() {
+  const B = bossFor(G.L);
+  G.bossSpawned = true;
+  // it grows with the squad more slowly than the campaign boss does, so the squad you built up shortens the fight
+  G.bossHp = Math.round(30 * (6 + Math.max(8, G.soldiers.length) * .55) * G.st.dmg * (G.st.rate / 3.4) * (1 + G.L * .06) * B.hp * (G.L === 1 ? .7 : 1) * ({ flamer: .8 }[G.weapon] || 1) * (fpsOn ? (G.L <= 2 ? 1.6 : 2.4) : 1) * (G.champ && G.champ.state !== 'down' ? 1.3 : 1));
+  G.boss = makeZombie(0, G.sz - 34, 'boss'); G.zombies.push(G.boss);
+  $('bossName').textContent = B.name; G.phase = 'boss'; banner(B.name, B.tag || 'BOSS!', 2200, '#ff6a5a'); sfx.roar(); $('bossbar').hidden = false;
+}
+// what a broken block gives
+function standTake(c) {
+  c.col.taken++; (G.takenLog = G.takenLog || []).push(c.type);
+  if (c.type === 'plus') {
+    setSquadCount(G.soldiers.length + c.amt); floatText('+' + c.amt, G.sx, 3.2, G.sz - 1, '#7cc4ff', 34); sfx.good();
+    for (let i = 0; i < 14; i++) sparks.add(c.x + rand(-.7, .7), rand(.5, 2), c.z, rand(-1, 1), rand(1, 4), rand(1, 4), .5, C.blue);
+  } else if (c.type === 'hero') {
+    G.champ = { state: 'jump', t: 0, x: c.x, y: c.h, z: c.z, x0: c.x, y0: c.h, z0: c.z, side: c.x > 0 ? 1 : -1, hp: 6 + Math.floor(G.L / 2), cd: 0, flash: 0, ph: 0 };
+    sfx.roar(); banner('HERO JOINS!', 'DAMAGE x2 WHILE THE HERO STANDS', 2200, POWER.hero.col);
+  } else applyPower(c.type);
+}
+// the hero: leaps off the plinth, lands beside the squad and fights with a minigun until zombies pull it down
+function champUpdate(dt) {
+  const H = G.champ; if (!H) return 0;
+  H.t += dt; H.flash = Math.max(0, H.flash - dt);
+  const tx = clamp(G.sx + H.side * (G.R + 1.15), -HALF + .7, HALF - .7), tz = G.sz - .2;
+  if (H.state === 'jump') {
+    const k = Math.min(1, H.t / .95);
+    H.x = H.x0 + (tx - H.x0) * k; H.z = H.z0 + (tz - H.z0) * k; H.y = H.y0 * (1 - k) + Math.sin(k * Math.PI) * 3.4;
+    if (k >= 1) { H.state = 'fight'; H.y = 0; G.atk = 2; G.shake = Math.max(G.shake, .8); addRing(H.x, H.z, 5, POWER.hero.col, .6); explosion(H.x, .1, H.z, 1.2); floatText('DAMAGE x2', H.x, 4.2, H.z - 1, POWER.hero.col, 30); sfx.explode(H.x, H.z); }
+    return 0;
+  }
+  if (H.state === 'down') { H.t2 = (H.t2 || 0) + dt; if (H.t2 > 2.6) G.champ = null; return 0; }
+  H.x += (tx - H.x) * Math.min(1, dt * 5); H.z = tz;
+  if (G.phase === 'done' || G.phase === 'lost') return 0;
+  // a minigun: aims at the boss, else a brute, else the nearest walkers ahead
+  const aim = G.phase === 'boss' && G.boss && !G.boss.dying ? G.boss : bigThreat(RANGE * .85) || G.zombies.find(z => !z.dying && z.type !== 'boss' && G.sz - z.z > 1 && G.sz - z.z < RANGE);
+  H.aim = aim ? -clamp(Math.atan2(aim.x - H.x, Math.max(2, H.z - aim.z)), -.6, .6) : 0;
+  let shots = 0; H.cd -= dt;
+  while (aim && H.cd <= 0) {
+    H.cd += 1 / 9; shots++;
+    const ang = -H.aim + rand(-.03, .03), mx = H.x + .35, mz = H.z - 1.3;
+    addBullet(mx, mz, ang, G.st.dmg * 2.6, false, true);
+    muzzle.add(mx, 1.25, mz - .2, 0, 0, -2, .08, C.spark); if (Math.random() < .4) addDebris(mx + .2, 1.3, mz + .4, C.gold, 1, 2, .5);
+  }
+  if (H.cd > 0 && !aim) H.cd = Math.min(H.cd, .2);
+  return shots;
 }
 
 /* ---------- squad ---------- */
@@ -2535,6 +2741,7 @@ let hitPart = -1; // the body part an aimed first-person shot landed on (-1: not
 function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) {
   if (z.dying || !z.shirt) return;
   if (G.pw.power > 0 && cause !== 'contact') dmg *= 2;
+  if (G.atk && cause !== 'contact') dmg *= G.atk; // LAST STAND: the hero doubles the squad's damage
   if (z.bt && z.bt.res[cause]) dmg *= 1 - z.bt.res[cause];
   if (z.type === 'brute' && cause === 'blast') dmg *= .45; // big zombies soak up rockets: it takes several to drop one
   z.hp -= dmg; z.flash = .06;
@@ -2552,7 +2759,7 @@ function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) 
     }
   }
   if (z.type !== 'boss' && z.flinch <= 0) { // stagger: play the hit reaction and get knocked back a step
-    z.hitT = .42; z.flinch = z.type === 'brute' ? 1.1 : .55; z.kb = z.type === 'brute' ? .6 : 1.8;
+    z.hitT = .42; z.flinch = z.tide && z.type === 'walker' ? 1.6 : z.type === 'brute' ? 1.1 : .55; z.kb = z.tide && z.type === 'walker' ? .5 : z.type === 'brute' ? .6 : 1.8; // the tide only flinches now and then: a crowd that keeps coming
   }
 }
 // boss limbs: the limb stays the boss's own mesh (same model, every other body part hidden), frozen in the pose it was shot off in, and tumbles away
@@ -2657,7 +2864,7 @@ function rocketBoom(r, direct) {
   explosion(r.x, .55, r.z, 1.7, false); sfx.rocketPop(r.x, r.z); G.shake = Math.max(G.shake, .18);
   if (direct) hurtZombie(direct, r.dmg, 'blast', r.x, r.z + 1);
   blast(r.x, r.z, 2.5, r.dmg * 1.0);
-  for (const c of G.crates) if (!c.dead && Math.abs(c.x - r.x) < 2 + (c.mega ? .6 : 0) && Math.abs(c.z - r.z) < 2) { c.hp -= c.mega ? r.dmg / G.st.dmg * 1.5 : r.dmg * 2; c.dirty = 1; c.flash = .06; if (c.hp <= 0) crateBreak(c); }
+  for (const c of G.crates) if (!c.dead && Math.abs(c.x - r.x) < 2 + (c.mega ? .6 : 0) && Math.abs(c.z - r.z) < 2) { c.hp -= c.mega || c.block ? r.dmg / G.st.dmg * 1.5 : r.dmg * 2; c.dirty = 1; c.flash = .06; if (c.hp <= 0) crateBreak(c); }
 }
 function updateRockets(dt) {
   for (const r of G.rockets) {
@@ -2672,7 +2879,7 @@ function updateRockets(dt) {
     for (const g of G.gates) if (!g.passed && z0 >= g.z && r.z < g.z) { const pn = g.panels[r.x < 0 ? 0 : 1]; if (pn.spec.kind === 'add') { pn.hits += r.dmg / G.st.dmg * 2; pn.dirty = 1; const need = g.hitsPer + G.soldiers.length * 1.6; pn.prog = Math.min(1, pn.hits / need); if (pn.hits >= need) { pn.hits = 0; pn.prog = 0; pn.spec.v++; } } }
     let hitZ = null, hitC = false;
     for (const z of G.zombies) { if (z.dying) continue; const rr = .45 * z.s + .1; if (Math.abs(z.x - r.x) < rr && r.z <= z.z + .3 * z.s && z0 >= z.z - .8 * z.s) { hitZ = z; break; } }
-    if (!hitZ) for (const c of G.crates) if (!c.dead && Math.abs(c.x - r.x) < .75 && r.z <= c.z + .6 && z0 >= c.z - .6) { hitC = true; break; }
+    if (!hitZ) for (const c of G.crates) if (!c.dead && Math.abs(c.x - r.x) < (c.block ? BLOCK_W * .5 + .1 : .75) && r.z <= c.z + .6 && z0 >= c.z - .6) { hitC = true; break; }
     if (hitZ || hitC) rocketBoom(r, hitZ);
     else if (r.life <= 0 || Math.abs(r.x) > HALF + 1) rocketBoom(r, null);
   }
@@ -2695,8 +2902,8 @@ function flameDamage(dt, n, rateMult) {
   const reach = 12, inCone = [];
   for (const z of G.zombies) { if (z.dying) continue; const d = G.sz - z.z; if (d > -.5 && d < reach + G.R && Math.abs(z.x - G.sx) < G.R + .9 + d * .3) inCone.push(z); }
   const nEff = Math.min(n, 30) + Math.max(0, n - 30) * .35, total = nEff * 4.4 * G.st.dmg * (G.st.rate / 3.4) * rateMult;
-  for (const c of G.crates) { if (c.dead) continue; const d = G.sz - c.z; // the flames burn crates open too
-    if (d > -.5 && d < reach + G.R && Math.abs(c.x - G.sx) < G.R + 1.3 + d * .3) { c.hp -= total * .5 * dt / (c.mega ? G.st.dmg : 1); c.flash = .06; c.dirty = 1; if (c.hp <= 0) crateBreak(c); } }
+  for (const c of G.crates) { if (c.dead || (c.block && c.col.blocks.find(b => !b.dead) !== c)) continue; const d = G.sz - c.z; // the flames burn crates open too (in a column, only the front block)
+    if (d > -.5 && d < reach + G.R && Math.abs(c.x - G.sx) < (c.block ? G.R * .6 + 1 : G.R + 1.3 + d * .3)) { c.hp -= total * .5 * dt / (c.mega || c.block ? G.st.dmg : 1); c.flash = .06; c.dirty = 1; if (c.hp <= 0) crateBreak(c); } }
   if (!inCone.length) return;
   const each = total * dt / Math.pow(inCone.length, .65);
   for (const z of inCone) { z.burn = 2.4; hurtZombie(z, each * (z.type === 'boss' ? 1 : 1), 'fire', G.sx, G.sz); }
@@ -2755,7 +2962,7 @@ function crateBreak(c) {
   addDebris(c.x, .7, c.z, C.wood, 16, 4.5, 1.6); addDebris(c.x, .7, c.z, col, 8, 5, 1.2);
   flashes.add(c.x, 1, c.z, 0, 0, 0, .3, col); addRing(c.x, c.z, 2.6, POWER[c.type].col, .5);
   disposeObj(c.mesh); disposeObj(c.halo);
-  applyPower(c.type);
+  if (c.block) standTake(c); else applyPower(c.type);
 }
 function bossDown(z) {
   G.shake = 1.4; sfx.explode(z.x, z.z, true); sfx.roar();
@@ -2763,7 +2970,7 @@ function bossDown(z) {
   const bonus = Math.round((40 + G.L * 12) * G.st.coin); G.coinsRun += bonus;
   floatText('+' + bonus, z.x, 6, z.z, '#ffc531', 30);
   G.phase = 'done'; G.doneT = 2.2; $('bossbar').hidden = true;
-  banner('BOSS DOWN!', 'LEVEL ' + G.L + ' CLEARED', 2000);
+  banner('BOSS DOWN!', (G.mode === 'stand' ? 'STAND ' : 'LEVEL ') + G.L + ' CLEARED', 2000);
 }
 
 /* ---------- first-person boss fights ----------
@@ -3088,7 +3295,8 @@ function update(dt) {
   G.tx = clamp(G.tx, -HALF + .9, HALF - .9);
   G.sx += (G.tx - G.sx) * (1 - Math.exp(-dt * (sprint ? 20 : 12)));
 
-  if (G.phase === 'run') {
+  const stand = G.mode === 'stand', sliding = stand && Math.abs(G.tx - G.sx) > .25; // LAST STAND: the squad holds one spot
+  if (G.phase === 'run' && !stand) {
     // the squad holds its ground while a brute is almost on it, and fights it out before marching on
     const wasHalt = G.halt; G.halt = !sprint && G.zombies.some(z => !z.dying && z.type === 'brute' && z.z > G.sz - G.R - 4.5 && z.z < G.sz + 1);
     if (G.halt && !wasHalt && G.t - (G.haltMsgT || -9) > 6) { G.haltMsgT = G.t; floatText('HOLD!', G.sx, 3.6, G.sz - 1, '#ffd23f', 26); }
@@ -3102,7 +3310,8 @@ function update(dt) {
   if (G.phase === 'done') { G.doneT -= dt; if (G.doneT <= 0) { levelWin(); return; } }
 
   for (const h of G.hordes) if (!h.spawned && h.z > G.sz - (G.hold ? 110 : 72)) spawnHorde(h); // holding: the next horde comes to you
-  if (!G.bossSpawned && G.sz < -G.len + 70) {
+  if (stand) standUpdate(dt);
+  else if (!G.bossSpawned && G.sz < -G.len + 70) {
     G.bossSpawned = true;
     G.bossHp = Math.round(30 * Math.max(8, G.soldiers.length) * G.st.dmg * (G.st.rate / 3.4) * (1 + G.L * .06) * bossFor(G.L).hp * (G.L === 1 ? .7 : 1) * ({ flamer: .8 }[G.weapon] || 1) * (fpsOn ? (G.L <= 2 ? 1.6 : 2.4) : 1)); // flamers do less to one big target; first person makes a longer fight that your own aim shortens (gentler on the first two levels)
     // supply drop: if the squad's gun is wrong for this boss, or the squad is thin, a crate lands in its lane before the fight
@@ -3134,8 +3343,9 @@ function update(dt) {
   const n = G.soldiers.length, rateMult = G.pw.rapid > 0 ? 2.4 : 1, W = WEAPONS[G.weapon], wk = G.weapon;
   const shots = n * st.rate * W.rate * rateMult * (G.pw.spread > 0 ? 3 : 1);
   const p = Math.min(1, (wk === 'rocket' ? 9 : wk === 'flamer' ? 70 : SHOT_CAP / (wk === 'shotgun' ? 5 : 1)) / Math.max(1, shots)); // keep effects affordable; damage is scaled back up
-  const target = G.phase === 'done' ? null : nearestAhead();
-  const crateT = G.phase === 'run' ? (G.crates.find(c => c.mega && !c.dead && G.sz - c.z > 1 && G.sz - c.z < RANGE) || G.crates.find(c => !c.dead && G.sz - c.z > 1 && G.sz - c.z < RANGE)) : null; // nearest crate ahead (a mega cache first)
+  const target = G.phase === 'done' ? null : stand ? nearestZombie(RANGE + 2) : nearestAhead();
+  const colAim = stand && G.phase === 'run' ? standAims() : null; // LAST STAND: soldiers lined up with a column blast its front block
+  const crateT = G.phase === 'run' && !stand ? (G.crates.find(c => c.mega && !c.dead && G.sz - c.z > 1 && G.sz - c.z < RANGE) || G.crates.find(c => !c.dead && G.sz - c.z > 1 && G.sz - c.z < RANGE)) : null; // nearest crate ahead (a mega cache first)
   const bigT = G.phase === 'run' ? bigThreat(RANGE * .85) : null; // brutes draw the fire: the hero and most of the squad aim at them
   let fired = 0, heroFired = false;
   // aim assist: soldiers spread their fire over the closest walkers ahead, so a mob off to one side still gets shot
@@ -3143,16 +3353,19 @@ function update(dt) {
   for (const s of G.soldiers) {
     s.ox += (s.tx - s.ox) * Math.min(1, dt * 6); s.oz += (s.tz - s.oz) * Math.min(1, dt * 6);
     s.pop = Math.min(1, s.pop + dt * 3);
-    s.phase += dt * (G.phase === 'run' ? 11 : 0);
+    s.phase += dt * (G.phase === 'run' && (!stand || sliding) ? 11 : 0);
     s.cd -= dt * rateMult * (s.hero ? 2.2 : W.rate);
     if (s.cd <= 0) {
       s.cd += 1 / st.rate * rand(.85, 1.15);
       if (s.hero && G.fps && G.fps.k > .5) continue; // in first person the player fires the leader's minigun
-      if (target && (s.hero || Math.random() < p)) {
-        const [x, z] = soldierWorld(s), sc = s.hero ? 1.45 : 1, aim = G.boss && !G.boss.dying && G.phase === 'boss' ? G.boss : bigT && (s.hero || s.ab < .65) ? bigT : crateT && Math.abs(crateT.x - x) < 2.6 ? crateT : near.length ? near[Math.floor(s.ab * near.length)] : null; // soldiers near a crate's lane aim at it
+      if ((target || colAim) && (s.hero || Math.random() < p)) {
+        const [x, z] = soldierWorld(s), sc = s.hero ? 1.45 : 1;
+        let colT = null; if (colAim) for (const a of colAim) if (a.block && !a.threat && Math.abs(x - a.x) < 1.55) colT = a.block;
+        const aim = G.boss && !G.boss.dying && G.phase === 'boss' ? G.boss : bigT && (s.hero || s.ab < .65) ? bigT : colT ? colT : crateT && Math.abs(crateT.x - x) < 2.6 ? crateT : near.length ? near[Math.floor(s.ab * near.length)] : null; // soldiers near a crate's lane aim at it
+        if (stand && !aim) continue; // LAST STAND: nothing in this soldier's lane
         if (s.hero || wk === 'rifle') fire(x + .05 * sc, z - .7 * sc, s.hero ? st.dmg * 1.5 : st.dmg / p, s.hero, aim);
         else if (wk === 'shotgun') { for (let k = 0; k < 5; k++) addBullet(x + .05, z - .7, rand(-.2, .2) + (aim ? clamp(Math.atan2(aim.x - x, Math.max(2, z - aim.z)), -.45, .45) : 0), st.dmg * .95 / p, false, false, 'pellet', 21); }
-        else if (wk === 'rocket') addRocket(x + .05, z - .8, target, st.dmg * 2.8 / p);
+        else if (wk === 'rocket') addRocket(x + .05, z - .8, stand ? aim : target, st.dmg * 2.8 / p);
         else if (wk === 'flamer') flamePuff(x + .05, z - .75, sc);
         fired++; if (s.hero) heroFired = true;
         if (wk !== 'flamer' || s.hero) if (s.hero || Math.random() < (wk === 'shotgun' ? .8 : .3)) muzzle.add(x + .05 * sc, .72 * sc, z - (s.hero ? 1.05 : .75) * sc, 0, 0, -2, s.hero ? .06 : wk === 'shotgun' ? .07 : .045, C.spark);
@@ -3160,8 +3373,9 @@ function update(dt) {
       }
     }
   }
+  if (G.champ) { const cs = champUpdate(dt); if (cs) { fired += cs; heroFired = true; } }
   if (fired) sfx.gun(fired, heroFired, dt);
-  G.flaming = wk === 'flamer' && !!target && n > 1 && G.phase !== 'done';
+  G.flaming = wk === 'flamer' && !!(target || (colAim && colAim.some(a => a.block && !a.threat && Math.abs(G.sx - a.x) < G.R * .6 + 1))) && n > 1 && G.phase !== 'done';
   flameLoop(G.flaming);
   if (G.flaming) flameDamage(dt, n, rateMult);
   updateRockets(dt);
@@ -3182,8 +3396,8 @@ function update(dt) {
     }
     let hit = false;
     for (const c of G.crates) {
-      if (c.dead || Math.abs(b.x - c.x) > (c.mega ? c.w * .5 + .35 : 1)) continue;
-      if (z0 >= c.z - c.w * .5 && b.z <= c.z + c.w * .5) { c.hp -= c.mega ? b.dmg / G.st.dmg : b.dmg * (G.pw.power > 0 ? 2 : 1); c.flash = .06; c.dirty = 1; hit = true; if (c.hp <= 0) crateBreak(c); break; }
+      if (c.dead || Math.abs(b.x - c.x) > (c.mega ? c.w * .5 + .35 : c.block ? BLOCK_W * .5 + .1 : 1)) continue;
+      if (z0 >= c.z - c.w * .5 && b.z <= c.z + c.w * .5) { c.hp -= c.mega || c.block ? b.dmg / G.st.dmg : b.dmg * (G.pw.power > 0 ? 2 : 1); c.flash = .06; c.dirty = 1; hit = true; if (c.hp <= 0) crateBreak(c); break; }
     }
     if (hit) { b.life = 0; sparks.add(b.x, .9, b.z, rand(-2, 2), rand(1, 3), 2, .25, C.spark); continue; }
     const kHi = Math.floor(z0) + 2, kLo = Math.floor(b.z) - 3;
@@ -3248,6 +3462,7 @@ function update(dt) {
     } else vx = clamp(dx * .5, -1.1, 1.1) * slow * (z.type === 'boss' ? .3 : 1);
     z.x = clamp(z.x + vx * dt, -HALF + .4, HALF - .4);
     z.z += spd * dt;
+    if (z.tide) { if (G.sz - z.z > 7.5) z.x = clamp(z.x, -TIDE_LANE, TIDE_LANE); if (z.z > G.sz + .4) z.z = G.sz + .4; } // LAST STAND: the tide keeps off the columns, and turns on the squad instead of walking past
     z.phase += dt * (3 + spd * 2.2);
     z.yaw = Math.atan2(-clamp(vx, -1.1, 1.1), -Math.max(.5, z.grp ? spd + .5 : dz));
     if (z.type === 'boss') {
@@ -3257,21 +3472,30 @@ function update(dt) {
         z.z = G.sz - G.R - stand; G.stompT -= dt;
         if (G.stompT <= 0 && !(z.roarT > 0)) {
           G.stompT = .9; G.shake = Math.max(G.shake, .7); z.lunge = 1; // lunges forward with the strike sfx.stomp(); addRing(z.x, z.z + 1.5, 4.5, '#ff8a5a', .5); explosion(z.x, .2, z.z + 1.6, 1.5);
+          if (G.champ && G.champ.state === 'fight' && !(G.pw.shield > 0)) { G.champ.hp--; G.champ.flash = .25; if (G.champ.hp <= 0) { G.champ.state = 'down'; G.atk = 0; banner('HERO DOWN', '', 1400, '#ff6a5a'); } }
           if (G.pw.shield > 0) G.pw.shield = Math.max(0, G.pw.shield - 2);
           else for (let i = 0, n = Math.max(1, Math.round((2 + Math.floor(G.L / 3)) * z.bt.stomp)); i < n && G.soldiers.length; i++) killSoldier(Math.floor(Math.random() * G.soldiers.length));
         }
       }
       continue;
     }
+    const H = G.champ;
+    if (H && H.state === 'fight' && (H.x - z.x) ** 2 + (H.z - z.z) ** 2 < (.4 * z.s + .55) ** 2) { // LAST STAND: zombies that reach the hero bite it
+      if (G.pw.shield > 0) { hurtZombie(z, 1e6, 'contact', H.x, H.z); continue; }
+      H.hp--; H.flash = .25; z.bites--; sfx.hurt();
+      if (z.bites <= 0) hurtZombie(z, 1e6, 'contact', H.x, H.z); else z.z -= .6;
+      if (H.hp <= 0) { H.state = 'down'; G.atk = 0; banner('HERO DOWN', '', 1400, '#ff6a5a'); }
+      continue;
+    }
     if (z.z > G.sz - G.R - 1.2 && z.z < G.sz + G.R + 1) {
       const rr = (.4 * z.s + .18) ** 2;
-      for (let i = 0; i < G.soldiers.length; i++) {
-        const [sx, szz] = soldierWorld(G.soldiers[i]);
-        if ((sx - z.x) ** 2 + (szz - z.z) ** 2 < rr) {
-          if (G.pw.shield > 0) { hurtZombie(z, 1e6, 'contact', G.sx, G.sz); sparks.add(z.x, 1, z.z, 0, 2, 0, .4, C.blue); break; }
-          killSoldier(i); z.bites--; if (z.bites <= 0) hurtZombie(z, 1e6, 'contact', G.sx, G.sz); else z.z -= .6;
-          break;
-        }
+      let hit = -1;
+      for (let i = 0; i < G.soldiers.length; i++) { const [sx, szz] = soldierWorld(G.soldiers[i]); if ((sx - z.x) ** 2 + (szz - z.z) ** 2 < rr) { hit = i; break; } }
+      // LAST STAND: a walker that has pushed right up to the squad's line bites whoever is nearest, so none can stand beside the squad unseen
+      if (hit < 0 && z.tide && z.z > G.sz - .3 && Math.abs(z.x - G.sx) < G.R + .9) { let best = 1e9; G.soldiers.forEach((s, i) => { const [sx, szz] = soldierWorld(s), d = (sx - z.x) ** 2 + (szz - z.z) ** 2; if (d < best) { best = d; hit = i; } }); }
+      if (hit >= 0) {
+        if (G.pw.shield > 0) { hurtZombie(z, 1e6, 'contact', G.sx, G.sz); sparks.add(z.x, 1, z.z, 0, 2, 0, .4, C.blue); }
+        else { killSoldier(hit); z.bites--; if (z.bites <= 0) hurtZombie(z, 1e6, 'contact', G.sx, G.sz); else z.z -= .6; }
       }
     }
     if (z.z > G.sz + 6) z.dying = 5; // slipped past
@@ -3305,7 +3529,7 @@ function update(dt) {
     c.flash = Math.max(0, c.flash - dt);
     const tick = G.t * 12 | 0; if (c.dirty && tick !== c.lastDraw) { c.dirty = 0; c.lastDraw = tick; drawCrate(c); }
     const f = c.flash > 0 ? .6 : 0; c.mesh.material.emissive.setRGB(f, f, f);
-    c.mesh.rotation.y = Math.sin(G.t * 1.5 + c.x) * .2; c.halo.material.opacity = .4 + Math.sin(G.t * 5) * .2;
+    if (!c.block) c.mesh.rotation.y = Math.sin(G.t * 1.5 + c.x) * .2; c.halo.material.opacity = .4 + Math.sin(G.t * 5) * .2;
   }
   // body parts: tumble, bounce, roll to a stop, leave blood where they land
   for (const p of gibs) {
@@ -3370,6 +3594,7 @@ function sync(dt) {
   const zoom = Math.min(4, Math.max(0, G.R - 1.2)); // pull back as the squad grows
   _cp.set(G.sx * .35, (bossView ? 12 : 9.6) + zoom * 1.3, G.sz + (bossView ? 11 : 8) + zoom * 1.1);
   _cl.set(G.sx * .25, 0, G.sz - (bossView ? 17 : 15));
+  if (G.mode === 'stand' && !bossView) { _cp.set(G.sx * .2, 10.4 + zoom * 1.1, G.sz + 8.4 + zoom * .9); _cl.set(G.sx * .15, 0, G.sz - 17.5); }
   if (G.preview) { _cp.set(Math.sin(t * .2) * 2.2, 6.5, 8.5); _cl.set(0, 1.4, -8); }
   const k = 1 - Math.exp(-dt * 5); camPos.lerp(_cp, k); camLook.lerp(_cl, k);
   camera.position.copy(camPos); _fl.copy(camLook);
@@ -3382,7 +3607,7 @@ function sync(dt) {
 
   // soldiers (+ fallen soldiers playing their death animation)
   blobN = 0;
-  const pose = state === 'win' || G.preview ? 'victory' : G.phase === 'run' ? 'run' : 'walk';
+  const pose = state === 'win' || G.preview ? 'victory' : G.phase === 'run' && !(G.mode === 'stand' && Math.abs(G.tx - G.sx) <= .25) ? 'run' : 'walk';
   for (const s of G.soldiers) {
     if (s.hero && G.fps && G.fps.k > .55) continue; // you are the leader now
     const [x, z] = soldierWorld(s);
@@ -3394,6 +3619,12 @@ function sync(dt) {
   for (const f of G.fallen) {
     pushInst(SOLD, f.x, -Math.max(0, f.t - 1.3) * 1.2, f.z, 0, SBASE * (SOLD.scale || 1), 'death', f.t * 1.5, f.tint, 1, 0);
     if (f.t < 1.3) pushBlob(f.x, f.z, SBASE * .6);
+  }
+  if (G.mode === 'stand' && G.cols) { // LAST STAND: the hero on its plinth, then beside the squad
+    const R = HEROM || SOLD, base = SBASE * (R.scale || 1) * CHAMP_SC;
+    for (const col of G.cols) for (const b of col.blocks) if (b.type === 'hero' && !b.dead) pushInst(R, b.x, b.mesh.position.y + b.h / 2, b.z, Math.PI, base * Math.max(.01, b.rise), 'victory', t * .7, CHAMP_TINT, 2, b.flash > 0 ? .3 : 0);
+    const H = G.champ;
+    if (H) { pushInst(R, H.x, H.y, H.z, H.state === 'fight' ? H.aim || 0 : 0, base * .85, H.state === 'down' ? 'death' : H.state === 'jump' ? 'run' : 'walk', H.state === 'down' ? (H.t2 || 0) * 1.2 : H.state === 'jump' ? H.t * .8 : .05, CHAMP_TINT, 2, H.flash > 0 ? .45 : 0); if (H.state !== 'down' || (H.t2 || 0) < 1.3) pushBlob(H.x, H.z, base * .62); }
   }
   flushInst(SOLD); if (HEROM) flushInst(HEROM);
   turretGrp.visible = G.pw.turret > 0;
@@ -3491,9 +3722,10 @@ document.fonts && document.fonts.ready.then(() => { for (const k in chipEls) { d
 for (const k in chipEls) chipEls[k].firstChild.src = powerIconURL(k);
 let lastCoins = -1;
 function updateHud() {
-  { const hb = $('holdBtn'), on = !!(G && !G.preview && state === 'play' && G.phase === 'run' && !fpsActive()); if (hb.hidden === on) hb.hidden = !on; if (G && G.phase !== 'run' && G.hold) setHold(false); }
+  { const hb = $('holdBtn'), on = !!(G && !G.preview && state === 'play' && G.phase === 'run' && !fpsActive() && G.mode !== 'stand'); if (hb.hidden === on) hb.hidden = !on; if (G && G.phase !== 'run' && G.hold) setHold(false); }
   if (!G || G.preview || state === 'win' || state === 'lose') { bubble.hidden = true; return; }
-  $('progBar').style.width = (clamp(-G.sz / G.len, 0, 1) * 100) + '%';
+  $('progBar').style.width = (G.mode === 'stand' ? standCleared() : clamp(-G.sz / G.len, 0, 1)) * 100 + '%';
+  { const tc = $('tideC'), on = G.mode === 'stand' && G.phase === 'run'; if (tc.hidden === on) tc.hidden = !on; if (on) { const t = tideLeft() + ' LEFT'; if (tc.textContent !== t) tc.textContent = t; } }
   const coins = Math.floor(save.coins + G.coinsRun); if (coins !== lastCoins) { lastCoins = coins; $('hudCoins').textContent = coins; }
   for (const k in chipEls) { const on = G.pw[k] > 0, el = chipEls[k]; if (el.hidden === on) el.hidden = !on;
     if (on) { el.style.setProperty('--p', (G.pw[k] / POWER[k].dur * 100).toFixed(1) + '%'); el.classList.toggle('end', G.pw[k] < 1.5); } }
@@ -3527,12 +3759,14 @@ const UPS = [
 ];
 const upCost = id => Math.round((id === 'men' ? 120 : 80) * Math.pow(1.6, save.up[id]));
 function renderMenu() {
-  $('playBtn').textContent = 'PLAY LEVEL ' + save.level; $('menuCoins').textContent = Math.floor(save.coins);
+  const stand = save.mode === 'stand';
+  $('playBtn').textContent = stand ? 'PLAY STAND ' + save.stand : 'PLAY LEVEL ' + save.level; $('menuCoins').textContent = Math.floor(save.coins);
+  $('modeRun').classList.toggle('on', !stand); $('modeStand').classList.toggle('on', stand); $('modeRun').setAttribute('aria-pressed', !stand); $('modeStand').setAttribute('aria-pressed', stand);
   const box = $('ups'); box.innerHTML = '';
   for (const u of UPS) {
     const cost = upCost(u.id), b = document.createElement('button'); b.className = 'up'; b.disabled = save.coins < cost;
     b.innerHTML = `<span class="lvl">LV ${save.up[u.id]}</span><b>${u.name}</b><small>${u.desc}</small><span class="cost"><span class="coin"></span>${cost}</span>`;
-    b.onclick = () => { if (save.coins < cost) return; save.coins -= cost; save.up[u.id]++; persist(); ensureAudio(); sfx.good(); renderMenu(); newGame(save.level, true); };
+    b.onclick = () => { if (save.coins < cost) return; save.coins -= cost; save.up[u.id]++; persist(); ensureAudio(); sfx.good(); renderMenu(); newGame(playLevel(), true); };
     box.appendChild(b);
   }
   refreshSound(); refreshLoadout();
@@ -3556,7 +3790,7 @@ function setQuality(q) { // see GFX_TIERS; LOW also drops character shadows and 
 }
 function goMenu() {
   state = 'menu'; ['hud', 'pause', 'win', 'lose', 'hint'].forEach(i => show(i, false)); clearTimeout(bannerTO); $('banner').classList.remove('on'); // no leftover power-up banner over the menu show('menu', true); $('bossbar').hidden = true;
-  newGame(save.level, true); renderMenu();
+  newGame(playLevel(), true); renderMenu();
 }
 // boss test link: ?boss=12 (or window.BOSS_TEST in a preview build) starts that level a few seconds from its boss, with a full squad
 const BOSS_TEST = +(new URLSearchParams(location.search).get('boss') || window.BOSS_TEST || 0);
@@ -3583,17 +3817,19 @@ async function warmScene(wait) {
   try { renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(post.rt); renderer.render(scene, camera); } catch (e) {} finally { renderer.setRenderTarget(null); back.forEach(o => o.visible = false); culled.forEach(o => o.frustumCulled = true);  scene.remove(crate); crate.geometry.dispose(); crate.material.dispose(); ctex.dispose(); }
 }
 async function startLevel() {
-  ensureAudio(); if (BOSS_TEST) save.level = BOSS_TEST; bossLimbs.length = 0;
-  { const b = $('playBtn'), t = b.textContent, slow = ZLIST && (ZLIST.bosses || []).includes(bossFor(save.level).model) && !ZBYNAME[bossFor(save.level).model]; // boss model not downloaded yet
-    if (slow) { b.textContent = 'LOADING BOSS…'; b.disabled = true; } try { await readyBoss(save.level); } finally { if (slow) { b.textContent = t; b.disabled = false; } } }
+  ensureAudio(); if (BOSS_TEST) { save.level = BOSS_TEST; save.mode = 'run'; } bossLimbs.length = 0;
+  const L = playLevel(), stand = save.mode === 'stand';
+  { const b = $('playBtn'), t = b.textContent, slow = ZLIST && (ZLIST.bosses || []).includes(bossFor(L).model) && !ZBYNAME[bossFor(L).model]; // boss model not downloaded yet
+    if (slow) { b.textContent = 'LOADING BOSS…'; b.disabled = true; } try { await readyBoss(L); } finally { if (slow) { b.textContent = t; b.disabled = false; } } }
   if (builtWith && builtWith !== buildKey()) { dropThemes(); if (themeId !== 'bridge') themeId = null; } // the graphics setting changed the scenery: build the maps again
-  if (themeId !== themeFor(save.level)) { const b = $('playBtn'), t = b.textContent; b.textContent = 'LOADING MAP…'; b.disabled = true; try { await setTheme(themeFor(save.level), save.level); } finally { b.textContent = t; b.disabled = false; } } ['menu', 'pause', 'win', 'lose'].forEach(i => show(i, false)); show('hud', true); show('hint', true); $('hint').style.opacity = 1;
+  if (themeId !== themeFor(L)) { const b = $('playBtn'), t = b.textContent; b.textContent = 'LOADING MAP…'; b.disabled = true; try { await setTheme(themeFor(L), L); } finally { b.textContent = t; b.disabled = false; } } ['menu', 'pause', 'win', 'lose'].forEach(i => show(i, false)); show('hud', true); show('hint', true); $('hint').style.opacity = 1;
   $('bossbar').hidden = true; fpsReset(); for (const k in chipEls) chipEls[k].hidden = true;
-  newGame(save.level); $('hudLv').textContent = 'LEVEL ' + save.level; lastCoins = -1; updateWeaponChip(); setHold(false);
+  $('hint').textContent = stand ? 'DRAG TO SLIDE · LINE UP WITH A COLUMN TO BLAST IT' : 'DRAG LEFT AND RIGHT TO STEER';
+  newGame(L); $('hudLv').textContent = (stand ? 'STAND ' : 'LEVEL ') + L; lastCoins = -1; updateWeaponChip(); setHold(false);
   if (BOSS_TEST) { while (G.soldiers.length < 30) addSoldier(true); G.sz = -G.len + 30; G.zombies.length = 0; G.hordes.forEach(h => h.spawned = true); for (const g of G.gates) { g.passed = true; g.grp.visible = false; } }
   await warmScene(arena.ready); // build shaders and upload textures now, so the run never stalls the first time something shows up
   state = 'play'; drag.on = false;
-  banner('LEVEL ' + save.level, G.backup ? 'BACKUP ARRIVED: +' + G.backup + ' SOLDIERS' : THEMES[themeFor(save.level)].name + ' · ' + moodFor(save.level).name, G.backup ? 2200 : 1600, G.backup ? '#5ee07a' : '');
+  banner((stand ? 'LAST STAND ' : 'LEVEL ') + L, G.backup ? 'BACKUP ARRIVED: +' + G.backup + ' SOLDIERS' : stand ? 'HOLD THE ROAD · BLAST THE SIDE COLUMNS' : THEMES[themeFor(L)].name + ' · ' + moodFor(L).name, G.backup || stand ? 2200 : 1600, G.backup ? '#5ee07a' : '');
   requestWake();
 }
 function togglePause() {
@@ -3603,16 +3839,18 @@ function togglePause() {
 function levelWin() {
   state = 'win'; flameLoop(false); sfx.win();
   const surv = G.soldiers.length; G.coinsRun += Math.round(surv * 2 * G.st.coin);
-  const earned = Math.floor(G.coinsRun); save.coins += earned; delete save.fails[G.L]; store.set('fails', save.fails); save.level++; persist();
-  $('winTitle').textContent = 'LEVEL ' + G.L + ' CLEARED'; $('wKills').textContent = G.kills; $('wSurv').textContent = surv; $('wCoins').textContent = '+' + earned;
+  const stand = G.mode === 'stand', fk = stand ? 's' + G.L : G.L;
+  const earned = Math.floor(G.coinsRun); save.coins += earned; delete save.fails[fk]; store.set('fails', save.fails); if (stand) save.stand++; else save.level++; persist();
+  $('winTitle').textContent = (stand ? 'STAND ' : 'LEVEL ') + G.L + ' CLEARED'; $('nextBtn').textContent = stand ? 'NEXT STAND' : 'NEXT LEVEL'; $('wKills').textContent = G.kills; $('wSurv').textContent = surv; $('wCoins').textContent = '+' + earned;
   show('hud', false); show('hint', false); show('win', true);
 }
 function levelLose() {
   if (state !== 'play') return;
-  state = 'lose'; flameLoop(false); sfx.lose(); save.fails[G.L] = (save.fails[G.L] || 0) + 1; store.set('fails', save.fails);
+  const stand = G.mode === 'stand', fk = stand ? 's' + G.L : G.L;
+  state = 'lose'; flameLoop(false); sfx.lose(); save.fails[fk] = (save.fails[fk] || 0) + 1; store.set('fails', save.fails);
   const earned = Math.floor(G.coinsRun); save.coins += earned; persist();
-  $('lKills').textContent = G.kills; $('lDist').textContent = Math.round(clamp(-G.sz / G.len, 0, 1) * 100) + '%'; $('lCoins').textContent = '+' + earned;
-  $('loseTip').textContent = pick(['Tip: shoot red gates to raise their number before you pass through.', 'Tip: spend coins in the Armory between levels.', 'Tip: steer in line with crates so your squad shoots them open.', 'Tip: ×2 gates are worth more when your squad is big.']);
+  $('lKills').textContent = G.kills; $('lDistLbl').textContent = stand ? 'TIDE' : 'DISTANCE'; $('lDist').textContent = Math.round((stand ? standCleared() : clamp(-G.sz / G.len, 0, 1)) * 100) + '%'; $('lCoins').textContent = '+' + earned;
+  $('loseTip').textContent = stand ? pick(['Tip: blast a column while the next surge is still far down the road.', 'Tip: the supply side gives soldiers; more soldiers kill the tide faster.', 'Tip: the armory side gives better guns, and a hero waits at the back.', 'Tip: when the tide gets close, slide back to the middle.']) : pick(['Tip: shoot red gates to raise their number before you pass through.', 'Tip: spend coins in the Armory between levels.', 'Tip: steer in line with crates so your squad shoots them open.', 'Tip: ×2 gates are worth more when your squad is big.']);
   show('hud', false); show('hint', false); show('lose', true);
 }
 let wakeLock = null;
@@ -3625,8 +3863,11 @@ $('holdBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPr
 addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'KeyH') && state === 'play' && G && G.phase === 'run' && !e.repeat) { e.preventDefault(); setHold(!G.hold); } });
 $('pauseBtn').onclick = togglePause; $('resumeBtn').onclick = togglePause;
 $('soundBtn').onclick = $('soundBtn2').onclick = () => { ensureAudio(); setSound(!soundOn); store.set('sound', soundOn); refreshSound(); };
-$('wpnBtn').onclick = () => { const list = WEAPON_ORDER.filter(w => w !== 'rocket' && weaponUnlocked(w)); save.weapon = list[(list.indexOf(save.weapon) + 1) % list.length]; persist(); refreshLoadout(); ensureAudio(); sfx.weapon(save.weapon); if (list.length === 1) banner('SHOTGUN', 'UNLOCKS AT LEVEL 2', 1400); };
-$('mapBtn').onclick = () => { const opts = ['auto', ...THEME_ORDER]; save.map = opts[(opts.indexOf(save.map) + 1) % opts.length]; persist(); refreshLoadout(); newGame(save.level, true); banner(THEMES[themeFor(save.level)].name, save.map === 'auto' ? 'CHANGES EVERY LEVEL' : 'SELECTED MAP', 1200); };
+const setMode = m => { if (save.mode === m) return; save.mode = m; persist(); ensureAudio(); sfx.good(); renderMenu(); newGame(playLevel(), true);
+  banner(m === 'stand' ? 'LAST STAND' : 'RUN', m === 'stand' ? 'HOLD THE ROAD · BLAST THE SIDE COLUMNS' : 'CHARGE DOWN THE ROAD', 1500); };
+$('modeRun').onclick = () => setMode('run'); $('modeStand').onclick = () => setMode('stand');
+$('wpnBtn').onclick = () => { if (save.mode === 'stand') { banner('LAST STAND', 'EVERY STAND STARTS WITH RIFLES · BLAST THE ARMORY COLUMN FOR GUNS', 2000); return; } const list = WEAPON_ORDER.filter(w => w !== 'rocket' && weaponUnlocked(w)); save.weapon = list[(list.indexOf(save.weapon) + 1) % list.length]; persist(); refreshLoadout(); ensureAudio(); sfx.weapon(save.weapon); if (list.length === 1) banner('SHOTGUN', 'UNLOCKS AT LEVEL 2', 1400); };
+$('mapBtn').onclick = () => { const opts = ['auto', ...THEME_ORDER]; save.map = opts[(opts.indexOf(save.map) + 1) % opts.length]; persist(); refreshLoadout(); newGame(playLevel(), true); banner(THEMES[themeFor(playLevel())].name, save.map === 'auto' ? 'CHANGES EVERY LEVEL' : 'SELECTED MAP', 1200); };
 $('fpsBtn').onclick = $('fpsBtn2').onclick = () => { fpsOn = !fpsOn; store.set('fps', fpsOn); refreshSound(); };
 $('goreBtn').onclick = $('goreBtn2').onclick = () => { goreOn = !goreOn; store.set('gore', goreOn); refreshSound(); if (!goreOn) { drops.length = 0; sprays.length = 0; gibs.length = 0; bloodDecals.clear(); } };
 // new game: tap twice to confirm (no browser dialogs); wipes level, coins, upgrades and retry backup, keeps settings
@@ -3636,7 +3877,7 @@ $('resetBtn').onclick = () => {
   const b = $('resetBtn');
   if (Date.now() - resetArm > 3000) { resetArm = Date.now(); b.textContent = 'TAP AGAIN: LOSE ALL PROGRESS'; setTimeout(() => { if (Date.now() - resetArm >= 3000) b.textContent = 'NEW GAME: START AT LEVEL 1'; }, 3100); return; }
   resetArm = 0; b.textContent = 'NEW GAME: START AT LEVEL 1';
-  save.level = 1; save.coins = 0; save.up = { dmg: 0, rate: 0, men: 0, coin: 0 }; save.weapon = 'rifle'; save.fails = {}; store.set('fails', {}); persist();
+  save.level = 1; save.stand = 1; save.coins = 0; save.up = { dmg: 0, rate: 0, men: 0, coin: 0 }; save.weapon = 'rifle'; save.fails = {}; store.set('fails', {}); persist();
   ensureAudio(); sfx.good(); goMenu(); banner('NEW GAME', 'BACK TO LEVEL 1', 1400);
 };
 const GFX_CYCLE = ['low', 'medium', 'high', 'ultra']; // the button steps up, so one tap from the default HIGH is ULTRA
@@ -3718,7 +3959,7 @@ async function loadZombieModels() {
 Promise.all([document.fonts ? document.fonts.load('40px Bungee').catch(() => {}) : 0, loadTroops(), loadVAT('zombie', MAXZ, { gore: true }), fetch('models/zombie-gibs.json').then(r => r.json()), loadZombieModels()]).then(([, s, z, gibData, texGibs]) => {
   SOLD = s; ZOMB = z; buildGibs(texGibs || gibData); $('playBtn').disabled = false; if (BOSS_TEST) save.level = BOSS_TEST; goMenu(); fpsPrewarm(); requestAnimationFrame(frame);
 }).catch(err => { $('playBtn').textContent = 'COULD NOT LOAD MODELS'; console.error(err); });
-window.__dt = { post, renderer, scene, setQuality, arena, VIEW, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
+window.__dt = { post, renderer, scene, setQuality, arena, VIEW, crateBreak, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
 </script>
 </body>
 </html>
