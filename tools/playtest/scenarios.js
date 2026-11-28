@@ -40,12 +40,14 @@ const OUT = process.argv[2] || '/tmp/playtest'; require('fs').mkdirSync(OUT, { r
   await page.evaluate(() => document.getElementById('goreBtn').click());
   await run('gore-off-rockets-l4', { L: 4, weapon: 'rocket', up: { men: 5 } });
   await page.evaluate(() => document.getElementById('goreBtn').click());
-  await page.evaluate(() => document.getElementById('gfxBtn').click());
+  await page.evaluate(() => window.__dt.setQuality('low'));
   await run('low-gfx-l2', { L: 2 });
-  await page.evaluate(() => document.getElementById('gfxBtn').click());
+  await page.evaluate(() => window.__dt.setQuality('ultra')); // the maps rebuild denser, with sharper far scenery
+  await run('ultra-gfx-l2', { L: 2 });
+  await page.evaluate(() => window.__dt.setQuality('high'));
   await run('lose-l4-worst-gates', { L: 4, worst: true });
   await run('pause-and-quit-l1', { L: 1, pauseAt: 200, quitAt: 600 });
-  for (const m of ['bridge', 'downtown', 'forest', 'desert', 'deadwoods']) await run('map-' + m + '-l9', { L: 9, map: m, up: { dmg: 6, rate: 4, men: 4 } });
+  for (const m of ['bridge', 'downtown', 'forest', 'desert', 'deadwoods', 'industrial']) await run('map-' + m + '-l9', { L: 9, map: m, up: { dmg: 6, rate: 4, men: 4 } });
   await run('late-l25', { L: 25, up: { dmg: 12, rate: 8, men: 8 }, maxT: 260 });
   await run('late-l25-noupgrades', { L: 25, maxT: 260 });
   await browser.close();

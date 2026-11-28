@@ -339,14 +339,26 @@ const sfx = {
 /* ================= renderer / scene ================= */
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // anti-aliasing happens in the scene target (MSAA)
-// GRAPHICS: HIGH (default) renders at up to 2x pixel density (3x in first-person boss fights) with ambient occlusion, bloom, sharpening,
-// film grain and lens fringing; MEDIUM drops the ambient occlusion and renders at 1.5x; LOW is 1.25x with tone mapping and grading only
-const GFX_TIERS = ['high', 'medium', 'low'];
+// GRAPHICS: ULTRA (only ever picked by hand) is everything at its maximum: the phone's full pixel density (up to 3x) with 4x
+// multisampling at any density, a 4096 shadow map reaching twice as far in which trees and buildings cast shadows too, denser
+// scenery, and full models out to 220 m with the view running 4 km to the horizon. HIGH (default) renders at up to 2x pixel
+// density (3x in first-person boss fights) with ambient occlusion, bloom, sharpening, film grain and lens fringing; MEDIUM drops
+// the ambient occlusion and renders at 1.5x; LOW is 1.25x with tone mapping and grading only. VIEW: how far each one draws.
+const GFX_TIERS = ['ultra', 'high', 'medium', 'low'];
 const gfxArg = new URLSearchParams(location.search).get('gfx');
 let gfx = GFX_TIERS.includes(gfxArg) ? gfxArg : GFX_TIERS.includes(store.get('gfx', 'high')) ? store.get('gfx', 'high') : 'high';
-let hiQ = gfx !== 'low'; // character shadows, denser scenery and more particles on MEDIUM and HIGH
+let hiQ = gfx !== 'low'; // character shadows, denser scenery and more particles on MEDIUM and up
 let bossRes = false; // first-person boss fights render at the phone's full pixel density, so the bosses' textures hold up close
-const DPR = () => Math.min(window.devicePixelRatio || 1, gfx === 'high' ? (bossRes ? 3 : 2) : gfx === 'medium' ? (bossRes ? 2 : 1.5) : 1.25);
+const DPR = () => Math.min(window.devicePixelRatio || 1, gfx === 'ultra' ? 3 : gfx === 'high' ? (bossRes ? 3 : 2) : gfx === 'medium' ? (bossRes ? 2 : 1.5) : 1.25);
+// far: the camera's far plane, where the haze is complete; detail: full models in the 50 m stretches (CHUNK) starting within this
+// many metres (small props within `small`), and past that trees, buildings and halls are impostors (bakeImpostor); imp: impostor
+// snapshot size; cast: trees and buildings cast shadows
+const VIEW = {
+  ultra: { far: 4000, detail: 220, small: 140, imp: 2, cast: true },
+  high: { far: 3000, detail: 90, small: 75, imp: 1 },
+  medium: { far: 2200, detail: 70, small: 55, imp: 1 },
+  low: { far: 1500, detail: 45, small: 40, imp: .5 }
+};
 renderer.setPixelRatio(DPR());
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; // tone mapping itself happens in the final pass
@@ -357,10 +369,16 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
 // height fog for every material: thicker hugging the ground (even close by), thinner up high so tall things stand out against the sky.
 // FOGH x: ground fog amount, y: how much the fog thins with height, z: fall-off per metre, w: ground level (set per map and mood)
 const FOGH = { x: 0, y: .5, z: .09, w: 0 };
-THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying float vFogY;\n#endif';
-THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogY = (transpose(mat3(viewMatrix)) * (mvPosition.xyz - viewMatrix[3].xyz)).y;\n#endif';
+// past the map's own fog (which now tops out at HAZE.w instead of hiding everything) a long haze takes over: the world fades into
+// the sky's horizon colour, brighter toward the sun, and is gone only at the camera's far plane, so the view runs to the horizon
+// with no hard edge. Tall things haze less (the air up there is thinner), so distant towers, stacks and hills keep their outline.
+// HAZE x: haze length in metres, y: the far plane, z: sun glow, w: ceiling of the map's own fog; HAZE_COL and HAZE_MID the sky's
+// horizon and mid colours (the haze takes the sky's gradient, so far hilltops and towers meet the sky behind them), HAZE_SUN sun direction
+const HAZE = { x: 600, y: 3000, z: .18, w: .65 }, HAZE_COL = { r: .5, g: .5, b: .5 }, HAZE_MID = { r: .5, g: .5, b: .5 }, HAZE_SUN = { x: 0, y: .3, z: -1 };
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying float vFogY; varying vec3 vFogDir;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogDir = transpose(mat3(viewMatrix)) * mvPosition.xyz; vFogY = (transpose(mat3(viewMatrix)) * (mvPosition.xyz - viewMatrix[3].xyz)).y;\n#endif';
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
-  uniform vec3 fogColor; uniform vec4 fogH; varying float vFogDepth; varying float vFogY;
+  uniform vec3 fogColor; uniform vec4 fogH; uniform vec4 haze; uniform vec3 hazeCol; uniform vec3 hazeMid; uniform vec3 hazeSun; varying float vFogDepth; varying float vFogY; varying vec3 vFogDir;
   #ifdef FOG_EXP2
     uniform float fogDensity;
   #else
@@ -371,13 +389,17 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #ifdef FOG_EXP2
     float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
   #else
-    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth ) * haze.w;
   #endif
   float fogLow = exp(-max(vFogY - fogH.w, 0.) * fogH.z);
   fogFactor = max(fogFactor * (1. - fogH.y * (1. - fogLow)), fogH.x * fogLow * smoothstep(3., 30., vFogDepth));
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+  float hz = (1. - exp(-vFogDepth / haze.x)) * (1. - .55 * (1. - exp(-max(vFogY - fogH.w, 0.) * .012)));
+  hz = max(hz, smoothstep(haze.y * .55, haze.y * .96, vFogDepth));
+  vec3 hzV = normalize(vFogDir + vec3(0., 0., 1e-6));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(hazeCol, hazeMid, smoothstep(-.02, .2, hzV.y)) + vec3(1., .9, .75) * pow(max(dot(hzV, hazeSun), 0.), 8.) * haze.z, hz);
 #endif`;
-for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u && u.fogColor) u.fogH = { value: FOGH }; } // shared by reference
+for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u && u.fogColor) Object.assign(u, { fogH: { value: FOGH }, haze: { value: HAZE }, hazeCol: { value: HAZE_COL }, hazeMid: { value: HAZE_MID }, hazeSun: { value: HAZE_SUN } }); } // shared by reference
 
 /* ================= post-processing: HDR scene (MSAA) -> ambient occlusion -> bloom -> one final pass ================= */
 // The final pass does bloom, ACES tone mapping, the per-map grade, sharpening, film grain, lens fringing, the vignette and lightning in one go.
@@ -489,17 +511,17 @@ function buildPost() {
         gl_FragColor = vec4(clamp(a, 0., 1.), 1.);
       }`
   });
-  post.fin = { high: finMat({ AO: 1, BLOOM: 1, SHARP: 1, FX: 1 }), medium: finMat({ BLOOM: 1, SHARP: 1, FX: 1 }), low: finMat({}) };
+  post.fin = { high: finMat({ AO: 1, BLOOM: 1, SHARP: 1, FX: 1 }), medium: finMat({ BLOOM: 1, SHARP: 1, FX: 1 }), low: finMat({}) }; post.fin.ultra = post.fin.high;
   post.quad = new FullScreenQuad(null);
 }
 function setPostSize(w, h, d) {
   post.w = w; post.h = h; post.d = d;
-  const W = Math.max(1, Math.round(w * d)), H = Math.max(1, Math.round(h * d)), s = d > 2.2 ? 2 : 4;
+  const W = Math.max(1, Math.round(w * d)), H = Math.max(1, Math.round(h * d)), s = d > 2.2 && gfx !== 'ultra' ? 2 : 4; // ULTRA keeps 4x multisampling even at 3x density
   if (post.rt.samples !== s) { post.rt.samples = s; post.rt.dispose(); }
   post.rt.setSize(W, H);
-  const ad = d > 2.2 ? 3 : 2, aw = Math.max(1, Math.round(W / ad)), ah = Math.max(1, Math.round(H / ad)); // AO at a half (a third at 3x density)
+  const ad = d > 2.2 && gfx !== 'ultra' ? 3 : 2, aw = Math.max(1, Math.round(W / ad)), ah = Math.max(1, Math.round(H / ad)); // AO at a half (a third at 3x density)
   post.ao.setSize(aw, ah); post.aoB.setSize(aw, ah); post.aoMat.uniforms.aoTexel.value.set(1 / aw, 1 / ah);
-  const bs = gfx === 'high' ? 1.25 : 1; post.bloom.setSize(Math.round(w * bs), Math.round(h * bs));
+  const bs = gfx === 'ultra' ? 1.5 : gfx === 'high' ? 1.25 : 1; post.bloom.setSize(Math.round(w * bs), Math.round(h * bs));
   for (const m of Object.values(post.fin)) { m.uniforms.texel.value.set(1 / W, 1 / H); m.uniforms.px.value = Math.max(1, d * .75); }
 }
 function renderBloom(src) { // UnrealBloomPass up to its composite (the final pass adds it, so the scene target is never blended into)
@@ -522,7 +544,7 @@ function renderBloom(src) { // UnrealBloomPass up to its composite (the final pa
 function renderFrame() {
   renderer.setRenderTarget(post.rt); renderer.render(scene, camera);
   const fin = post.fin[gfx], U = fin.uniforms;
-  if (gfx === 'high' && post.hdr) {
+  if ((gfx === 'high' || gfx === 'ultra') && post.hdr) {
     const A = post.aoMat.uniforms, P = camera.projectionMatrix.elements;
     A.proj.value.set(1 / P[0], 1 / P[5]); A.cNear.value = camera.near; A.cFar.value = camera.far; A.pxScale.value = post.ao.height * P[5] * .5;
     A.fogNear.value = scene.fog.near; A.fogFar.value = scene.fog.far;
@@ -591,8 +613,13 @@ function rebuildEnv(intensity = .75) {
 rebuildEnv();
 const hemi = new THREE.HemisphereLight('#dfeeff', '#5f5a58', .7); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0d8', 3.4);
-sun.castShadow = true; sun.shadow.mapSize.set(hiQ ? 2048 : 1024, hiQ ? 2048 : 1024);
-Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 22, bottom: -14, near: 1, far: 80 });
+sun.castShadow = true;
+function shadowQuality() { // ULTRA: a 4096 map over twice the ground (the same sharpness, shadows twice as far out); LOW: 1024
+  const u = gfx === 'ultra', sm = u ? Math.min(4096, renderer.capabilities.maxTextureSize) : hiQ ? 2048 : 1024, k = u ? 2 : 1;
+  sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  Object.assign(sun.shadow.camera, { left: -14 * k, right: 14 * k, top: 22 * k, bottom: -14 * k, near: 1, far: 80 * k }); sun.shadow.camera.updateProjectionMatrix();
+}
+shadowQuality();
 sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
@@ -669,6 +696,8 @@ function terrainMat(S, rx, ry, { puddles = false, macro = .16, rough = 1, nScale
 
 /* ================= world ================= */
 const ROAD_W = 9, HALF = ROAD_W / 2, ROAD_LEN = 1000, ROAD_Z0 = 80;
+// the road, its kerbs, rails and bridge deck run on 2 km past the detailed stretch (ROAD_LEN), into the haze; the ground goes FAR_W wide
+const STRIP = ROAD_LEN + 2000, STRIP_Z = ROAD_Z0 - STRIP / 2, FAR_W = 8400;
 const std = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: .8, metalness: 0 }, o));
 function instStatic(geo, mat, list, parent = scene) {
   const m = new THREE.InstancedMesh(geo, mat, list.length); const o = new THREE.Object3D();
@@ -677,24 +706,31 @@ function instStatic(geo, mat, list, parent = scene) {
 }
 const themeGroups = {};
 let roadMesh = null;
+// city towers: four shapes, each with its own window texture so the windows keep their proportions; spots() lists [x, z, height scale, ry]
+function cityBlocks(grp, base, spots) {
+  [[12, 46, 12], [16, 28, 14], [9, 70, 9], [20, 20, 18]].forEach(dim => {
+    const t = windowTex.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(dim[0] / 8, dim[1] / 12); t.needsUpdate = true;
+    instStatic(new THREE.BoxGeometry(...dim), std('#ffffff', { map: t, roughness: .55, metalness: .15 }), spots(dim).map(([x, z, sy, ry]) => [x, base + dim[1] * sy / 2, z, [1, sy, 1], ry]), grp);
+  });
+}
 function buildBridge(grp) {
-  const midZ = ROAD_Z0 - ROAD_LEN / 2;
-  roadTex.repeat.set(1, ROAD_LEN / 12);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, ROAD_LEN).rotateX(-Math.PI / 2), std('#ffffff', { map: roadTex, roughness: .92 })); // the map's road material replaces this (roadMat)
+  const midZ = STRIP_Z;
+  roadTex.repeat.set(1, STRIP / 12);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, STRIP, 1, STRIP / 50).rotateX(-Math.PI / 2), std('#ffffff', { map: roadTex, roughness: .92 })); // the map's road material replaces this (roadMat)
   road.position.z = midZ; road.receiveShadow = true; scene.add(road); roadMesh = road;
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 1.8, 1.6, ROAD_LEN), std('#6b6d75')); deck.position.set(0, -.81, midZ); grp.add(deck);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 2.2, .35, ROAD_LEN), std('#8b8a86')); lip.position.set(0, -1.6, midZ); grp.add(lip);
-  const cMat = std('#ffffff', { map: concreteTex }); concreteTex.repeat.set(ROAD_LEN / 4, 1);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 1.8, 1.6, STRIP), std('#6b6d75')); deck.position.set(0, -.81, midZ); grp.add(deck);
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 2.2, .35, STRIP), std('#8b8a86')); lip.position.set(0, -1.6, midZ); grp.add(lip);
+  const cMat = std('#ffffff', { map: concreteTex }); concreteTex.repeat.set(STRIP / 4, 1);
   const railMat = std('#8d97a8', { metalness: .4, roughness: .5 });
   for (const s of [-1, 1]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(.5, .85, ROAD_LEN), cMat); bar.position.set(s * (HALF + .25), .42, midZ); bar.receiveShadow = true; grp.add(bar);
-    for (const y of [1.25, 1.62]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.07, .07, ROAD_LEN), railMat); r.position.set(s * (HALF + .25), y, midZ); grp.add(r); }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(.5, .85, STRIP), cMat); bar.position.set(s * (HALF + .25), .42, midZ); bar.receiveShadow = true; grp.add(bar);
+    for (const y of [1.25, 1.62]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.07, .07, STRIP), railMat); r.position.set(s * (HALF + .25), y, midZ); grp.add(r); }
   }
   const posts = [];
-  for (let z = ROAD_Z0; z > ROAD_Z0 - ROAD_LEN; z -= 2.4) for (const s of [-1, 1]) posts.push([s * (HALF + .25), 1.25, z]);
+  for (let z = ROAD_Z0; z > ROAD_Z0 - STRIP; z -= 2.4) for (const s of [-1, 1]) posts.push([s * (HALF + .25), 1.25, z]);
   instStatic(new THREE.BoxGeometry(.09, .8, .09), railMat, posts, grp);
   const poles = [], arms = [], heads = [];
-  for (let z = ROAD_Z0 - 10, k = 0; z > ROAD_Z0 - ROAD_LEN; z -= 28, k++) {
+  for (let z = ROAD_Z0 - 10, k = 0; z > ROAD_Z0 - STRIP; z -= 28, k++) {
     const s = k % 2 ? 1 : -1, x = s * (HALF + .25);
     poles.push([x, .85 + 2.6, z]); arms.push([x - s * .7, 6, z]); heads.push([x - s * 1.35, 5.9, z]);
   }
@@ -703,24 +739,16 @@ function buildBridge(grp) {
   instStatic(new THREE.BoxGeometry(1.5, .1, .1), poleMat, arms, grp);
   instStatic(new THREE.BoxGeometry(.6, .14, .3), std('#dfe6ee', { roughness: .3 }), heads, grp);
     
-  const pil = []; for (let z = ROAD_Z0 - 20; z > ROAD_Z0 - ROAD_LEN; z -= 48) pil.push([0, -18, z]);
+  const pil = []; for (let z = ROAD_Z0 - 20; z > ROAD_Z0 - STRIP; z -= 48) pil.push([0, -18, z]);
   instStatic(new THREE.BoxGeometry(6.5, 32, 2.4), std('#5b5e68'), pil, grp);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), std('#3f78a8', { roughness: .2, metalness: .35 }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(FAR_W * 1.2, FAR_W * 1.2).rotateX(-Math.PI / 2), std('#3f78a8', { roughness: .2, metalness: .35 }));
   water.position.set(0, -33, midZ); grp.add(water);
-  // city: four building shapes so each keeps its window proportions
-  [[12, 46, 12], [16, 28, 14], [9, 70, 9], [20, 20, 18]].forEach(dim => {
-    const t = windowTex.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(dim[0] / 8, dim[1] / 12); t.needsUpdate = true;
-    const mat = std('#ffffff', { map: t, roughness: .55, metalness: .15 });
-    const list = [];
-    for (let z = ROAD_Z0 + 40; z > ROAD_Z0 - ROAD_LEN - 60; z -= rand(10, 18)) {
-      if (Math.random() > .3) continue;
-      for (const s of [-1, 1]) {
-        const far = Math.random() < .5, x = s * (far ? rand(70, 150) : rand(24, 60)), sy = rand(.75, 1.35) * (far ? 1.4 : 1);
-        list.push([x, -33 + dim[1] * sy / 2, z + rand(-4, 4), [1, sy, 1], Math.random() < .5 ? 0 : Math.PI / 2]);
-      }
-    }
-    instStatic(new THREE.BoxGeometry(...dim), mat, list, grp);
-  });
+  // the city either side of the bay, the towers taller farther out
+  cityBlocks(grp, -33, () => { const l = [];
+    for (let z = ROAD_Z0 + 40; z > FAR_MIN; z -= rand(10, 18)) { if (Math.random() > .3) continue;
+      for (const s of [-1, 1]) { const far = Math.random() < .5; l.push([s * (far ? rand(70, 150) : rand(24, 60)), z + rand(-4, 4), rand(.75, 1.35) * (far ? 1.4 : 1), Math.random() < .5 ? 0 : Math.PI / 2]); } }
+    for (let z = ROAD_Z0; z > FAR_MIN; z -= rand(25, 60)) for (const s of [-1, 1]) if (Math.random() < .45) { const x = rand(170, 1000); l.push([s * x, z, rand(1, 1.7) * (1 + x / 600), Math.random() < .5 ? 0 : Math.PI / 2]); }
+    return l; });
 }
 
 /* ================= characters: baked-animation GPU instancing ================= */
@@ -1356,7 +1384,7 @@ const ROADS = {
     const sand2 = g.createLinearGradient(w, 0, w - 40, 0); sand2.addColorStop(0, 'rgba(216,182,127,.95)'); sand2.addColorStop(1, 'rgba(216,182,127,0)'); g.fillStyle = sand2; g.fillRect(w - 40, 0, 40, h);
     g.fillStyle = '#e8c24a'; g.fillRect(w / 2 - 9, 0, 6, h); g.fillRect(w / 2 + 3, 0, 6, h); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })()
 };
-const CHUNK = 50, Z_MIN = ROAD_Z0 - ROAD_LEN - 40;
+const CHUNK = 50, Z_MIN = ROAD_Z0 - ROAD_LEN - 40, FAR_MIN = ROAD_Z0 - STRIP + 60; // past Z_MIN (the detailed street) trees, buildings and halls go on as impostors to FAR_MIN
 const glbCache = {};
 // scenery textures (tools/scenery/textures.py): a model's materials name their colour, normal and roughness maps, and each
 // map is loaded once however many models share it (the trees their bark, the buildings their brick and trim)
@@ -1388,41 +1416,160 @@ function loadGLB(name) {
     res({ parts, size: bx.getSize(new THREE.Vector3()) });
   }, undefined, rej));
 }
-// level of detail: beyond `dist` metres a chunk's full models swap to cheap stand-ins (the fog is thick there anyway)
-const lodChunks = [];
-const PROXY_GEO = { cone: new THREE.ConeGeometry(.5, 1, 7).translate(0, .5, 0), blob: new THREE.IcosahedronGeometry(.5, 0).translate(0, .62, 0), box: new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0) };
-const brickTex = canvasTex(128, 256, (g, w, h) => { g.fillStyle = '#7a3b2c'; g.fillRect(0, 0, w, h); speckle(g, w, h, 800, .1);
-  for (let y = 10; y < h - 6; y += 22) for (let x = 8; x < w - 8; x += 24) { g.fillStyle = '#d8cdb8'; g.fillRect(x - 2, y - 2, 18, 16); g.fillStyle = Math.random() < .4 ? '#38506a' : '#22303f'; g.fillRect(x, y, 14, 12); } });
-const proxyMats = {};
+// level of detail (VIEW): full models out to `detail` metres from the camera (small props out to `small`, `mid` ones such as lamps
+// and cars out to `detail`); past that the trees, buildings and halls (lod) are impostors baked in the game from the models
+// themselves, all the far copies of a model in one draw call. Past the end of the detailed road (Z_MIN) only impostors go on.
+const lodChunks = [], impMeshes = [], castable = [], impBaked = [];
+/* impostors: each tree, building or hall is photographed once, when its map is built, into a small atlas: its colour (with its
+   ambient occlusion) and its surface normals, so the sun still lights its relief. Buildings and halls become boxes wearing their
+   four sides and roof; trees become cards that turn to face the camera, showing one of four views. The colour atlas's alpha marks
+   the brick, so each far building keeps its own brick colour. */
+const IMP_N = 4, IMP_WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); IMP_WHITE.needsUpdate = true;
+const IMP_BOX = (() => { const g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), uv = g.attributes.uv, tile = [2, 3, 4, 4, 0, 1]; // faces px nx py ny pz nz -> atlas tiles
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) uv.setX(f * 4 + k, (tile[f] + uv.getX(f * 4 + k)) / 5); g.clearGroups(); return g; })();
+const IMP_CARD = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0);
+const IMP_VS = `varying vec2 vUv; varying vec3 vN, vVP, vCol, vLP, vLN;
+void main() { vUv = uv; vN = normalize(normalMatrix * normal); vLP = position; vLN = normal; vec4 mv = modelViewMatrix * vec4(position, 1.); vVP = mv.xyz;
+#if defined( USE_COLOR_ALPHA )
+  vCol = color.rgb;
+#elif defined( USE_COLOR )
+  vCol = color;
+#else
+  vCol = vec3(1.);
+#endif
+  gl_Position = projectionMatrix * mv; }`;
+const IMP_FS = `uniform sampler2D map, nMap, aoMap; uniform vec3 diffuse; uniform vec2 nScale; uniform float alphaTest, aoInt, mask, hasMap, hasN, hasAO, mode;
+varying vec2 vUv; varying vec3 vN, vVP, vCol, vLP, vLN;
+void main() {
+  vec4 c = vec4(diffuse * vCol, 1.); if (hasMap > .5) c *= texture2D(map, vUv);
+  if (c.a < alphaTest) discard;
+  if (mode < .5) { float ao = hasAO > .5 ? (texture2D(aoMap, vUv).r - 1.) * aoInt + 1. : 1.;
+#ifdef HALL
+    vec3 aP = vLP, aN = normalize(vLN) * (gl_FrontFacing ? 1. : -1.); // as arenaMat: inside unless the face looks out
+    float aBox = (1. - smoothstep(4.3, 4.45, abs(aP.x))) * (1. - smoothstep(4.78, 4.9, aP.y)) * (1. - smoothstep(.3, .45, aP.z));
+    float aOut = max(max(step(4., abs(aP.x)) * step(.5, aN.x * sign(aP.x)), step(4.55, aP.y) * step(.5, aN.y)), max(step(30.4, -aP.z) * step(.5, -aN.z), step(-.5, aP.z) * step(.5, aN.z)));
+    ao *= 1. - .8 * aBox * (1. - aOut) * smoothstep(-.3, -4.5, aP.z);
+#endif
+    gl_FragColor = vec4(c.rgb * ao, mask); return; }
+  vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
+  if (hasN > .5) { vec3 q0 = dFdx(vVP), q1 = dFdy(vVP); vec2 s0 = dFdx(vUv), s1 = dFdy(vUv); vec3 q1p = cross(q1, n), q0p = cross(n, q0);
+    vec3 T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float det = max(dot(T, T), dot(B, B)), k = det == 0. ? 0. : inversesqrt(det);
+    vec3 m = texture2D(nMap, vUv).xyz * 2. - 1.; m.xy *= nScale; n = normalize(T * k * m.x + B * k * m.y + n * m.z); }
+  gl_FragColor = vec4(n * .5 + .5, 1.);
+}`;
+function bakeViews(model, tiles, tw, th, card, tintMat) { // each tile an orthographic view, side by side: a colour atlas and a normal atlas
+  const W = tw * tiles.length, mk = cs => new THREE.WebGLRenderTarget(W, th, { colorSpace: cs, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: maxAniso });
+  const rtC = mk(THREE.SRGBColorSpace), rtN = mk(THREE.NoColorSpace), scn = new THREE.Scene(), root = new THREE.Group(), mats = []; scn.add(root);
+  for (const p of model.parts) {
+    const src = [].concat(p.mat)[0], name = src.name || '', bm = new THREE.ShaderMaterial({ vertexShader: IMP_VS, fragmentShader: IMP_FS, side: src.side, defines: src.defines && 'HALL_ROADSIDE' in src.defines ? { HALL: '' } : {}, vertexColors: !!(src.vertexColors && p.geo.attributes.color),
+      uniforms: { map: { value: src.map || IMP_WHITE }, nMap: { value: src.normalMap || IMP_WHITE }, aoMap: { value: src.aoMap || IMP_WHITE }, diffuse: { value: (src.color || new THREE.Color(1, 1, 1)).clone() },
+        nScale: { value: src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1) }, alphaTest: { value: src.alphaTest || 0 }, aoInt: { value: src.aoMapIntensity ?? 1 },
+        mask: { value: card || p.tint || (tintMat && tintMat.test(name)) ? 1 : .5 }, hasMap: { value: src.map ? 1 : 0 }, hasN: { value: src.normalMap ? 1 : 0 }, hasAO: { value: src.aoMap ? 1 : 0 }, mode: { value: 0 } } });
+    const m = new THREE.Mesh(p.geo, bm); m.matrixAutoUpdate = false; m.matrix.copy(p.m); root.add(m); mats.push(bm);
+  }
+  const cam = new THREE.OrthographicCamera(), prevRT = renderer.getRenderTarget(), prevCol = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha(), prevAuto = renderer.autoClear;
+  renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
+  for (const [rt, mode] of [[rtC, 0], [rtN, 1]]) {
+    for (const m of mats) m.uniforms.mode.value = mode;
+    rt.scissorTest = false; rt.viewport.set(0, 0, W, th); renderer.setRenderTarget(rt); renderer.clear();
+    tiles.forEach((T, i) => {
+      root.rotation.y = T.rot || 0; root.updateMatrixWorld(true);
+      Object.assign(cam, { left: -T.w / 2, right: T.w / 2, top: T.h / 2, bottom: -T.h / 2, near: .05, far: T.depth }); cam.position.copy(T.pos); cam.up.copy(T.up); cam.lookAt(T.look); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+      rt.viewport.set(i * tw, 0, tw, th); rt.scissor.set(i * tw, 0, tw, th); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(scn, cam);
+    });
+  }
+  renderer.setRenderTarget(prevRT); renderer.setClearColor(prevCol, prevA); renderer.autoClear = prevAuto;
+  for (const m of mats) m.dispose();
+  return { tex: rtC.texture, nrm: rtN.texture };
+}
+function boxMat(tex, nrm) { // brick-masked texels take the instance colour, the rest the instance's own shade (impB)
+  const m = new THREE.MeshStandardMaterial({ map: tex, normalMap: nrm, roughness: .88, metalness: 0, alphaTest: .2 });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 impB; varying vec3 vImpB;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvImpB = impB;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vImpB;').replace('#include <color_fragment>', `float impM = diffuseColor.a; diffuseColor.a = step(.2, impM);
+      #ifdef USE_COLOR
+      diffuseColor.rgb *= mix(vImpB, vColor.rgb, step(.75, impM));
+      #endif`);
+  };
+  m.customProgramCacheKey = () => 'impBox'; return m;
+}
+function cardMat(tex, nrm) { // a card standing at the instance, turned about the vertical to face the camera, showing the view its yaw picks
+  const m = new THREE.MeshStandardMaterial({ map: tex, normalMap: nrm, roughness: .9, metalness: 0, alphaTest: .5, alphaToCoverage: true });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      vec3 bbC = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz; vec2 bbS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+      float bbV = mod(floor(atan(-instanceMatrix[0].z, instanceMatrix[0].x) / 6.2831853 * ${IMP_N}. + .5), ${IMP_N}.);
+      vec3 bbT = cameraPosition - bbC; bbT.y = 0.; bbT = normalize(bbT + vec3(0., 0., 1e-4)); vec3 bbR = vec3(bbT.z, 0., -bbT.x);
+      vMapUv.x = (vMapUv.x + bbV) / ${IMP_N}.; vNormalMapUv.x = (vNormalMapUv.x + bbV) / ${IMP_N}.;`)
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\ntransformedNormal = normalize((viewMatrix * vec4(bbT, 0.)).xyz);')
+      .replace('#include <project_vertex>', 'vec3 bbW = bbC + bbR * transformed.x * bbS.x + vec3(0., transformed.y * bbS.y, 0.);\nvec4 mvPosition = viewMatrix * vec4(bbW, 1.); gl_Position = projectionMatrix * mvPosition;')
+      .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(bbW, 1.);');
+  };
+  m.customProgramCacheKey = () => 'impCard'; return m;
+}
+function bakeImpostor(model, card, tintMat) { // once per model; null if anything goes wrong (the far copies are then simply left out)
+  const key = card ? 'impCard' : 'impBox'; if (key in model) return model[key];
+  let out = null;
+  try {
+    const s = model.size, Y = new THREE.Vector3(0, 1, 0), V3 = (x, y, z) => new THREE.Vector3(x, y, z), q = VIEW[gfx].imp;
+    if (card) {
+      const w = Math.max(s.x, s.z), h = s.y, th = Math.max(48, Math.round(128 * q)), tw = Math.max(16, Math.round(th * w / h)), tiles = [];
+      for (let i = 0; i < IMP_N; i++) tiles.push({ pos: V3(0, h / 2, w + 2), look: V3(0, h / 2, 0), up: Y, w, h, depth: 2 * w + 4, rot: i * TAU / IMP_N });
+      const B = bakeViews(model, tiles, tw, th, true); out = { mat: cardMat(B.tex, B.nrm), geo: IMP_CARD };
+    } else {
+      const t = Math.max(64, Math.round(256 * q)), cy = s.y / 2, c = V3(0, cy, 0);
+      const tiles = [{ pos: V3(0, cy, s.z / 2 + 2), look: c, up: Y, w: s.x, h: s.y, depth: s.z + 4 }, { pos: V3(0, cy, -s.z / 2 - 2), look: c, up: Y, w: s.x, h: s.y, depth: s.z + 4 },
+        { pos: V3(s.x / 2 + 2, cy, 0), look: c, up: Y, w: s.z, h: s.y, depth: s.x + 4 }, { pos: V3(-s.x / 2 - 2, cy, 0), look: c, up: Y, w: s.z, h: s.y, depth: s.x + 4 },
+        { pos: V3(0, s.y + 2, 0), look: V3(0, 0, 0), up: V3(0, 0, -1), w: s.x, h: s.z, depth: s.y + 4 }]; // +z, -z, +x, -x, roof
+      const B = bakeViews(model, tiles, t, t, false, tintMat); out = { mat: boxMat(B.tex, B.nrm), geo: IMP_BOX };
+    }
+  } catch (e) { console.warn('impostor', e); }
+  impBaked.push(model); return model[key] = out;
+}
+// a model's impostors: `always` ones (the far field) are drawn whole; the others are sorted far first and drawn up to where the
+// detailed chunks begin (updateLod)
+function impostors(grp, model, list, { tint = null, tintColors = null, tintMat = null, vary = 0, card = false, always = false, near = 1 } = {}) {
+  const B = list.length && bakeImpostor(model, card, tintMat); if (!B) return null;
+  const items = always ? list : list.slice().sort((a, b) => a.z - b.z), n = items.length, sz = model.size, tc = tint ? new THREE.Color(tint) : null;
+  const geo = B.geo.clone(), colB = new Float32Array(n * 3), tops = new Float32Array(n), im = new THREE.InstancedMesh(geo, B.mat, n);
+  items.forEach((t, i) => {
+    const s = t.s || 1; tops[i] = (Math.floor(t.z / CHUNK) + 1) * CHUNK;
+    if (card) { _q.setFromEuler(_e.set(0, t.ry || 0, 0)); _sv.set(Math.max(sz.x, sz.z) * s * (t.sx || 1), sz.y * s * (t.sy || 1), 1); }
+    else { _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)); _sv.set(sz.x * s * (t.sx || 1), sz.y * s * (t.sy || 1), sz.z * s * (t.sz || 1)); }
+    im.setMatrixAt(i, _m.compose(_v.set(t.x, t.y || 0, t.z), _q, _sv));
+    const v = vary ? varyColor(t, vary) : _vc.setRGB(1, 1, 1); if (tc) v.multiply(tc); colB[i * 3] = v.r; colB[i * 3 + 1] = v.g; colB[i * 3 + 2] = v.b;
+    im.setColorAt(i, tintColors ? tintColors(t) : v);
+  });
+  geo.setAttribute('impB', new THREE.InstancedBufferAttribute(colB, 3));
+  im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); im.userData.noArena = always; grp.add(im);
+  if (!always) impMeshes.push({ im, tops, k: near, grp });
+  return im;
+}
 // place a model many times; instances are grouped into 50 m chunks so far chunks are culled
 // tintColors(t): a colour per instance, for parts flagged tint or whose material name matches tintMat; vary: every instance a
 // touch lighter or darker, warmer or cooler, so a row of the same tree or building does not read as copies
 const _vc = new THREE.Color();
 function varyColor(t, v) { if (!t.vc) { const a = rand(-v, v * .6), h = rand(-v, v) * .45; t.vc = [1 + a + h, 1 + a + h * .2, 1 + a - h]; } return _vc.setRGB(...t.vc); }
-function place(grp, model, list, { cast = false, tint = null, tintColors = null, tintMat = null, vary = 0, lod = null } = {}) {
+function place(grp, model, list, { cast = false, tint = null, tintColors = null, tintMat = null, vary = 0, lod = null, mid = false } = {}) {
   const chunks = new Map();
-  for (const t of list) { const k = Math.floor(t.z / CHUNK); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(t); }
+  for (const t of list) { if (t.z < Z_MIN) continue; const k = Math.floor(t.z / CHUNK); if (!chunks.has(k)) chunks.set(k, []); chunks.get(k).push(t); }
+  if (lod) impostors(grp, model, list, { tint, tintColors, tintMat, vary, card: !!lod.card, near: lod.near || 1 });
   for (const [k, items] of chunks) {
-    const entry = lod ? { z: (k + .5) * CHUNK, dist: lod.dist, detail: [], proxy: [] } : null;
-    if (lod) {
-      const key = lod.shape + lod.color; const mat = proxyMats[key] ||= lod.shape === 'box' && !lod.color ? std('#ffffff', { map: brickTex, roughness: .9 }) : std(lod.color, { flatShading: true, roughness: .9 });
-      const im = new THREE.InstancedMesh(PROXY_GEO[lod.shape], mat, items.length), sz = model.size;
-      items.forEach((t, i) => { const sc = t.s || 1; _q.setFromEuler(_e.set(0, t.ry || 0, 0)); _sv.set(sz.x * sc * (lod.w || 1), sz.y * sc * (lod.h || 1), sz.z * sc * (lod.w || 1)); im.setMatrixAt(i, _m.compose(_v.set(t.x, (t.y || 0) + (lod.y || 0) * sz.y * sc, t.z), _q, _sv)); });
-      im.computeBoundingSphere(); im.visible = false; grp.add(im); entry.proxy.push(im); lodChunks.push(entry);
-    }
+    const entry = { top: (k + 1) * CHUNK, far: !!(lod || mid), k: lod && lod.near || 1, meshes: [], grp }; lodChunks.push(entry);
     for (const p of model.parts) {
     let mat = p.mat; if (tint) { mat = [].concat(p.mat).map(m => { const c = m.clone(); c.color = c.color.clone().multiply(new THREE.Color(tint)); return c; }); if (mat.length === 1) mat = mat[0]; }
     const im = new THREE.InstancedMesh(p.geo, mat, items.length), tinted = tintColors && (p.tint || (tintMat && tintMat.test([].concat(p.mat)[0].name || '')));
     items.forEach((t, i) => { _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0)); _sv.set((t.s || 1) * (t.sx || 1), (t.s || 1) * (t.sy || 1), (t.s || 1) * (t.sz || 1)); _m.compose(_v.set(t.x, t.y || 0, t.z), _q, _sv).multiply(p.m); im.setMatrixAt(i, _m);
       if (tinted) im.setColorAt(i, tintColors(t)); else if (vary) im.setColorAt(i, varyColor(t, vary)); });
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    im.computeBoundingSphere(); im.receiveShadow = true; im.castShadow = cast; grp.add(im); if (entry) entry.detail.push(im);
+    im.computeBoundingSphere(); im.receiveShadow = true; im.castShadow = cast || (!!lod && !!VIEW[gfx].cast); if (lod) castable.push(im); grp.add(im); entry.meshes.push(im);
     }
   }
 }
-function updateLod() { // on HIGH the full models reach the edge of the fog, so the cheap stand-ins are never seen
-  const cz = camera.position.z, f = hiQ ? 1 : .65, reach = gfx === 'high' ? scene.fog.far + 12 : 0;
-  for (const e of lodChunks) { const near = cz - e.z < Math.max(e.dist, reach) * f; if (e.near === near) continue; e.near = near; for (const m of e.detail) m.visible = near; for (const m of e.proxy) m.visible = !near; }
+function updateLod() { // detailed chunks near the camera, impostors from there out (lod.near pulls a heavy model's swap closer)
+  const cz = camera.position.z, V = VIEW[gfx];
+  for (const e of lodChunks) { const vis = cz - e.top < (e.far ? V.detail * e.k : V.small); if (e.vis === vis) continue; e.vis = vis; for (const m of e.meshes) m.visible = vis; }
+  for (const I of impMeshes) { const T = I.tops, edge = cz - V.detail * I.k; let lo = 0, hi = T.length; while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= edge) lo = m + 1; else hi = m; } I.im.count = lo; }
 }
 // low-poly wrecked car, built in code (body/cabin tinted per car)
 const CAR = (() => {
@@ -1439,49 +1586,94 @@ const CAR = (() => {
 })();
 const CAR_COLS = ['#7d2a22', '#2c4a6e', '#c9c4b8', '#3b4a35', '#a8781c', '#2b2b2e', '#5a5f66', '#8a3d1a'];
 function carList(xs, every, jitter = 6) { const l = []; for (let z = ROAD_Z0 - 15; z > Z_MIN; z -= every * rand(.6, 1.4)) { const x = pick(xs); l.push({ x: x + rand(-.4, .4), z: z + rand(-jitter, jitter), ry: (Math.random() < .5 ? 0 : Math.PI) + rand(-.4, .4), rz: Math.random() < .12 ? rand(-.25, .25) : 0, col: Math.random() < .25 ? '#2a2420' : pick(CAR_COLS) }); } return l; }
-function placeCars(grp, list) { place(grp, CAR, list, { cast: false, tintColors: t => new THREE.Color(t.col) }); for (const im of grp.children) if (im.isInstancedMesh && im.instanceColor) im.instanceColor.needsUpdate = true; }
-async function groundPlane(grp, name, width, rep, y = -.03) {
-  const S = await surface(name), tex = GROUND[name]; tex.repeat.set(width / rep, (ROAD_LEN + 200) / rep);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, ROAD_LEN + 200).rotateX(-Math.PI / 2), terrainMat(S, width / rep, (ROAD_LEN + 200) / rep, { fallback: tex, macro: .2 }));
-  m.position.set(0, y, ROAD_Z0 - ROAD_LEN / 2); m.receiveShadow = true; grp.add(m); return m;
+function placeCars(grp, list) { place(grp, CAR, list, { cast: false, mid: true, tintColors: t => new THREE.Color(t.col) }); for (const im of grp.children) if (im.isInstancedMesh && im.instanceColor) im.instanceColor.needsUpdate = true; }
+// the map's ground, out past the far plane in every direction, on a grid that is finer near the road (small triangles keep the
+// depth exact under the road and kerbs). H(x, z), if given, raises it into hills away from the road, `tint` (a multiplier)
+// darkening it up their slopes. Returns the ground's height at (x, z), to stand far trees on.
+async function groundPlane(grp, name, rep, y = -.03, H = null, tint = [1, 1, 1]) {
+  const X = [0], Z = [ROAD_Z0 + FAR_W / 2, ROAD_Z0 + 1200, ROAD_Z0 + 500], zEnd = ROAD_Z0 - ROAD_LEN - FAR_W / 2;
+  for (let x = 15; x < FAR_W / 2; x += Math.max(15, x * .08)) X.push(x, -x); X.push(FAR_W / 2, -FAR_W / 2); X.sort((a, b) => a - b);
+  for (let z = ROAD_Z0 + 250; z > -3000; z -= 50) Z.push(z); for (let z = -3000; z > zEnd; z -= 100) Z.push(z); Z.push(zEnd);
+  const nx = X.length, nz = Z.length, P = new Float32Array(nx * nz * 3), U = new Float32Array(nx * nz * 2), C = new Float32Array(nx * nz * 3), Y = new Float32Array(nx * nz), I = [];
+  for (let j = 0, v = 0; j < nz; j++) for (let i = 0; i < nx; i++, v++) {
+    const h = H ? Math.max(0, H(X[i], Z[j])) : 0, k = THREE.MathUtils.smoothstep(h, 2, 30);
+    Y[v] = y + h; P[v * 3] = X[i]; P[v * 3 + 1] = y + h; P[v * 3 + 2] = Z[j]; U[v * 2] = X[i] / rep; U[v * 2 + 1] = -Z[j] / rep;
+    for (let c = 0; c < 3; c++) C[v * 3 + c] = 1 + (tint[c] - 1) * k;
+  }
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, c = a + nx; I.push(a, a + 1, c, a + 1, c + 1, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I);
+  if (H) g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals();
+  const S = await surface(name), fb = GROUND[name].clone(); fb.repeat.set(1, 1); fb.needsUpdate = true;
+  const mat = terrainMat(S, 1, 1, { fallback: fb, macro: .2 }); if (H) mat.vertexColors = true;
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; grp.add(m);
+  return (x, z) => { // bilinear over the grid
+    let i = 0, i1 = nx - 1, j = 0, j1 = nz - 1;
+    while (i1 - i > 1) { const md = (i + i1) >> 1; if (X[md] <= x) i = md; else i1 = md; }
+    while (j1 - j > 1) { const md = (j + j1) >> 1; if (Z[md] >= z) j = md; else j1 = md; }
+    const fx = Math.min(1, Math.max(0, (x - X[i]) / (X[i + 1] - X[i]))), fz = Math.min(1, Math.max(0, (Z[j] - z) / (Z[j] - Z[j + 1]))), a = j * nx + i;
+    return (Y[a] * (1 - fx) + Y[a + 1] * fx) * (1 - fz) + (Y[a + nx] * (1 - fx) + Y[a + nx + 1] * fx) * fz;
+  };
+}
+// the hills either side of the valley the road runs down: their height at (x, z), nothing out to x0 (the roadside stands on flat
+// ground), rising over `ramp` metres to long random swells up to `amp` high
+function hillsFn({ x0 = 44, ramp = 340, amp = 140, min = 3 } = {}) {
+  const W = []; for (let i = 0; i < 7; i++) { const L = rand(220, 1400), a = rand(0, TAU); W.push([Math.cos(a) * TAU / L, Math.sin(a) * TAU / L, rand(0, TAU), L]); }
+  const tot = W.reduce((t, w) => t + w[3], 0);
+  return (x, z) => {
+    const ax = Math.abs(x); if (ax <= x0) return 0;
+    let n = 0; for (const [kx, kz, p, L] of W) n += Math.sin(kx * x + kz * z + p) * L;
+    return THREE.MathUtils.smoothstep(ax, x0, x0 + ramp) * (min + amp * THREE.MathUtils.smoothstep(n / tot, -.42, .42));
+  };
+}
+// far trees: card impostors scattered beside the roadside and up the hills, thinning out away from the road, on into the haze
+function farTrees(grp, at, kinds, { x0 = 36, x1 = 1200, sp = 12, grow = .035, s0 = 1, s1 = 2, vary = .16 } = {}) { // kinds: [[model, tint], ...]
+  const lists = kinds.map(() => []);
+  for (const s of [-1, 1]) for (let x = x0; x < x1;) {
+    const d = (sp + x * grow) / Math.sqrt(dens());
+    for (let z = ROAD_Z0 + 60 - rand(0, d); z > FAR_MIN; z -= d * rand(.6, 1.4)) { const xx = s * (x + rand(-.45, .45) * d); lists[Math.random() * kinds.length | 0].push({ x: xx, y: at(xx, z) - .4, z, ry: rand(0, TAU), s: rand(s0, s1) }); }
+    x += d;
+  }
+  kinds.forEach(([m, tint], k) => impostors(grp, m, lists[k], { card: true, always: true, vary, tint }));
 }
 // the road surface for each road kind, at 18 m per tile (canvas fallback if the textures can't load)
 const roadMats = {};
 async function roadMat(kind) {
   if (roadMats[kind]) return roadMats[kind];
-  const S = await surface('road-' + kind), fb = ROADS[kind]; fb.repeat.set(1, ROAD_LEN / 12);
-  const m = roadMats[kind] ||= terrainMat(S, 1, ROAD_LEN / 18, { puddles: true, macro: .12, fallback: fb });
+  const S = await surface('road-' + kind), fb = ROADS[kind]; fb.repeat.set(1, STRIP / 12);
+  const m = roadMats[kind] ||= terrainMat(S, 1, STRIP / 18, { puddles: true, macro: .12, fallback: fb });
   m.clippingPlanes = [ARENA_CLIP]; return m; // the road ends at the factory door
 }
-const along = (step, fn, z0 = ROAD_Z0 + 20) => { const l = []; for (let z = z0; z > Z_MIN; z -= step) fn(z, l); return l; };
-const dens = () => hiQ ? 1 : .6;
+const along = (step, fn, z0 = ROAD_Z0 + 20, z1 = Z_MIN) => { const l = []; for (let z = z0; z > z1; z -= step) fn(z, l); return l; };
+const alongFar = (step, fn) => along(step, fn, ROAD_Z0 + 20, FAR_MIN); // for models with impostors: the roadside carries on into the haze
+const dens = () => gfx === 'ultra' ? 1.35 : hiQ ? 1 : .6;
 
 const BRICKS = [[1, 1, 1], [1, 1, 1], [.72, .7, .68], [1.28, 1.42, 1.45], [.9, .74, .6], [1.1, 1.22, 1.12], [.6, .6, .64]]; // brick multipliers (linear)
 async function buildDowntown(grp) {
   const [med, small, light, traffic, stop, bollard, planter] = await Promise.all(['Building_Medium_2_001', 'Building_Small_1', 'Streetlight_Single', 'TrafficLight', 'Sign_Stop', 'Prop_Bollard', 'Prop_Planter_Single'].map(loadGLB));
-  await groundPlane(grp, 'concrete', 120, 6, -.05);
+  await groundPlane(grp, 'concrete', 6, -.05);
   // sidewalks: paving slabs raised behind a granite curb
   const slabTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#a7a59f'; g.fillRect(0, 0, w, h); speckle(g, w, h, 2500, .08);
     g.strokeStyle = 'rgba(60,58,55,.55)'; g.lineWidth = 3; for (let k = 0; k <= 256; k += 128) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); }
     for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(70,65,60,.18)'; g.beginPath(); g.ellipse(rand(0, w), rand(0, h), rand(8, 26), rand(6, 16), rand(0, 3), 0, TAU); g.fill(); } });
-  slabTex.wrapS = slabTex.wrapT = THREE.RepeatWrapping; slabTex.repeat.set(3, ROAD_LEN / 2);
+  slabTex.wrapS = slabTex.wrapT = THREE.RepeatWrapping; slabTex.repeat.set(3, STRIP / 2);
   const slabMat = std('#ffffff', { map: slabTex, roughness: .9 }), curbMat = std('#9b9a97', { roughness: .8 });
   for (const s of [-1, 1]) {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(6, .2, ROAD_LEN + 120), slabMat); slab.position.set(s * (HALF + 3.25), .1, ROAD_Z0 - ROAD_LEN / 2); slab.receiveShadow = true; grp.add(slab);
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(.25, .24, ROAD_LEN + 120), curbMat); curb.position.set(s * (HALF + .12), .12, ROAD_Z0 - ROAD_LEN / 2); curb.receiveShadow = true; grp.add(curb);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(6, .2, STRIP + 120, 1, 1, (STRIP + 120) / 50), slabMat); slab.position.set(s * (HALF + 3.25), .1, STRIP_Z); slab.receiveShadow = true; grp.add(slab);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(.25, .24, STRIP + 120, 1, 1, (STRIP + 120) / 50), curbMat); curb.position.set(s * (HALF + .12), .12, STRIP_Z); curb.receiveShadow = true; grp.add(curb);
   }
   // buildings shoulder to shoulder along both sides, their fronts facing the street
   for (const s of [-1, 1]) {
     const lm = [], ls = [];
-    for (let z = ROAD_Z0 + 10; z > Z_MIN;) {
+    for (let z = ROAD_Z0 + 10; z > FAR_MIN;) {
       const big = Math.random() < .55, mdl = big ? med : small, wid = mdl.size.x, dep = mdl.size.z;
       z -= wid / 2; (big ? lm : ls).push({ x: s * (HALF + 6.2 + dep / 2), z, ry: s < 0 ? Math.PI / 2 : -Math.PI / 2 }); z -= wid / 2 + rand(.3, 2.5);
     }
     const brick = t => _vc.setRGB(...(t.bc ||= pick(BRICKS))); // each building its own brick: soot-dark, brown, pale, the kit's red
-    place(grp, med, lm, { lod: { dist: 85, shape: 'box' }, tintColors: brick, tintMat: /Brick/, vary: .07 }); place(grp, small, ls, { lod: { dist: 85, shape: 'box' }, tintColors: brick, tintMat: /Brick/, vary: .07 });
+    place(grp, med, lm, { lod: {}, tintColors: brick, tintMat: /Brick/, vary: .07 }); place(grp, small, ls, { lod: {}, tintColors: brick, tintMat: /Brick/, vary: .07 });
   }
-  place(grp, light, along(22, (z, l) => { for (const s of [-1, 1]) l.push({ x: s * (HALF + .7), z: z + (s > 0 ? 11 : 0), ry: s < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1.6 }); }));
-  place(grp, traffic, along(95, (z, l) => l.push({ x: HALF + .8, z: z - 30, ry: -Math.PI / 2, s: 1.5 })));
+  cityBlocks(grp, 0, () => { const l = []; for (let z = ROAD_Z0 - 20; z > FAR_MIN; z -= rand(12, 30)) for (const s of [-1, 1]) if (Math.random() < .3) { const x = 50 + Math.pow(Math.random(), 1.5) * 750; l.push([s * x, z, rand(.8, 1.6) * (1 + x / 300), Math.random() < .5 ? 0 : Math.PI / 2]); } return l; }); // towers behind the street, the skyline
+  place(grp, light, along(22, (z, l) => { for (const s of [-1, 1]) l.push({ x: s * (HALF + .7), z: z + (s > 0 ? 11 : 0), ry: s < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1.6 }); }), { mid: true });
+  place(grp, traffic, along(95, (z, l) => l.push({ x: HALF + .8, z: z - 30, ry: -Math.PI / 2, s: 1.5 })), { mid: true });
   place(grp, stop, along(70, (z, l) => l.push({ x: -(HALF + .9), z: z - 12, ry: Math.PI / 2, s: 1.3 })));
   place(grp, bollard, along(6 / dens(), (z, l) => { if (Math.random() < .6) for (const s of [-1, 1]) l.push({ x: s * (HALF + .45), z: z + rand(-1, 1) }); }));
   place(grp, planter, along(15 / dens(), (z, l) => { if (Math.random() < .5) l.push({ x: pick([-1, 1]) * (HALF + 4.3), z: z + rand(-3, 3) }); }));
@@ -1494,12 +1686,13 @@ async function buildDowntown(grp) {
 async function buildForest(grp) {
   const names = ['Pine_1', 'Pine_2', 'CommonTree_1', 'CommonTree_2', 'Birch_1', 'Bush_Common', 'Bush_Large', 'Fern_1', 'Rock_Medium_1', 'Rock_Big_1', 'Grass_Common_Tall'];
   const M = Object.fromEntries((await Promise.all(names.map(loadGLB))).map((m, i) => [names[i], m]));
-  await groundPlane(grp, 'grass', 300, 8);
-  const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 3, ROAD_LEN + 200).rotateX(-Math.PI / 2), terrainMat(await surface('dirt'), 2, (ROAD_LEN + 200) / 6, { fallback: (() => { const t = GROUND.dirt.clone(); t.needsUpdate = true; t.repeat.set(2, ROAD_LEN / 6); return t; })(), macro: .2 }));
-  shoulder.position.set(0, -.015, ROAD_Z0 - ROAD_LEN / 2); shoulder.receiveShadow = true; grp.add(shoulder);
+  const at = await groundPlane(grp, 'grass', 8, -.03, hillsFn({ x0: 44, ramp: 340, amp: 150 }), [.5, .6, .45]); // forested hills either side of the valley
+  const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 3, STRIP + 200, 1, (STRIP + 200) / 50).rotateX(-Math.PI / 2), terrainMat(await surface('dirt'), 2, (STRIP + 200) / 6, { fallback: (() => { const t = GROUND.dirt.clone(); t.needsUpdate = true; t.repeat.set(2, STRIP / 6); return t; })(), macro: .2 }));
+  shoulder.position.set(0, -.015, STRIP_Z); shoulder.receiveShadow = true; grp.add(shoulder);
   const trees = { Pine_1: [], Pine_2: [], CommonTree_1: [], CommonTree_2: [], Birch_1: [] }, kinds = Object.keys(trees);
-  along(6.5 / dens(), (z, l) => { for (const s of [-1, 1]) { trees[pick(kinds)].push({ x: s * rand(HALF + 3.5, HALF + 9), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.9, 1.35) }); if (Math.random() < .45) trees[pick(['Pine_1', 'Pine_2'])].push({ x: s * rand(HALF + 11, 34), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(1.3, 2.1) }); } });
-  for (const k of kinds) place(grp, M[k], trees[k], { vary: .16, lod: k.startsWith('Pine') ? { dist: 70, shape: 'cone', color: '#2f4a2a', w: .8 } : { dist: 70, shape: 'blob', color: k === 'Birch_1' ? '#8a9a4a' : '#6b5a2e', w: .85, h: .9 } });
+  alongFar(6.5 / dens(), (z, l) => { for (const s of [-1, 1]) { trees[pick(kinds)].push({ x: s * rand(HALF + 3.5, HALF + 9), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.9, 1.35) }); if (Math.random() < .45) trees[pick(['Pine_1', 'Pine_2'])].push({ x: s * rand(HALF + 11, 34), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(1.3, 2.1) }); } });
+  for (const k of kinds) place(grp, M[k], trees[k], { vary: .16, lod: { card: true } });
+  farTrees(grp, at, [[M.Pine_1], [M.Pine_2], [M.CommonTree_1], [M.Pine_1], [M.CommonTree_2]], { x0: 36, x1: 1300, sp: 10, grow: .032, s0: 1.1, s1: 2.3, vary: .2 });
   const near = (mdl, every, x0, x1, s0, s1) => place(grp, mdl, along(every / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) l.push({ x: s * rand(x0, x1), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(s0, s1) }); }), { vary: .14 });
   near(M.Bush_Common, 7, HALF + 1.6, HALF + 4, .7, 1.1); near(M.Bush_Large, 16, HALF + 2.5, HALF + 7, .6, 1); near(M.Fern_1, 9, HALF + 1.5, HALF + 5, .25, .4);
   near(M.Rock_Medium_1, 14, HALF + 1.8, HALF + 8, .3, .7); near(M.Rock_Big_1, 45, HALF + 6, 20, .5, 1); near(M.Grass_Common_Tall, 3, HALF + .9, HALF + 3.5, .8, 1.3);
@@ -1509,22 +1702,23 @@ async function buildForest(grp) {
 async function buildDesert(grp) {
   const names = ['Rock_Big_1', 'Rock_Medium_1', 'Rock_Medium_2', 'DeadTree_1', 'DeadTree_2', 'Bush_Common'];
   const M = Object.fromEntries((await Promise.all(names.map(loadGLB))).map((m, i) => [names[i], m]));
-  await groundPlane(grp, 'sand', 600, 10);
+  await groundPlane(grp, 'sand', 10, -.03, hillsFn({ x0: 650, ramp: 900, amp: 300, min: 0 }), [.82, .56, .42]); // mountains far off either side
   const sandMat = std('#d9b77f', { flatShading: true, roughness: 1 }), mesaMat = std('#b8643a', { flatShading: true, roughness: .95 });
   // dunes and distant mesas
   const dune = new THREE.IcosahedronGeometry(1, 1), mesa = new THREE.CylinderGeometry(1, 1.15, 1, 7);
-  instStatic(dune, sandMat, along(18, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .8) l.push([s * rand(16, 70), -rand(2, 6), z, [rand(10, 22), rand(4, 9), rand(10, 22)], rand(0, 3)]); }), grp);
-  instStatic(mesa, mesaMat, along(60, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) { const h = rand(18, 40); l.push([s * rand(90, 160), h / 2 - 2, z, [rand(14, 30), h, rand(14, 30)], rand(0, 3)]); } }), grp);
+  instStatic(dune, sandMat, alongFar(18, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .8) l.push([s * rand(16, 70), -rand(2, 6), z, [rand(10, 22), rand(4, 9), rand(10, 22)], rand(0, 3)]); }), grp);
+  instStatic(mesa, mesaMat, alongFar(60, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) { const h = rand(18, 40); l.push([s * rand(90, 160), h / 2 - 2, z, [rand(14, 30), h, rand(14, 30)], rand(0, 3)]); } }), grp);
+  instStatic(mesa, mesaMat, alongFar(130, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .8) { const h = rand(35, 120); l.push([s * rand(220, 1100), h / 2 - 2, z, [rand(30, 120), h, rand(30, 120)], rand(0, 3)]); } }), grp); // buttes out across the plain
   const T = '#e6a874';
   place(grp, M.Rock_Big_1, along(30 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .6) l.push({ x: s * rand(HALF + 5, 26), z, ry: rand(0, TAU), s: rand(.6, 1.6) }); }), { vary: .12, tint: T });
   place(grp, M.Rock_Medium_1, along(12 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 14), z, ry: rand(0, TAU), s: rand(.4, .9) }); }), { vary: .12, tint: T });
   place(grp, M.Rock_Medium_2, along(15 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 18), z, ry: rand(0, TAU), s: rand(.4, 1) }); }), { vary: .12, tint: T });
-  place(grp, M.DeadTree_1, along(55, (z, l) => l.push({ x: pick([-1, 1]) * rand(HALF + 5, 22), z, ry: rand(0, TAU), s: rand(.5, .8) })), { tint: '#c9b8a0' });
-  place(grp, M.DeadTree_2, along(70, (z, l) => l.push({ x: pick([-1, 1]) * rand(HALF + 6, 25), z, ry: rand(0, TAU), s: rand(.5, .8) })), { tint: '#c9b8a0' });
+  place(grp, M.DeadTree_1, alongFar(55, (z, l) => l.push({ x: pick([-1, 1]) * rand(HALF + 5, 22), z, ry: rand(0, TAU), s: rand(.5, .8) })), { tint: '#c9b8a0', lod: { card: true, near: .7 } });
+  place(grp, M.DeadTree_2, alongFar(70, (z, l) => l.push({ x: pick([-1, 1]) * rand(HALF + 6, 25), z, ry: rand(0, TAU), s: rand(.5, .8) })), { tint: '#c9b8a0', lod: { card: true, near: .7 } });
   place(grp, M.Bush_Common, along(9 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 1.5, 12), z, ry: rand(0, TAU), s: rand(.35, .6) }); }), { vary: .12, tint: '#b59a58' });
   // guard rails and telephone poles with sagging wires
   const railMat = std('#a9adb2', { metalness: .5, roughness: .4 }), wood = std('#6b4b2e', { roughness: .9 });
-  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, ROAD_LEN), railMat); r.position.set(s * (HALF + .55), .62, ROAD_Z0 - ROAD_LEN / 2); grp.add(r); }
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, STRIP), railMat); r.position.set(s * (HALF + .55), .62, STRIP_Z); grp.add(r); }
   instStatic(new THREE.BoxGeometry(.1, .7, .1), railMat, along(3, (z, l) => { for (const s of [-1, 1]) l.push([s * (HALF + .55), .35, z]); }), grp);
   const poleZ = []; along(32, (z, l) => poleZ.push(z));
   instStatic(new THREE.CylinderGeometry(.13, .16, 9, 7), wood, poleZ.map(z => [HALF + 3.5, 4.5, z]), grp);
@@ -1535,10 +1729,11 @@ async function buildDesert(grp) {
 async function buildDeadWoods(grp) {
   const names = ['TwistedTree_1', 'DeadTree_1', 'DeadTree_2', 'Rock_Medium_1', 'Rock_Big_1', 'Bush_Large', 'Fern_1'];
   const M = Object.fromEntries((await Promise.all(names.map(loadGLB))).map((m, i) => [names[i], m]));
-  await groundPlane(grp, 'deadgrass', 300, 8);
+  const at = await groundPlane(grp, 'deadgrass', 8, -.03, hillsFn({ x0: 40, ramp: 300, amp: 110 }), [.62, .56, .6]); // bare hills either side
   const trees = { TwistedTree_1: [], DeadTree_1: [], DeadTree_2: [] };
-  along(8.5 / dens(), (z, l) => { for (const s of [-1, 1]) { trees[pick(['DeadTree_1', 'DeadTree_2', 'DeadTree_1'])].push({ x: s * rand(HALF + 3, HALF + 11), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.7, 1.1) }); if (Math.random() < .35) trees.TwistedTree_1.push({ x: s * rand(HALF + 12, 30), z, ry: rand(0, TAU), s: rand(.6, .9) }); } });
-  for (const k in trees) place(grp, M[k], trees[k], { vary: .14, tint: k === 'TwistedTree_1' ? '#8a7a8a' : '#9a8f86', lod: { dist: 60, shape: 'cone', color: '#2a2226', w: .35, h: .9 } });
+  alongFar(8.5 / dens(), (z, l) => { for (const s of [-1, 1]) { trees[pick(['DeadTree_1', 'DeadTree_2', 'DeadTree_1'])].push({ x: s * rand(HALF + 3, HALF + 11), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.7, 1.1) }); if (Math.random() < .35) trees.TwistedTree_1.push({ x: s * rand(HALF + 12, 30), z, ry: rand(0, TAU), s: rand(.6, .9) }); } });
+  for (const k in trees) place(grp, M[k], trees[k], { vary: .14, tint: k === 'TwistedTree_1' ? '#8a7a8a' : '#9a8f86', lod: { card: true, near: .7 } }); // bare branches read the same as cards, so they swap sooner
+  farTrees(grp, at, [[M.DeadTree_1, '#9a8f86'], [M.DeadTree_2, '#9a8f86'], [M.TwistedTree_1, '#8a7a8a']], { x0: 34, x1: 900, sp: 14, grow: .04, s0: .8, s1: 1.4, vary: .14 });
   place(grp, M.Rock_Medium_1, along(10, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 1.5, 10), z, ry: rand(0, TAU), s: rand(.3, .7) }); }), { tint: '#8c8494' });
   place(grp, M.Bush_Large, along(14 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .5) l.push({ x: s * rand(HALF + 2, 9), z, ry: rand(0, TAU), s: rand(.5, .8) }); }), { tint: '#6b5a4a' });
   // a roadside graveyard: tombstones and a crooked iron fence
@@ -1583,9 +1778,9 @@ async function buildIndustrial(grp) {
   const names = ['factory_hall', 'container_orange', 'container_grey', 'container_blue', 'Streetlight_Single'];
   const [hall, cO, cG, cB, light] = await Promise.all(names.map(loadGLB)), rust = await sceneryTex('factory_M003', true);
   for (const p of hall.parts) arenaMat(p.mat, true); // dark inside unless a face looks out, grime along the walls, the ceiling tubes lit
-  await groundPlane(grp, 'concrete', 340, 7, -.05);
+  await groundPlane(grp, 'concrete', 7, -.05);
   const curbMat = std('#8f8d89', { roughness: .85 });
-  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.25, .22, ROAD_LEN + 120), curbMat); c.position.set(s * (HALF + .12), .11, ROAD_Z0 - ROAD_LEN / 2); c.receiveShadow = true; grp.add(c); }
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.25, .22, STRIP + 120, 1, 1, (STRIP + 120) / 50), curbMat); c.position.set(s * (HALF + .12), .11, STRIP_Z); c.receiveShadow = true; grp.add(c); }
   // a phone held upright sees only about 11 m either side of the road 30 m ahead, so the street is built close in: every lot
   // has a hall, its open end to the road, either right at the kerb or set back behind a tank farm or a container yard
   const halls = [], tanks = [], domes = [], boxes = { o: [], g: [], b: [] }, drums = [], racks = [], fenceRuns = [];
@@ -1597,10 +1792,11 @@ async function buildIndustrial(grp) {
   const drumsAt = (x, z, n) => { for (let i = 0; i < n; i++) { const a = rand(0, TAU), r = rand(0, 1.2), down = Math.random() < .15, col = pick(DRUM_COLS);
     drums.push(down ? [x + Math.cos(a) * r, .3, z + Math.sin(a) * r, [1, 1, 1], rand(0, TAU), col, Math.PI / 2] : [x + Math.cos(a) * r, .44, z + Math.sin(a) * r, [1, 1, 1], rand(0, TAU), col]); } };
   for (const s of [-1, 1]) {
-    for (let z = ROAD_Z0 + 20 - (s > 0 ? 0 : 26); z > Z_MIN + 20;) {
+    for (let z = ROAD_Z0 + 20 - (s > 0 ? 0 : 26); z > FAR_MIN;) {
       const HS = rand(1.9, 2.5), HW = 20.7 * HS, HD = 32.6 * HS, zc = z - HW / 2, r = Math.random(); // this hall's scale, frontage and depth
       const back = r < .5 ? 0 : 16; // a hall at the kerb, or set back behind a yard
       halls.push({ x: s * (HALF + 6 + back + HD / 2), z: zc, ry: (s > 0 ? -Math.PI / 2 : Math.PI / 2) + rand(-.03, .03), s: HS });
+      if (zc < Z_MIN) { z -= HW + rand(3, 10); continue; } // past the detailed street only the halls go on, as impostors
       if (!back) { // the apron in front of the open doors: drums, a parked container
         if (Math.random() < .7) drumsAt(s * (HALF + rand(2.6, 4.5)), zc + rand(-HW / 3, HW / 3), 3 + (Math.random() * 5 * dens() | 0));
         if (Math.random() < .4) yard(s, zc + pick([-1, 1]) * HW / 3, 8, HALF + 2.2, 1);
@@ -1612,7 +1808,7 @@ async function buildIndustrial(grp) {
       z -= HW + rand(3, 10);
     }
   }
-  place(grp, hall, halls, { vary: .1, lod: { dist: 95, shape: 'box', color: '#55524c', w: .97, h: .7 } });
+  place(grp, hall, halls, { vary: .1, lod: {} });
   place(grp, cO, boxes.o, { vary: .12 }); place(grp, cG, boxes.g, { vary: .12 }); place(grp, cB, boxes.b, { vary: .12 });
   const paint = (rx, ry, o = {}) => { const t = paintTex.clone(); t.repeat.set(rx, ry); t.needsUpdate = true; return std('#ffffff', Object.assign({ map: t, roughness: .62, metalness: .35 }, o)); };
   const tankMat = paint(4, 2);
@@ -1642,7 +1838,17 @@ async function buildIndustrial(grp) {
   instStatic(new THREE.CylinderGeometry(.045, .045, 2.5, 6), railMat, posts, grp);
   instStatic(new THREE.CylinderGeometry(.03, .03, 12, 5).rotateX(Math.PI / 2), railMat, fences.map(f => [f[0], 2.32, f[2]]), grp);
   // smokestacks in the haze, a red aircraft lamp on each
-  const stacks = []; for (let z = ROAD_Z0 - rand(20, 80), k = 0; z > Z_MIN; z -= rand(110, 170), k++) { const s = k % 2 ? 1 : -1, h = rand(45, 72), r = rand(2.2, 3.4); stacks.push([s * rand(38, 75), 0, z, [r, h, r]]); }
+  // past the street the district goes on across the plain: more halls, tank farms and stacks, out into the haze
+  const farHalls = [], farTanks = [], farDomes = [], stacks = [];
+  for (const s of [-1, 1]) for (let z = ROAD_Z0 - 10; z > FAR_MIN; z -= rand(28, 64)) {
+    const x = s * (75 + Math.pow(Math.random(), 1.5) * 650), r = Math.random();
+    if (r < .62) farHalls.push({ x, z, ry: pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]) + rand(-.04, .04), s: rand(1.7, 2.8) });
+    else if (r < .9) for (let k = 0; k < 4; k++) { const R = rand(5, 10), H = rand(9, 18), col = pick(TANK_COLS), tx = x + rand(-24, 24), tz = z + rand(-24, 24); farTanks.push([tx, 0, tz, [R, H, R], 0, col]); farDomes.push([tx, H, tz, [R * 1.01, R * .26, R * 1.01], 0, col]); }
+    else { const r2 = rand(2.6, 4); stacks.push([x, 0, z, [r2, rand(55, 95), r2]]); }
+  }
+  impostors(grp, hall, farHalls, { always: true, vary: .1 });
+  instColor(new THREE.CylinderGeometry(1, 1, 1, 14, 1).translate(0, .5, 0), tankMat, farTanks, grp); instColor(new THREE.SphereGeometry(1, 14, 4, 0, TAU, 0, Math.PI / 2), tankMat, farDomes, grp);
+  for (let z = ROAD_Z0 - rand(20, 80), k = 0; z > FAR_MIN; z -= rand(110, 170), k++) { const s = k % 2 ? 1 : -1, h = rand(45, 72), r = rand(2.2, 3.4); stacks.push([s * rand(38, 75), 0, z, [r, h, r]]); }
   instStatic(new THREE.CylinderGeometry(.72, 1, 1, 20, 1).translate(0, .5, 0), std('#ffffff', { map: stackTex, roughness: .9 }), stacks, grp);
   const redLamp = new THREE.MeshStandardMaterial({ color: '#400', emissive: '#ff2a12', emissiveIntensity: 4 });
   instStatic(new THREE.SphereGeometry(.45, 8, 6), redLamp, stacks.map(t => [t[0], t[3][1] + .4, t[2]]), grp);
@@ -1650,7 +1856,7 @@ async function buildIndustrial(grp) {
   const lamps = along(26, (z, l) => { const s = l.length % 2 ? 1 : -1; l.push({ x: s * (HALF + .7), z, ry: s < 0 ? Math.PI / 2 : -Math.PI / 2, s: 1.6 }); });
   const sodium = new THREE.MeshStandardMaterial({ color: '#ffd9a8', emissive: '#ff9a3c', emissiveIntensity: 2.6, roughness: .4 });
   const lampModel = { size: light.size, parts: light.parts.map(p => ({ ...p, mat: /Light|Glass/.test([].concat(p.mat)[0].name) ? sodium : p.mat })) };
-  place(grp, lampModel, lamps);
+  place(grp, lampModel, lamps, { mid: true });
   const hp = light.parts.find(p => /Light/.test([].concat(p.mat)[0].name)), head = hp ? partBox(hp).getCenter(new THREE.Vector3()) : new THREE.Vector3(0, light.size.y * .95, 0);
   const heads = lamps.map(t => head.clone().multiplyScalar(t.s).applyAxisAngle(Y_AXIS, t.ry).add(_v.set(t.x, 0, t.z)));
   const halo = new THREE.Points(new THREE.BufferGeometry().setFromPoints(heads), new THREE.PointsMaterial({ map: glowTex, color: '#ffae5a', size: 3.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .55 }));
@@ -1671,9 +1877,23 @@ const THEMES = {
 };
 const THEME_ORDER = ['bridge', 'downtown', 'forest', 'desert', 'deadwoods', 'industrial'];
 let themeId = null;
+// the maps are built with the graphics setting's scenery density and impostor size; when a change of setting alters either, the
+// next level to start builds them again (all but the bridge, which uses neither and holds the shared road)
+let builtWith = '';
+const buildKey = () => dens() + '/' + VIEW[gfx].imp;
+function dropThemes() {
+  for (const id of Object.keys(themeGroups)) { if (id === 'bridge') continue; const p = themeGroups[id]; delete themeGroups[id];
+    p.then(grp => { scene.remove(grp);
+      for (const A of [lodChunks, impMeshes]) { const k = A.filter(e => e.grp !== grp); A.length = 0; A.push(...k); }
+      const k = castable.filter(m => m.parent !== grp); castable.length = 0; castable.push(...k);
+      grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }); }
+  for (const m of impBaked) for (const key of ['impCard', 'impBox']) { const B = m[key]; if (B) { B.mat.map.dispose(); B.mat.normalMap.dispose(); B.mat.dispose(); } delete m[key]; }
+  impBaked.length = 0; builtWith = buildKey();
+}
 ensureTheme('bridge'); // builds the shared road too
 const themeFor = L => save.map && save.map !== 'auto' && THEMES[save.map] ? save.map : THEME_ORDER[(L - 1) % THEME_ORDER.length];
 async function ensureTheme(id) {
+  builtWith ||= buildKey();
   if (!themeGroups[id]) { const grp = new THREE.Group(); grp.visible = false; scene.add(grp); themeGroups[id] = (async () => { await THEMES[id].build(grp); arenaClipStrips(grp); await roadMat(THEMES[id].road); return grp; })(); }
   return themeGroups[id];
 }
@@ -1709,6 +1929,10 @@ function moodFor(L) { // each time round the maps the moods move along one, so a
 }
 const LOOK_EXP = 1.35; // the whole game a little brighter than the maps' own exposure, so buildings, trees and rocks keep their detail
 const mood = { dark: 0, fog: 0, hemi: 1, name: '' }, _black = new THREE.Color(0, 0, 0), _white = new THREE.Color(1, 1, 1), _c2 = new THREE.Color(), _c3 = new THREE.Color();
+function setView() { // the far plane and the haze length for this graphics setting and mood (thick fog hazes the distance sooner)
+  const V = VIEW[gfx]; camera.far = V.far; camera.updateProjectionMatrix(); sky.scale.setScalar(V.far * .9 / 500);
+  HAZE.y = V.far; HAZE.x = (700 - 520 * mood.fog) * Math.sqrt(V.far / 3000);
+}
 function applyMood(T, M) {
   const d = M.dark, f = M.fog; Object.assign(mood, M);
   const u = sky.material.uniforms; u.top.value.set(T.sky[0]).lerp(_black, .7 * d); u.mid.value.set(T.sky[1]).lerp(_black, .66 * d); u.hor.value.set(T.sky[2]).lerp(_black, .6 * d); u.glow.value = 1 - .85 * d;
@@ -1720,7 +1944,10 @@ function applyMood(T, M) {
   for (const P of [fireFx, smokeFx, flameFx]) { P.mesh.material.uniforms.fogNear.value = near; P.mesh.material.uniforms.fogFar.value = far; }
   { const su = shaftMat.uniforms; su.fogNear.value = near; su.fogFar.value = far; su.col.value.set(T.sun[0]).lerp(_c2.set('#8fa6ff'), d); su.amt.value = (.22 + .12 * f) * (1 - .55 * d); // skylight shafts in the factory
     ARENA_U.aWet.value = T.wet ? .55 + .45 * T.wet : .12; if (arena.card) arena.card.material.color.copy(scene.fog.color).multiplyScalar(.18); }
-  camera.far = far + 8; camera.updateProjectionMatrix(); sky.scale.setScalar(camera.far * .9 / 500);
+  HAZE.w = .6 + .32 * f; // the map's own fog stops short of hiding everything; the long haze (setView) carries on to the horizon
+  HAZE_COL.r = u.hor.value.r; HAZE_COL.g = u.hor.value.g; HAZE_COL.b = u.hor.value.b; HAZE_MID.r = u.mid.value.r; HAZE_MID.g = u.mid.value.g; HAZE_MID.b = u.mid.value.b; HAZE.z = .18 * u.glow.value;
+  HAZE_SUN.x = u.sun.value.x; HAZE_SUN.y = u.sun.value.y; HAZE_SUN.z = u.sun.value.z;
+  setView();
   // night keeps the surroundings readable: moonlit rather than black
   mood.hemi = T.hemi[2] * (1 - .3 * d); hemi.intensity = mood.hemi;
   sun.intensity = T.sun[1] * (1 - .65 * d);
@@ -1881,7 +2108,7 @@ function arenaMat(m, roadside = false) { // roadside: a Factory District hall, i
         #if defined( RE_IndirectSpecular )
         radiance *= aAmbK;
         #endif`)
-      .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('mix( gl_FragColor.rgb, fogColor, fogFactor )', 'mix( gl_FragColor.rgb, fogColor * (1. - .82 * aIn), fogFactor * (1. - .3 * aIn) )')); // no daylight in the hall's own haze
+      .replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('mix( gl_FragColor.rgb, fogColor, fogFactor )', 'mix( gl_FragColor.rgb, fogColor * (1. - .82 * aIn), fogFactor * (1. - .3 * aIn) )').replace('float hz = (1.', 'float hz = (1. - aIn) * (1.')); // no daylight in the hall's own haze, nor the far haze
   };
   m.customProgramCacheKey = () => 'arena' + (tube ? 'T' : '') + (roadside ? 'R' : '');
 }
@@ -1928,10 +2155,10 @@ function arenaHide(grp, z0) {
   arena.hidden.length = 0;
   const x0 = -11.5 * ARENA_S, x1 = 10.1 * ARENA_S, zA = z0 - 32.6 * ARENA_S, zB = z0 + 2;
   grp.traverse(o => {
-    if (!o.isInstancedMesh) return;
+    if (!o.isInstancedMesh || o.userData.noArena) return; // the far field never reaches the factory
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     const bs = o.geometry.boundingSphere, a = o.instanceMatrix.array; let any = false;
-    for (let i = 0; i < o.count; i++) {
+    for (let i = 0, n = o.instanceMatrix.count; i < n; i++) { // every instance, including impostors not drawn right now
       _m.fromArray(a, i * 16); _as.copy(bs).applyMatrix4(_m); const c = _as.center, r = _as.radius;
       if (r > 0 && c.x + r > x0 && c.x - r < x1 && c.z + r > zA && c.z - r < zB) { arena.hidden.push({ im: o, i, m: a.slice(i * 16, i * 16 + 16) }); a.fill(0, i * 16, i * 16 + 16); any = true; }
     }
@@ -3151,7 +3378,7 @@ function sync(dt) {
   camera.lookAt(_fl);
   fpsView(dt, fe);
   sky.position.copy(camera.position); updateLod();
-  sun.position.set(G.sx + 9, 24, G.sz - 16); sun.target.position.set(G.sx, 0, G.sz - 5); updateAtmos(dt, t); fpsBossLight(fe);
+  { const k = gfx === 'ultra' ? 2 : 1; sun.position.set(G.sx + 9 * k, 24 * k, G.sz - 5 - 11 * k); } sun.target.position.set(G.sx, 0, G.sz - 5); updateAtmos(dt, t); fpsBossLight(fe); // ULTRA: the light stands back so tall buildings' shadows fit
 
   // soldiers (+ fallen soldiers playing their death animation)
   blobN = 0;
@@ -3324,8 +3551,8 @@ function refreshSound() { const t = 'SOUND: ' + (soundOn ? 'ON' : 'OFF'); $('sou
 function setQuality(q) { // see GFX_TIERS; LOW also drops character shadows and uses a smaller shadow map
   gfx = q; hiQ = q !== 'low'; store.set('gfx', q);
   if (SOLD) SOLD.mesh.castShadow = hiQ; if (HEROM) HEROM.mesh.castShadow = hiQ; if (ZOMB) ZOMB.mesh.castShadow = hiQ; for (const R of ZALL) R.mesh.castShadow = hiQ; for (const m of gibMeshes) if (m) m.mesh.castShadow = hiQ; for (const m of arena.meshes) m.castShadow = hiQ;
-  const sm = hiQ ? 2048 : 1024; sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  resize(); refreshSound();
+  shadowQuality(); const cast = !!VIEW[q].cast; for (const m of castable) m.castShadow = cast; // ULTRA: trees and buildings cast shadows too
+  setView(); resize(); refreshSound();
 }
 function goMenu() {
   state = 'menu'; ['hud', 'pause', 'win', 'lose', 'hint'].forEach(i => show(i, false)); clearTimeout(bannerTO); $('banner').classList.remove('on'); // no leftover power-up banner over the menu show('menu', true); $('bossbar').hidden = true;
@@ -3359,6 +3586,7 @@ async function startLevel() {
   ensureAudio(); if (BOSS_TEST) save.level = BOSS_TEST; bossLimbs.length = 0;
   { const b = $('playBtn'), t = b.textContent, slow = ZLIST && (ZLIST.bosses || []).includes(bossFor(save.level).model) && !ZBYNAME[bossFor(save.level).model]; // boss model not downloaded yet
     if (slow) { b.textContent = 'LOADING BOSS…'; b.disabled = true; } try { await readyBoss(save.level); } finally { if (slow) { b.textContent = t; b.disabled = false; } } }
+  if (builtWith && builtWith !== buildKey()) { dropThemes(); if (themeId !== 'bridge') themeId = null; } // the graphics setting changed the scenery: build the maps again
   if (themeId !== themeFor(save.level)) { const b = $('playBtn'), t = b.textContent; b.textContent = 'LOADING MAP…'; b.disabled = true; try { await setTheme(themeFor(save.level), save.level); } finally { b.textContent = t; b.disabled = false; } } ['menu', 'pause', 'win', 'lose'].forEach(i => show(i, false)); show('hud', true); show('hint', true); $('hint').style.opacity = 1;
   $('bossbar').hidden = true; fpsReset(); for (const k in chipEls) chipEls[k].hidden = true;
   newGame(save.level); $('hudLv').textContent = 'LEVEL ' + save.level; lastCoins = -1; updateWeaponChip(); setHold(false);
@@ -3411,7 +3639,8 @@ $('resetBtn').onclick = () => {
   save.level = 1; save.coins = 0; save.up = { dmg: 0, rate: 0, men: 0, coin: 0 }; save.weapon = 'rifle'; save.fails = {}; store.set('fails', {}); persist();
   ensureAudio(); sfx.good(); goMenu(); banner('NEW GAME', 'BACK TO LEVEL 1', 1400);
 };
-$('gfxBtn').onclick = $('gfxBtn2').onclick = () => { store.set('gfxChosen', true); setQuality(GFX_TIERS[(GFX_TIERS.indexOf(gfx) + 1) % GFX_TIERS.length]); };
+const GFX_CYCLE = ['low', 'medium', 'high', 'ultra']; // the button steps up, so one tap from the default HIGH is ULTRA
+$('gfxBtn').onclick = $('gfxBtn2').onclick = () => { store.set('gfxChosen', true); setQuality(GFX_CYCLE[(GFX_CYCLE.indexOf(gfx) + 1) % GFX_CYCLE.length]); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); if (!document.hidden && state === 'play') requestWake(); });
 
 /* ================= loop ================= */
@@ -3489,7 +3718,7 @@ async function loadZombieModels() {
 Promise.all([document.fonts ? document.fonts.load('40px Bungee').catch(() => {}) : 0, loadTroops(), loadVAT('zombie', MAXZ, { gore: true }), fetch('models/zombie-gibs.json').then(r => r.json()), loadZombieModels()]).then(([, s, z, gibData, texGibs]) => {
   SOLD = s; ZOMB = z; buildGibs(texGibs || gibData); $('playBtn').disabled = false; if (BOSS_TEST) save.level = BOSS_TEST; goMenu(); fpsPrewarm(); requestAnimationFrame(frame);
 }).catch(err => { $('playBtn').textContent = 'COULD NOT LOAD MODELS'; console.error(err); });
-window.__dt = { post, renderer, scene, setQuality, arena, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
+window.__dt = { post, renderer, scene, setQuality, arena, VIEW, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
 </script>
 </body>
 </html>
