@@ -443,7 +443,7 @@ function buildPost() {
   const finMat = (defs) => new THREE.ShaderMaterial({
     defines: defs, toneMapped: false, depthTest: false, depthWrite: false, vertexShader: FSQ_VS,
     uniforms: { tScene: { value: post.rt.texture }, tBloom: { value: null }, tAO: { value: post.white }, texel: { value: new THREE.Vector2() }, exposure: { value: 1 },
-      time: { value: 0 }, px: { value: 1 }, sharp: { value: .45 }, grain: { value: .035 }, fringe: { value: .006 }, aoAmt: { value: .85 },
+      time: { value: 0 }, px: { value: 1 }, sharp: { value: .45 }, grain: { value: .035 }, fringe: { value: .006 }, aoAmt: { value: .65 },
       tint: GRADE.tint, sat: GRADE.sat, vig: GRADE.vig, flash: GRADE.flash },
     fragmentShader: `uniform sampler2D tScene, tBloom, tAO; uniform vec2 texel; uniform float exposure, time, px, sharp, grain, fringe, aoAmt, sat, vig, flash; uniform vec3 tint; varying vec2 vUv;
       vec3 RRTAndODTFit(vec3 v) { vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .4329510) + .238081; return a / b; }
@@ -1379,9 +1379,9 @@ function place(grp, model, list, { cast = false, tint = null, tintColors = null,
     }
   }
 }
-function updateLod() {
-  const cz = camera.position.z, f = hiQ ? 1 : .65;
-  for (const e of lodChunks) { const near = cz - e.z < e.dist * f; if (e.near === near) continue; e.near = near; for (const m of e.detail) m.visible = near; for (const m of e.proxy) m.visible = !near; }
+function updateLod() { // on HIGH the full models reach the edge of the fog, so the cheap stand-ins are never seen
+  const cz = camera.position.z, f = hiQ ? 1 : .65, reach = gfx === 'high' ? scene.fog.far + 12 : 0;
+  for (const e of lodChunks) { const near = cz - e.z < Math.max(e.dist, reach) * f; if (e.near === near) continue; e.near = near; for (const m of e.detail) m.visible = near; for (const m of e.proxy) m.visible = !near; }
 }
 // low-poly wrecked car, built in code (body/cabin tinted per car)
 const CAR = (() => {
@@ -1555,24 +1555,26 @@ function moodFor(L) { // six moods against five maps, so each map comes round in
   const m = MOODS[(L - 1) % MOODS.length], ramp = L > 1 ? clamp(.1 + (L - 2) * .02, 0, .3) : 0;
   return { name: m.name, dark: clamp(m.dark + ramp, 0, .95), fog: clamp(m.fog + ramp * .5, 0, 1) };
 }
+const LOOK_EXP = 1.35; // the whole game a little brighter than the maps' own exposure, so buildings, trees and rocks keep their detail
 const mood = { dark: 0, fog: 0, hemi: 1, name: '' }, _black = new THREE.Color(0, 0, 0), _white = new THREE.Color(1, 1, 1), _c2 = new THREE.Color(), _c3 = new THREE.Color();
 function applyMood(T, M) {
   const d = M.dark, f = M.fog; Object.assign(mood, M);
   const u = sky.material.uniforms; u.top.value.set(T.sky[0]).lerp(_black, .7 * d); u.mid.value.set(T.sky[1]).lerp(_black, .66 * d); u.hor.value.set(T.sky[2]).lerp(_black, .6 * d); u.glow.value = 1 - .85 * d;
   u.dark.value = d; u.cloud.value = clamp((T.storm ? .62 : .42) + .25 * f, 0, .9);
-  FOGH.x = .12 + .4 * f; FOGH.y = .55; FOGH.z = .09; // low ground fog, thicker in the foggy moods
-  scene.fog.color.set(T.fog[0]).lerp(_black, .62 * d);
+  FOGH.x = .08 + .3 * f; FOGH.y = .4; FOGH.z = .09; // low ground fog, thicker in the foggy moods; tall things thin it less, so far rooftops stay hazy
+  scene.fog.color.set(T.fog[0]).lerp(_black, .5 * d);
   const near = T.fog[1] * (1 - .8 * f), far = Math.max(48, T.fog[2] * (1 - .62 * f));
   scene.fog.near = near; scene.fog.far = far;
   for (const P of [fireFx, smokeFx, flameFx]) { P.mesh.material.uniforms.fogNear.value = near; P.mesh.material.uniforms.fogFar.value = far; }
   { const su = shaftMat.uniforms; su.fogNear.value = near; su.fogFar.value = far; su.col.value.set(T.sun[0]).lerp(_c2.set('#8fa6ff'), d); su.amt.value = (.22 + .12 * f) * (1 - .55 * d); // skylight shafts in the factory
     ARENA_U.aWet.value = T.wet ? .55 + .45 * T.wet : .12; if (arena.card) arena.card.material.color.copy(scene.fog.color).multiplyScalar(.18); }
   camera.far = far + 8; camera.updateProjectionMatrix(); sky.scale.setScalar(camera.far * .9 / 500);
-  mood.hemi = T.hemi[2] * (1 - .5 * d); hemi.intensity = mood.hemi;
-  sun.intensity = T.sun[1] * (1 - .78 * d);
-  envGround.color.set(T.ground).lerp(_black, .5 * d); rebuildEnv(T.env * (1 - .6 * d));
-  renderer.toneMappingExposure = T.exposure * (1 - .22 * d);
-  GRADE.vig.value = T.grade[2] + .25 * d;
+  // night keeps the surroundings readable: moonlit rather than black
+  mood.hemi = T.hemi[2] * (1 - .3 * d); hemi.intensity = mood.hemi;
+  sun.intensity = T.sun[1] * (1 - .65 * d);
+  envGround.color.set(T.ground).lerp(_black, .4 * d); rebuildEnv(T.env * (1 - .45 * d));
+  renderer.toneMappingExposure = T.exposure * LOOK_EXP * (1 - .16 * d);
+  GRADE.vig.value = T.grade[2] * .75 + .15 * d;
   WET.value = clamp((T.wet || 0) * (.65 + .5 * f), 0, 1); RAIN.value = T.storm ? 1 : 0; // wet roads; rain where storms roll in
   rain.visible = !!T.storm && !reduceMotion; rain.material.uniforms.amt.value = T.storm ? .55 + .45 * clamp(d + f * .5, 0, 1) : 0;
   { const P = MOTES[themeId] || MOTES.bridge, U = motes.material.uniforms; U.col.value.set(P.col); U.size.value = P.size * (hiQ ? 1 : 1.3); U.n.value = P.n * (hiQ ? 1 : .5) * (P.glow > 1 ? .4 + .6 * d : 1);
@@ -1661,21 +1663,21 @@ const torchBeam = new THREE.Mesh(torchBeamGeo, new THREE.ShaderMaterial({
       gl_FragColor = vec4(col * amt * edge * dust * (1. - vL) * (1. - vL) * smoothstep(0., .06, vL) * .5, 1.); }`
 }));
 torchBeam.frustumCulled = false; torchBeam.renderOrder = 4; torchBeam.visible = false; scene.add(torchBeam);
-/* ================= boss arena: an old factory at the end of every level ================= */
+/* ================= boss arena: an old factory at the end of a level, on the maps that set arena: true ================= */
 // "old factory FREE" by dasy444 (Sketchfab, Standard licence), decimated and re-centred in Blender (tools/scenery/factory.py): origin at
 // the middle of its open end, floor at 0, the hall running away down -z; one model unit is 3 m here. The squad stops 22 m short of
 // the door and the boss spawns 8 m inside, so it walks out of the dark hall at them. Road-side strips (the road, rails, kerbs,
 // the bridge deck) are clipped at the door, and scenery standing where the factory goes is hidden for that level.
 renderer.localClippingEnabled = true;
 const ARENA_S = 3, ARENA_GAP = 22;
-const ARENA_CLIP = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e5);
+const ARENA_CLIP = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e9); // clips nothing until a map with the factory places it
 const ARENA_U = { aLamp: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3(0, -99, 0)) }, aLampC: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()) }, aTube: { value: new THREE.Vector4(1, 1, 1, 1) }, aWet: { value: .5 } };
 // four rows of ceiling tubes and a red emergency light on the left wall, in model units
 const ARENA_LAMPS = [[.14, 4.2, -3.48], [.14, 4.2, -10.45], [.14, 4.2, -17.42], [.14, 4.2, -24.46], [-3.6, 2.4, -12.5]];
 const ARENA_SURF = { // roughness, metalness per material (the model's own values made the concrete glossy)
   'Material.002': [.86, 0], 'Material.001': [.9, 0], 'Material.007': [.88, 0], 'Material.003': [.5, .7], 'Material.006': [.5, .6],
   'Material.005': [.55, .5], 'Material.004': [.6, .3], 'Material.008': [.55, .35], 'Material.009': [.55, .35], 'Material.010': [.55, .35] };
-const arena = { root: null, z: 1e5, hidden: [], pier: null, load: null, meshes: [], shafts: null, ready: null, card: null };
+const arena = { root: null, z: -1e9, hidden: [], pier: null, load: null, meshes: [], shafts: null, ready: null, card: null };
 const ARENA_GLSL = `varying vec3 vLP, vWP; uniform vec3 aLamp[5], aLampC[5]; uniform vec4 aTube; uniform float aWet;
 float ah(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float an(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -1792,13 +1794,19 @@ function arenaClipStrips(grp) {
   });
 }
 async function placeArena(g) {
-  const id = themeFor(g.L), [root, grp] = await Promise.all([loadArena(), ensureTheme(id)]);
+  const id = themeFor(g.L);
+  if (!THEMES[id].arena) { clearArena(); return; } // only a map that asks for the factory ends in it
+  const [root, grp] = await Promise.all([loadArena(), ensureTheme(id)]);
   if (G !== g || !root) return;
   const z0 = -g.len - ARENA_GAP; arena.z = z0;
   root.position.set(0, .04, z0); root.visible = true; root.updateMatrixWorld(true);
   ARENA_CLIP.constant = -z0;
   arenaHide(grp, z0); arena.pier.visible = id === 'bridge';
   ARENA_LAMPS.forEach((p, k) => ARENA_U.aLamp.value[k].set(p[0] * ARENA_S, p[1] * ARENA_S + .04, z0 + p[2] * ARENA_S));
+}
+function clearArena() { // no factory this level: the road runs on, rain falls everywhere and any scenery hidden for it comes back
+  for (const h of arena.hidden) { h.im.instanceMatrix.array.set(h.m, h.i * 16); h.im.instanceMatrix.needsUpdate = true; }
+  arena.hidden.length = 0; arena.z = -1e9; ARENA_CLIP.constant = 1e9; if (arena.root) arena.root.visible = false;
 }
 const ARENA_FLUO = new THREE.Color('#d6ecde'), ARENA_RED = new THREE.Color('#ff2a12');
 function updateArena(t) {
