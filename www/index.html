@@ -2141,8 +2141,8 @@ function loadArena() {
     for (let i = 0; i < 7; i++) { const top = new THREE.Vector3(rand(-8, 8), 13.6, -14 - i * 10.5 + rand(-3, 3)), w = rand(1.1, 2.2);
       sh.setMatrixAt(i, _m.compose(top.addScaledVector(dir, len / 2), q, _sv.set(w, len, w * rand(.8, 1.6)))); }
     sh.frustumCulled = false; sh.renderOrder = 4; root.add(sh); arena.shafts = sh;
-    // the camera's far plane sits just past the fog, so the back of the hall gets cut off and the sky would show through the door:
-    // a dark card across the hall, kept just inside the far plane, stands in for the unlit haze back there
+    // a dark card across the back of the hall stands in for the unlit haze there (kept inside the camera's far plane, so the back
+    // of the hall is never cut off with the sky showing through the door, on any graphics setting)
     const card = new THREE.Mesh(new THREE.PlaneGeometry(25.8, 13.8).translate(0, 6.9, 0), new THREE.MeshBasicMaterial({ color: scene.fog.color.clone().multiplyScalar(.18), fog: false }));
     root.add(card); arena.card = card;
     scene.add(root); arena.root = root; root.visible = false; res(root);
