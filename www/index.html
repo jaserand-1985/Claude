@@ -774,7 +774,8 @@ async function loadVAT(name, max, opts = {}) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .5, 0), 1e4);
   const dyn = (n, k, fill = 0) => new THREE.InstancedBufferAttribute(new Float32Array(n * k).fill(fill), k).setUsage(THREE.DynamicDrawUsage);
   const iAnim = dyn(max, 3), iTint = dyn(max, 3, 1), iFx = dyn(max, 4); // iFx: weapon variant, hit flash, hidden body-part mask, blood (0..1)
-  g.setAttribute('iAnim', iAnim); g.setAttribute('iTint', iTint); g.setAttribute('iFx', iFx);
+  const iBlend = dyn(max, 4); // the clip it's blending out of: frame a, frame b, fraction, weight (0 = no blend)
+  g.setAttribute('iAnim', iAnim); g.setAttribute('iTint', iTint); g.setAttribute('iFx', iFx); g.setAttribute('iBlend', iBlend);
   const tex = PK ? new THREE.DataTexture(vat, meta.W, meta.rows * meta.frames, THREE.RGIntegerFormat, THREE.UnsignedIntType)
     : new THREE.DataTexture(vat, meta.W, meta.rows * meta.frames, THREE.RGBAFormat, THREE.HalfFloatType);
   if (PK) tex.internalFormat = 'RG32UI';
@@ -803,7 +804,7 @@ async function loadVAT(name, max, opts = {}) {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 uniform highp ${SAMP} nvatTex; varying float vFlash;
 ${NVATF}`)
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(nvatFetch(iAnim.x), nvatFetch(iAnim.y), iAnim.z));')
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = mix(nvatFetch(iAnim.x), nvatFetch(iAnim.y), iAnim.z); if (iBlend.w > .001) objectNormal = mix(objectNormal, mix(nvatFetch(iBlend.x), nvatFetch(iBlend.y), iBlend.z), iBlend.w); objectNormal = normalize(objectNormal);')
         .replace('#include <color_vertex>', '#include <color_vertex>\nvFlash = iFx.y;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFlash;')
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -812,10 +813,11 @@ ${NVATF}`)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 uniform highp ${SAMP} vatTex;
-attribute vec3 iAnim; attribute vec3 iTint; attribute vec4 iFx; attribute float aTint; attribute float aPart; attribute float aGroup;
+attribute vec3 iAnim; attribute vec4 iBlend; attribute vec3 iTint; attribute vec4 iFx; attribute float aTint; attribute float aPart; attribute float aGroup;
 varying float vGun, vGore, vGrp, vWnd; varying vec3 vRest;
 ${VATF}`)
       .replace('#include <begin_vertex>', `vec3 transformed = mix(vatFetch(iAnim.x), vatFetch(iAnim.y), iAnim.z);
+if (iBlend.w > .001) transformed = mix(transformed, mix(vatFetch(iBlend.x), vatFetch(iBlend.y), iBlend.z), iBlend.w); // cross-fade out of the previous clip
 if (aPart > .5 && abs(aPart - iFx.x) > .5) transformed = vec3(0.);
 if (((int(iFx.z + .5) >> int(aGroup + .5)) & 1) == 1) transformed = vec3(0.); // severed body part
 vGun = aPart > .5 ? 1. : 0.; vWnd = step(9.5, iFx.w); vGore = iFx.w - 10. * vWnd; vGrp = aGroup; vRest = position; // rest pose: blood sticks to the body as it moves`)
@@ -864,28 +866,31 @@ float bn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     sh.uniforms.vatTex = { value: tex };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-uniform highp ${SAMP} vatTex; attribute vec3 iAnim; attribute vec4 iFx; attribute float aPart; attribute float aGroup;
+uniform highp ${SAMP} vatTex; attribute vec3 iAnim; attribute vec4 iBlend; attribute vec4 iFx; attribute float aPart; attribute float aGroup;
 ${VATF}`)
       .replace('#include <begin_vertex>', `vec3 transformed = mix(vatFetch(iAnim.x), vatFetch(iAnim.y), iAnim.z);
+if (iBlend.w > .001) transformed = mix(transformed, mix(vatFetch(iBlend.x), vatFetch(iBlend.y), iBlend.z), iBlend.w); // cross-fade out of the previous clip
 if (aPart > .5 && abs(aPart - iFx.x) > .5) transformed = vec3(0.);
 if (((int(iFx.z + .5) >> int(aGroup + .5)) & 1) == 1) transformed = vec3(0.); // severed body part`);
   };
   const mesh = new THREE.InstancedMesh(g, mat, max);
   mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.customDepthMaterial = depthMat; mesh.castShadow = hiQ; scene.add(mesh);
   // where each body part (0 torso, 1 head, 2-3 arms, 4-5 legs) sits in every frame, so a first-person shot can find the real head
-  let parts = null, headR = 0;
+  let parts = null, spread = null, headR = 0;
   if (o.group !== undefined) {
     const grp = new Uint8Array(buf, o.group, V), F = meta.frames, step = meta.rows * meta.W, cnt = new Float32Array(6);
-    parts = new Float32Array(F * 18);
+    parts = new Float32Array(F * 18); spread = new Float32Array(F * 18); // spread: each part's size along x, y, z (standard deviation) for its hitbox
     for (let v = 0; v < V; v++) if (grp[v] < 6) cnt[grp[v]]++;
     const idx = []; for (let v = 0; v < V; v += 3) if (grp[v] < 6) idx.push(v); // every third vertex is plenty for a centroid
     const cs = new Float32Array(6); for (const v of idx) cs[grp[v]]++;
     for (let f = 0; f < F; f++) for (const v of idx) { const g = grp[v], b = f * step + v, q = f * 18 + g * 3;
-      parts[q] += rd(b, 0) / cs[g]; parts[q + 1] += rd(b, 1) / cs[g]; parts[q + 2] += rd(b, 2) / cs[g]; }
+      const x = rd(b, 0), y = rd(b, 1), w = rd(b, 2); parts[q] += x / cs[g]; parts[q + 1] += y / cs[g]; parts[q + 2] += w / cs[g];
+      spread[q] += x * x / cs[g]; spread[q + 1] += y * y / cs[g]; spread[q + 2] += w * w / cs[g]; }
+    for (let i = 0; i < spread.length; i++) spread[i] = Math.sqrt(Math.max(0, spread[i] - parts[i] * parts[i]));
     for (const v of idx) if (grp[v] === 1) headR = Math.max(headR, Math.hypot(rd(v, 0) - parts[3], rd(v, 1) - parts[4], rd(v, 2) - parts[5]));
-    if (!cs[1]) parts = null;
+    if (!cs[1]) parts = spread = null;
   }
-  return { meta, mesh, iAnim, iTint, iFx, clips: meta.clips, n: 0, max, parts, headR, maps: [tex, nTex, map, nMap].filter(Boolean), depthMat, wounds, woundN: 0, woundZ: null, rest: pos, rd, gore: !!opts.gore };
+  return { meta, mesh, iAnim, iBlend, iTint, iFx, clips: meta.clips, n: 0, max, parts, spread, headR, maps: [tex, nTex, map, nMap].filter(Boolean), depthMat, wounds, woundN: 0, woundZ: null, rest: pos, rd, gore: !!opts.gore };
 }
 // a bullet hole where a shot hit zombie z (bosses and brutes): the nearest point of its current pose, pinned in the rest pose so it moves with the body.
 // worldPoint: THREE.Vector3 (or {x, y, z}); size: hole radius in metres. Each model keeps the last 12 holes of one zombie.
@@ -925,15 +930,23 @@ function setAnim(R, i, clip, t) {
   R.iAnim.setXYZ(i, c.start + fa, c.start + fb, p - fa);
 }
 function pushInst(R, x, y, z, yaw, scale, clip, t, tint, variant = 0, flash = 0, mask = 0, tilt = 0, gore = 0) {
-  if (R.max && R.n >= R.max) return;
+  if (R.max && R.n >= R.max) { instBlend = null; return; }
   const i = R.n++;
   if (tilt) { _e.set(tilt, yaw, 0); _q.setFromEuler(_e); } else _q.setFromAxisAngle(Y_AXIS, yaw); _v.set(x, y, z); _sv.set(scale, scale, scale);
   R.mesh.setMatrixAt(i, _m.compose(_v, _q, _sv));
   setAnim(R, i, clip, t); R.iTint.setXYZ(i, tint.r, tint.g, tint.b); R.iFx.setXYZW(i, variant, flash, mask, gore);
+  if (R.iBlend) { if (instBlend && instBlend.w > 0 && R.clips[instBlend.clip]) { setAnim(R, i, instBlend.clip, instBlend.t); const a = R.iAnim; R.iBlend.setXYZW(i, a.getX(i), a.getY(i), a.getZ(i), instBlend.w); setAnim(R, i, clip, t); } else R.iBlend.setW(i, 0); }
+  instBlend = null;
+}
+// cross-fades: a character changing clip keeps drawing its old pose on top, fading out over BLEND_T seconds (set per instance via instBlend)
+let instBlend = null; const BLEND_T = { boss: .32, brute: .28, walker: .22 };
+function blendFor(z, clip, at, dt) {
+  if (z._clip && z._clip !== clip) { z.bClip = z._clip; z.bAt = z._at; z.bT = 0; }
+  if (z.bClip) { z.bT += dt; const T = BLEND_T[z.type] || .22; if (z.bT >= T) z.bClip = null; else { const k = 1 - z.bT / T; instBlend = { clip: z.bClip, t: z.bAt, w: k * k * (3 - 2 * k) }; } }
 }
 function flushInst(R) {
   R.mesh.count = R.n; R.mesh.instanceMatrix.needsUpdate = true;
-  R.iAnim.needsUpdate = true; R.iTint.needsUpdate = true; R.iFx.needsUpdate = true; R.n = 0;
+  R.iAnim.needsUpdate = true; R.iTint.needsUpdate = true; R.iFx.needsUpdate = true; if (R.iBlend) R.iBlend.needsUpdate = true; R.n = 0;
 }
 let SOLD = null, ZOMB = null, HEROM = null; // HEROM: the hero's own model, when models/troops.json names one
 const ZMODELS = { walker: [], brute: [], boss: [] }; let ZALL = [], ZBYNAME = {}; // textured zombie models by type (models/zombies.json); empty = the classic zombie
@@ -2143,6 +2156,7 @@ function spawnHorde(h) {
   }
 }
 // cause: 'bullet' | 'blast' | 'contact'; (fx, fz) = where the hit came from
+let hitPart = -1; // the body part an aimed first-person shot landed on (-1: not aimed)
 function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) {
   if (z.dying || !z.shirt) return;
   if (G.pw.power > 0 && cause !== 'contact') dmg *= 2;
@@ -2153,9 +2167,14 @@ function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) 
   if (z.type === 'boss') { // bosses rock back a little from every hit, and stagger from heavy ones (rockets, or a big chunk of health)
     z.hp0 = z.hp0 || z.hp + dmg; z.recoil = Math.min(1, (z.recoil || 0) + (cause === 'blast' ? .9 : .05));
     if (z.flinch <= 0 && !z.roarT && (cause === 'blast' || dmg > z.hp0 * .035)) { z.hitT = .6; z.flinch = 2.4; z.kb = cause === 'blast' ? 1.4 : .7; }
-    // limbs come off one at a time as its health drops (an armed boss keeps its weapon arm and one leg)
-    const lose = z.model && z.model.parts ? (MELEE_BOSSES.has(z.bt.model) ? [2, 4] : [2, 3, 4]) : [], n = z.lost || 0;
-    if (goreOn && n < lose.length && z.hp < z.hp0 * [.72, .48, .24][n]) { z.lost = n + 1; severBoss(z, lose[n], fx, fz); }
+    // limbs come off one at a time: the arm or leg you keep shooting, or else one more as its health drops past 72%, 48% and 24%
+    // (an armed boss keeps its weapon arm, and every boss keeps one leg to stand on)
+    if (goreOn && z.model && z.model.parts) {
+      const melee = MELEE_BOSSES.has(z.bt.model), can = g => !((z.mask || 0) & (1 << g)) && !(melee && g === 3) && !(g >= 4 && ((z.mask || 0) & 48));
+      if (hitPart >= 2 && can(hitPart)) { z.limbDmg = z.limbDmg || [0, 0, 0, 0, 0, 0]; z.limbDmg[hitPart] += dmg; if (z.limbDmg[hitPart] > z.hp0 * .09) severBoss(z, hitPart, fx, fz); }
+      const n = z.lost || 0;
+      if (n < 3 && z.hp < z.hp0 * [.72, .48, .24][n]) { const g = (melee ? [2, 4] : [2, 3, 4]).find(can); if (g !== undefined) severBoss(z, g, fx, fz); }
+    }
   }
   if (z.type !== 'boss' && z.flinch <= 0) { // stagger: play the hit reaction and get knocked back a step
     z.hitT = .42; z.flinch = z.type === 'brute' ? 1.1 : .55; z.kb = z.type === 'brute' ? .6 : 1.8;
@@ -2168,7 +2187,7 @@ function severBoss(z, g, fx, fz) {
   const c = R.clips[z._clip], t = z._at; let q; // the part's centre in model space for that frame: the pivot it spins around
   if (c.loop) q = (((t / c.dur) % 1) + 1) % 1 * c.frames; else q = clamp(t / c.dur, 0, 1) * (c.frames - 1);
   const a = (c.start + Math.floor(q)) * 18 + g * 3, piv = new THREE.Vector3(R.parts[a], R.parts[a + 1], R.parts[a + 2]);
-  z.mask = (z.mask || 0) | (1 << g);
+  z.mask = (z.mask || 0) | (1 << g); z.lost = (z.lost || 0) + 1;
   let dx = z.x - fx, dz = z.z - fz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   bossLimbs.push({ R, g, clip: z._clip, at: z._at, sc: zScale(z), tint: z.shirt, piv, x: p.x, y: p.y, z: p.z,
     vx: dx * rand(2, 4) + rand(-2, 2) + (g === 2 || g === 4 ? 1.5 : -1.5) * Math.cos(z.yaw), vy: rand(4, 6.5), vz: dz * rand(2, 4),
@@ -2494,7 +2513,35 @@ function fpsBossShape(b) { // the head and torso follow the animation, so you hi
   if (head && torso) return { H, r, cx: torso.x, cz: torso.z, top: Math.max(torso.y, head.y - b.model.headR * H * .9), hx: head.x, hy: head.y, hz: head.z, hr: Math.max(.35, b.model.headR * H * 1.15) };
   return { H, r, cx: b.x, cz: b.z, top: .76 * H, hx: b.x, hy: .86 * H, hz: b.z + .08 * H, hr: Math.max(.35, .13 * H) };
 }
-function fpsRay(o, d, b) { // returns { t, head } for the first boss hit along the ray, or null
+// hitboxes: one ellipsoid per body part (torso, head, each arm and leg), sized from where that part's vertices sit in the
+// current animation frame and turned with the boss, so a shot lands on the part you see. Severed parts can't be hit.
+const _hx = new THREE.Vector3();
+function partRay(o, d, b) {
+  const R = b.model, c = R.clips[b._clip], t = b._at, sc = zScale(b); let p, fa, fb;
+  if (c.loop) { p = (((t / c.dur) % 1) + 1) % 1 * c.frames; fa = Math.floor(p); fb = (fa + 1) % c.frames; }
+  else { p = clamp(t / c.dur, 0, 1) * (c.frames - 1); fa = Math.floor(p); fb = Math.min(fa + 1, c.frames - 1); }
+  const f = p - fa, cy = Math.cos(b.yaw), sy = Math.sin(b.yaw), m = b.mask || 0;
+  // the ray in the boss's own frame (unrotated, unscaled)
+  const rx = o.x - b.x, rz = o.z - b.z, ox = (rx * cy - rz * sy) / sc, oy = (o.y - (b.lift || 0)) / sc, oz = (rx * sy + rz * cy) / sc;
+  const dx = (d.x * cy - d.z * sy) / sc, dy = d.y / sc, dz = (d.x * sy + d.z * cy) / sc;
+  let best = null;
+  for (let g = 0; g < 6; g++) {
+    if (m & (1 << g)) continue;
+    const a = (c.start + fa) * 18 + g * 3, e = (c.start + fb) * 18 + g * 3, P = R.parts, Sp = R.spread, k = g === 1 ? 1.9 : 1.75;
+    const cx = P[a] + (P[e] - P[a]) * f, cyy = P[a + 1] + (P[e + 1] - P[a + 1]) * f, cz = P[a + 2] + (P[e + 2] - P[a + 2]) * f;
+    const minR = g === 1 ? R.headR * .7 : .04;
+    const ax = Math.max(minR, (Sp[a] + (Sp[e] - Sp[a]) * f) * k), ay = Math.max(minR, (Sp[a + 1] + (Sp[e + 1] - Sp[a + 1]) * f) * k), az = Math.max(minR, (Sp[a + 2] + (Sp[e + 2] - Sp[a + 2]) * f) * k);
+    if (!(ax > 0)) continue;
+    const px = (ox - cx) / ax, py = (oy - cyy) / ay, pz = (oz - cz) / az, qx = dx / ax, qy = dy / ay, qz = dz / az;
+    const A = qx * qx + qy * qy + qz * qz, B = px * qx + py * qy + pz * qz, C = px * px + py * py + pz * pz - 1, D = B * B - A * C;
+    if (D < 0) continue;
+    const tt = (-B - Math.sqrt(D)) / A; // same t as the world ray: the transform is linear
+    if (tt > 0 && (!best || tt < best.t || (g === 1 && tt < best.t + .15 * sc))) best = { t: tt, head: g === 1, g }; // a near-tie with the head counts as the head
+  }
+  return best;
+}
+function fpsRay(o, d, b) { // returns { t, head, g } for the first boss hit along the ray, or null
+  if (b.model && b.model.spread && b._clip) return partRay(o, d, b);
   const S = fpsBossShape(b); let best = null;
   // head sphere
   { const ox = o.x - S.hx, oy = o.y - S.hy, oz = o.z - S.hz, bq = ox * d.x + oy * d.y + oz * d.z, c = ox * ox + oy * oy + oz * oz - S.hr * S.hr, D = bq * bq - c;
@@ -2540,7 +2587,7 @@ function fpsShot(F, b) {
   let t = 60;
   if (hit) {
     t = hit.t; _fh.copy(_fd).multiplyScalar(t).add(_fe);
-    hurtZombie(b, dmg * (hit.head ? FPS_HEAD : 1), 'bullet', _fe.x, _fe.z, _fh.y);
+    hitPart = hit.g === undefined ? -1 : hit.g; hurtZombie(b, dmg * (hit.head ? FPS_HEAD : hit.g >= 2 ? .8 : 1), 'bullet', _fe.x, _fe.z, _fh.y); hitPart = -1;
     if (typeof addWound === 'function' && Math.random() < .35) addWound(b, _fh, .12); // bullet hole where the round landed (graphics thread's wound layer)
     F.hitT = .09; F.head = hit.head;
     if (Math.random() < .5) bleed(_fh.x, _fh.y, _fh.z + .1, hit.head ? 4 : 2, -_fd.x, .4, -_fd.z, 1.4, 3.2, hit.head ? 1.2 : .9);
@@ -2993,7 +3040,7 @@ function sync(dt) {
     else { clip = z.spd > 1.85 ? 'run' : 'walk'; at = z.phase / (clip === 'run' ? 6 : 4.5); }
     if (z.type === 'boss' && !z.attack) z.atkT = 0;
     const flash = z.char > 0 ? -z.char * .92 : z.flash > 0 ? (z.type === 'boss' ? (G.fps && G.fps.k > .5 ? .06 : .22) : .38) : frozen ? .3 : 0;
-    z._clip = clip; z._at = at;
+    blendFor(z, clip, at, dt); z._clip = clip; z._at = at;
     let zz = z.z, tilt = z.tilt || 0, yaw = z.yaw;
     if (z.type === 'boss' && !z.dying) {
       if (z.lunge > 0) zz += Math.sin(Math.PI * (1 - z.lunge)) * .14 * z.s; // the strike lunge
@@ -3294,7 +3341,7 @@ async function loadZombieModels() {
 Promise.all([document.fonts ? document.fonts.load('40px Bungee').catch(() => {}) : 0, loadTroops(), loadVAT('zombie', MAXZ, { gore: true }), fetch('models/zombie-gibs.json').then(r => r.json()), loadZombieModels()]).then(([, s, z, gibData, texGibs]) => {
   SOLD = s; ZOMB = z; buildGibs(texGibs || gibData); $('playBtn').disabled = false; if (BOSS_TEST) save.level = BOSS_TEST; goMenu(); fpsPrewarm(); requestAnimationFrame(frame);
 }).catch(err => { $('playBtn').textContent = 'COULD NOT LOAD MODELS'; console.error(err); });
-window.__dt = { post, renderer, scene, setQuality, arena, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
+window.__dt = { post, renderer, scene, setQuality, arena, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
 </script>
 </body>
 </html>
