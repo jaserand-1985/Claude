@@ -3265,7 +3265,7 @@ function fpsBossLight(e) {
   if (b && !(b.dying > 1.5)) {
     const H = zScale(b); fpsEye(_bl); const dx = b.x - _bl.x, dz = b.z - _bl.z, d = Math.max(1, Math.hypot(dx, dz));
     squadFill.position.set(b.x - dx / d * Math.min(6, d * .5) + 1.5, .7 * H, b.z - dz / d * Math.min(6, d * .5)); // between you and the boss, up at its chest
-    squadFill.distance = fillBase.d + (H * 2.2 - fillBase.d) * e; squadFill.intensity = fillBase.i + (125 * (.75 + .35 * mood.dark) - fillBase.i) * e; // light sits ~6 m off, so the same strength suits every boss size
+    squadFill.distance = fillBase.d + (H * 2.2 - fillBase.d) * e; const kd = Math.min(6, d * .5); squadFill.intensity = fillBase.i + (125 * (.75 + .35 * mood.dark) * kd * kd / 36 - fillBase.i) * e; /* scaled with the light's distance, so a boss right on the squad isn't blown out */ // light sits ~6 m off, so the same strength suits every boss size
     squadFill.color.copy(fillBase.c).lerp(KEY_COL, e);
   }
 }
