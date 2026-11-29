@@ -249,27 +249,35 @@ public class ClickService extends AccessibilityService {
         float x = loc[0] + target.getWidth() / 2f;
         float y = loc[1] + target.getHeight() / 2f;
 
+        // Each gesture carries a batch of separate taps spaced `period` ms apart,
+        // so fast speeds (up to 100 a second) don't wait on a callback per tap.
+        final int period = interval();
+        final int press = Math.max(1, Math.min(10, period / 2));
+        int batch = Math.max(1, Math.min(GestureDescription.getMaxStrokeCount(), 200 / period));
+
         Path path = new Path();
         path.moveTo(x, y);
-        GestureDescription gesture = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, 10))
-                .build();
+        GestureDescription.Builder builder = new GestureDescription.Builder();
+        for (int i = 0; i < batch; i++) {
+            builder.addStroke(new GestureDescription.StrokeDescription(path, (long) i * period, press));
+        }
+        final int count = batch;
 
         GestureResultCallback next = new GestureResultCallback() {
             @Override public void onCompleted(GestureDescription g) {
-                taps++;
+                taps += count;
                 if (countText != null) countText.setText(taps + " taps");
-                scheduleNext();
+                scheduleNext(period - press);
             }
-            @Override public void onCancelled(GestureDescription g) { scheduleNext(); }
+            @Override public void onCancelled(GestureDescription g) { scheduleNext(period - press); }
         };
-        if (!dispatchGesture(gesture, next, null)) {
-            scheduleNext();
+        if (!dispatchGesture(builder.build(), next, null)) {
+            scheduleNext(period);
         }
     }
 
-    private void scheduleNext() {
-        if (running) handler.postDelayed(tapLoop, interval());
+    private void scheduleNext(int delay) {
+        if (running) handler.postDelayed(tapLoop, Math.max(0, delay));
     }
 
     // ---------------------------------------------------------------- crosshair

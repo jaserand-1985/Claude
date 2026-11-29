@@ -17,7 +17,7 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
 
     // slider positions map to these gaps between taps, in milliseconds
-    private static final int[] SPEEDS_MS = {1000, 500, 250, 200, 125, 100, 75, 50, 40, 30, 20};
+    private static final int[] SPEEDS_MS = {1000, 500, 250, 200, 125, 100, 75, 50, 40, 30, 25, 20, 15, 12, 10};
 
     private TextView status;
     private Button overlayButton;
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
 
     private void updateSpeedLabel() {
         int ms = prefs().getInt(ClickService.KEY_INTERVAL, ClickService.DEFAULT_INTERVAL);
-        speedLabel.setText(String.format("Speed: about %.0f taps per second", 1000.0 / (ms + 10)));
+        speedLabel.setText(String.format("Speed: %.0f taps per second", 1000.0 / ms));
     }
 
     private int indexOf(int ms) {
