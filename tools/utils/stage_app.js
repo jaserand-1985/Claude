@@ -25,7 +25,7 @@ const drop = new Set(app === 'dead' ? [...kidsOnly, 'kids.json', 'critters.json'
 if (app === 'kids') { // Silly Tide makes its own sounds and has no factory district or dead woods
   for (const f of fs.readdirSync(path.join(WWW, 'audio'))) if (f.endsWith('.ogg')) drop.add('audio/' + f);
   for (const f of fs.readdirSync(path.join(WWW, 'scenery'))) if (/^(factory|container_|TwistedTree)/.test(f)) drop.add('scenery/' + f);
-  for (const f of fs.readdirSync(path.join(WWW, 'scenery/tex'))) if (/^factory_|TwistedTree/.test(f)) drop.add('scenery/tex/' + f);
+  for (const f of fs.readdirSync(path.join(WWW, 'scenery/tex'))) if (/^factory_|^Bark_TwistedTree/.test(f)) drop.add('scenery/tex/' + f); // Bush_Common wears the twisted tree's leaves
   for (const f of fs.readdirSync(path.join(WWW, 'tex'))) if (/^deadgrass-/.test(f)) drop.add('tex/' + f);
 }
 fs.rmSync(OUT, { recursive: true, force: true });
