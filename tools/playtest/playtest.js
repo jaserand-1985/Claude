@@ -11,7 +11,8 @@ const fs = require('fs'); fs.mkdirSync(OUT, { recursive: true });
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
-  await page.goto('http://localhost:' + (process.env.PORT || 8790) + '/index.html' + (process.env.DT ? '?dt=' + process.env.DT : ''));
+  const q = new URLSearchParams(); if (process.env.DT) q.set('dt', process.env.DT); if (process.env.THEME) q.set('theme', process.env.THEME); // THEME=kids: Silly Tide
+  await page.goto('http://localhost:' + (process.env.PORT || 8790) + '/index.html' + (q.size ? '?' + q : ''));
   await page.waitForFunction(() => window.__dt && !document.getElementById('playBtn').disabled, null, { timeout: 120000 });
   await page.evaluate((noaim) => { window.__freeze = true; window.__noaim = noaim; localStorage.setItem('gfxChosen', 'true'); }, !!process.env.NOAIM);
   const report = [];

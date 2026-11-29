@@ -21,7 +21,8 @@ def smin(a, b, k):
 def smax(a, b, k): return -smin(-a, -b, k)
 
 class Part:
-    """one primitive: kind 'ell' (ellipsoid: c, r=(rx, ry, rz), R) or 'cone' (round cone a -> b, radii ra -> rb).
+    """one primitive: kind 'ell' (ellipsoid: c, r=(rx, ry, rz), R), 'box' (rounded box: c, b=half-size, rr, R),
+    'tor' (torus: c, rM, rm, R) or 'cone' (round cone a -> b, radii ra -> rb).
     bone: the bone it rides on, or (bone_a, bone_b) to blend along a cone from a to b. k: blend radius into its family.
     col: RGB 0-1 (sRGB). tint: 1 if the per-instance colour replaces it (fur, feathers)."""
     def __init__(self, kind, bone, col, k=.02, tint=0, sub=False, **p):
@@ -30,9 +31,14 @@ class Part:
             self.c = np.array(p['c'], float); self.r = np.array(p['r'], float); self.R = p.get('R', np.eye(3))
         elif kind == 'tor':  # torus round the local Z axis: ring radius rM, tube radius rm
             self.c = np.array(p['c'], float); self.rM = p['rM']; self.rm = p['rm']; self.R = p.get('R', np.eye(3))
+        elif kind == 'box':  # rounded box: half-size b (corners included), corner radius rr
+            self.c = np.array(p['c'], float); self.r = np.array(p['b'], float); self.rr = p.get('rr', 0); self.R = p.get('R', np.eye(3))
         else:
             self.a = np.array(p['a'], float); self.b = np.array(p['b'], float); self.ra = p['ra']; self.rb = p.get('rb', p['ra'])
     def sdf(self, P):
+        if self.kind == 'box':
+            q = np.abs((P - self.c) @ self.R) - self.r + self.rr
+            return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - self.rr
         if self.kind == 'tor':
             q = (P - self.c) @ self.R
             return np.hypot(np.hypot(q[..., 0], q[..., 1]) - self.rM, q[..., 2]) - self.rm
@@ -51,14 +57,14 @@ class Part:
         return d
     def axis_t(self, P):
         """0 at a, 1 at b along a cone, bottom to top of an ellipsoid (for blending between two bones)"""
-        if self.kind in ('ell', 'tor'):
-            h = (np.abs(self.R) @ self.r)[2] if self.kind == 'ell' else self.rM; return np.clip((P[:, 2] - (self.c[2] - h)) / (2 * h), 0, 1)
+        if self.kind in ('ell', 'tor', 'box'):
+            h = (np.abs(self.R) @ self.r)[2] if self.kind != 'tor' else self.rM; return np.clip((P[:, 2] - (self.c[2] - h)) / (2 * h), 0, 1)
         ba = self.b - self.a
         return np.clip(((P - self.a) @ ba) / (ba @ ba), 0, 1)
     def bounds(self):
         if self.kind == 'tor':
             e = np.full(3, self.rM + self.rm); return self.c - e, self.c + e
-        if self.kind == 'ell':
+        if self.kind in ('ell', 'box'):
             e = np.abs(self.R) @ self.r; return self.c - e, self.c + e
         r = max(self.ra, self.rb); return np.minimum(self.a, self.b) - r, np.maximum(self.a, self.b) + r
 
@@ -70,7 +76,7 @@ def mirror(parts):
         q = Part.__new__(Part); q.__dict__ = dict(p.__dict__)
         sw = lambda b: b.replace('Left', 'Right') if isinstance(b, str) else tuple(x.replace('Left', 'Right') for x in b)
         q.bone = sw(p.bone)
-        if p.kind in ('ell', 'tor'): q.c = p.c * [-1, 1, 1]; q.R = M @ p.R @ M
+        if p.kind in ('ell', 'tor', 'box'): q.c = p.c * [-1, 1, 1]; q.R = M @ p.R @ M
         else: q.a = p.a * [-1, 1, 1]; q.b = p.b * [-1, 1, 1]
         out.append(q)
     return out

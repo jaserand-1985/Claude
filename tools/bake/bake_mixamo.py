@@ -185,6 +185,7 @@ def frame_arrays():
 
 rest_P, _ = frame_arrays()
 lo, hi = rest_P.min(0), rest_P.max(0); H = hi[1] - lo[1]; cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+if guns and os.environ.get('GUN_UNITS') == 'm': gun_local = gun_local / H  # guns modelled in the character's own metres (tools/bake/critters/toys.py)
 hips = arm.pose.bones[by_key['Hips']]
 def hips_xz():
     w = arm.matrix_world @ hips.head

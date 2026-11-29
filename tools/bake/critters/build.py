@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, bpy
 from mathutils import Quaternion, Vector
 from species import SPECIES
+import kid  # noqa: F401  (adds the Silly Tide squad, 'kid' and 'kidhero', to SPECIES and CLIPS)
 from model import build as build_meshes, colour
 from sdf import part_weights
 from anim import CLIPS
@@ -32,6 +33,7 @@ scn = bpy.context.scene; scn.render.fps = 30
 def area(v, f): return float(np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1).sum() / 2)
 areas = {fam: area(v, f) for fam, v, f in meshes}; tot = sum(areas.values())
 MINT = {'eye': 140, 'pupil': 60, 'leg': 260, 'beak': 120, 'comb': 140, 'wattle': 60, 'ear': 120, 'hand': 200, 'foot': 200, 'lid': 80}
+MINT.update(spec.get('mint', {}))  # a species can ask for more triangles on its small parts
 objs, fams = [], []
 for i, (fam, v, f) in enumerate(meshes):
     me = bpy.data.meshes.new(fam); me.from_pydata(v.tolist(), [], f.tolist()); me.update()
