@@ -105,6 +105,7 @@ canvas{display:block;width:100%;height:100%}
 .headrow h3{margin:0;font-family:var(--display);font-size:15px;letter-spacing:.04em}
 h2{font-family:var(--display);font-size:clamp(30px,9vw,40px);margin:0;color:var(--hazard);text-align:center;text-wrap:balance}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.winnote{margin:-6px 0 12px;text-align:center;font:800 13px/1.35 Rubik,system-ui,sans-serif;letter-spacing:.06em;color:#ffe680}
 .stat{background:#1b2640;border-radius:10px;padding:9px;text-align:center}
 .stat small{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:800}
 .stat b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
@@ -160,6 +161,7 @@ html.kids .hint,html.kids .fpshint{text-shadow:0 2px 0 rgba(20,30,90,.8)}
       <div class="row2"><button class="btn ghost" id="wpnBtn">WEAPON: RIFLE</button><button class="btn ghost" id="mapBtn">MAP: AUTO</button></div>
       <div class="row2"><button class="btn ghost" id="soundBtn">SOUND: ON</button><button class="btn ghost" id="gfxBtn">GRAPHICS: HIGH</button></div>
       <div class="row2"><button class="btn ghost" id="goreBtn">GORE: ON</button><button class="btn ghost" id="fpsBtn">BOSS: 1ST PERSON</button></div>
+      <button class="btn ghost" id="diffBtn" hidden>DIFFICULTY: NORMAL</button>
       <button class="btn ghost" id="resetBtn">NEW GAME: START AT LEVEL 1</button>
       <button class="linkbtn" id="creditsBtn">CREDITS</button>
     </div></div>
@@ -186,12 +188,14 @@ html.kids .hint,html.kids .fpshint{text-shadow:0 2px 0 rgba(20,30,90,.8)}
 
   <div id="win" hidden><div class="sheet"><div class="panel">
     <h2 id="winTitle">LEVEL CLEARED</h2>
+    <p class="winnote" id="winNote" hidden></p>
     <div class="stats">
       <div class="stat"><small>KILLS</small><b id="wKills">0</b></div>
       <div class="stat"><small>SURVIVORS</small><b id="wSurv">0</b></div>
       <div class="stat"><small>COINS</small><b id="wCoins">0</b></div>
     </div>
     <button class="btn" id="nextBtn">NEXT LEVEL</button>
+    <button class="btn" id="harderBtn" hidden>PLAY AGAIN ON HARD</button>
     <button class="btn ghost" id="winMenuBtn">ARMORY</button>
   </div></div></div>
 
@@ -258,8 +262,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(STORE_KEY + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(STORE_KEY + k, JSON.stringify(v)); } catch (e) {} }
 };
-const save = { fails: store.get('fails', {}), seen: store.get('seen', []), weapon: store.get('weapon', 'rifle'), map: store.get('map', 'auto'), level: store.get('level', 1), stand: store.get('stand', 1), mode: store.get('mode', 'run'), coins: store.get('coins', 0), up: Object.assign({ dmg: 0, rate: 0, men: 0, coin: 0 }, store.get('up', {})) };
-function persist() { store.set('weapon', save.weapon); store.set('map', save.map); store.set('level', save.level); store.set('stand', save.stand); store.set('mode', save.mode); store.set('coins', save.coins); store.set('up', save.up); }
+const save = { fails: store.get('fails', {}), seen: store.get('seen', []), weapon: store.get('weapon', 'rifle'), map: store.get('map', 'auto'), level: store.get('level', 1), stand: store.get('stand', 1), mode: store.get('mode', 'run'), coins: store.get('coins', 0), diff: store.get('diff', 1), up: Object.assign({ dmg: 0, rate: 0, men: 0, coin: 0 }, store.get('up', {})) };
+function persist() { store.set('weapon', save.weapon); store.set('map', save.map); store.set('level', save.level); store.set('stand', save.stand); store.set('mode', save.mode); store.set('coins', save.coins); store.set('up', save.up); store.set('diff', save.diff); }
 
 /* ================= audio: recorded CC0 samples (see audio/CREDITS.md) ================= */
 let fpsOn = store.get('fps', true); // boss fights in first person through the squad leader's eyes (OFF = the classic overhead view)
@@ -391,6 +395,7 @@ const sfx = {
   hurt() { noiseHit(.12, .14, 700, 'bandpass', 1.2); thump(80, .14, .2); },
   roar() { play('groan', { vol: .9, rate: .55, rev: .55, lp: 2200 }); play('moan', { vol: .6, rate: .5, rev: .5, lp: 1800, delay: .08 }); thump(40, 1.1, .5); },
   stomp() { play('boom', { vol: .7, rate: .55, rev: .35, lp: 600 }); thump(36, .6, .9); noiseHit(.5, .1, 220, 'lowpass', .7); },
+  footfall() {},
   missile() { play('missile', { vol: .55, rate: rand(.95, 1.05), rev: .3 }); },
   weapon(w) { if (w === 'shotgun') play('pump', { vol: .6, rev: .1 }); else play('reload', { vol: .55, rev: .1, rate: w === 'rocket' ? .85 : 1 }); },
   win() { chime([392, 523, 659, 784, 1046], .11, 'triangle', .09); },
@@ -452,10 +457,18 @@ if (KIDS) Object.assign(sfx, {
   },
   roar() { // the boss: a rooster's crow or a gorilla beating its chest; with no boss about, a fanfare (a hero joins)
     if (!G || !G.boss) { chime([523, 659, 784, 1046, 1318], .07, 'triangle', .09); return; }
+    const v = G.boss.model && G.boss.model.voice, d = G.boss.s > 7 ? .72 : 1; // the barnyard bosses have voices of their own; a giant's comes out lower
+    if (v === 'oink') { for (let i = 0; i < 3; i++) kidTone('sawtooth', 520 * d, 340 * d, .13, .1, { lp: 1500, vib: [38, 40], rev: .3, delay: i * .2 }); noiseHit(.25, .08, 500, 'bandpass', 2, { delay: .66 }); return; } // oink oink oink, snort
+    if (v === 'moo') { kidTone('sawtooth', 190 * d, 150 * d, 1.1, .16, { lp: 900, vib: [5, 7], rev: .4 }); kidTone('sawtooth', 95 * d, 75 * d, 1.1, .08, { lp: 500, rev: .4 }); return; }
+    if (v === 'bellow') { noiseHit(.3, .14, 700, 'bandpass', 1.4); kidTone('sawtooth', 150 * d, 105 * d, 1, .17, { lp: 800, vib: [6, 9], rev: .4, delay: .25 }); noiseHit(.3, .12, 600, 'bandpass', 1.4, { delay: 1.2 }); return; } // snort, bellow, snort
+    if (v === 'baa') { kidTone('sawtooth', 540 * d, 500 * d, .5, .11, { lp: 2300, vib: [11, 45], rev: .35 }); kidTone('sawtooth', 580 * d, 450 * d, .6, .1, { lp: 2300, vib: [11, 45], rev: .35, delay: .6 }); return; }
+    if (v === 'meh') { for (let i = 0; i < 2; i++) kidTone('sawtooth', 760 * d, 690 * d, .42, .1, { lp: 2800, vib: [15, 70], rev: .3, delay: i * .5 }); return; } // a goat's meh-eh-eh
+    if (v === 'gobble') { for (let i = 0; i < 2; i++) kidTone('square', 760 * d, 520 * d, .45, .07, { lp: 2200, vib: [26, 170], rev: .3, delay: i * .55 }); return; }
     if (bossBird()) { kidTone('sawtooth', 560, 880, .14, .1, { lp: 2400, rev: .4 }); kidTone('sawtooth', 880, 780, .12, .1, { lp: 2400, rev: .4, delay: .16 }); kidTone('sawtooth', 820, 1150, .2, .11, { lp: 2400, rev: .4, delay: .3, vib: [9, 25] }); kidTone('sawtooth', 1150, 640, .35, .1, { lp: 2400, rev: .4, delay: .5, vib: [7, 30] }); }
     else { for (let i = 0; i < 6; i++) thump(rand(90, 110), .12, .45, i * .11); kidTone('sine', 300, 600, .3, .1, { rev: .4, delay: .75 }); kidTone('sine', 320, 640, .3, .1, { rev: .4, delay: 1.05 }); }
   },
   stomp() { thump(40, .5, .8); kidTone('triangle', 120, 380, .35, .13, { vib: [14, 30], rev: .2 }); },
+  footfall(q) { thump(32, .5, .25 + .45 * q); noiseHit(.35, .05 + .1 * q, 160, 'lowpass', .7); }, // a giant's step: a deep boom and a rumble
   missile() { kidTone('sine', 2400, 700, 1.1, .06, { rev: .3 }); }, // balloon bombs whistling down
   weapon(w) { noiseHit(.05, .2, 2500, 'bandpass', 2); noiseHit(.05, .2, 1800, 'bandpass', 2, { delay: .12 }); kidTone('triangle', 600, 900, .08, .06, { delay: .2 }); }, // a toy pump: chk-chk, ding
   sentry() { if (!AC || AC.currentTime < sentT) return; sentT = AC.currentTime + .11; kidTone('square', 1700, 800, .05, .03, { lp: 3500, pan: .35 }); },
@@ -728,6 +741,16 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), new THREE.Shad
     }`
 }));
 sky.renderOrder = -1; scene.add(sky);
+// Silly Tide's RAINBOW DAY: a rainbow standing over the far end of the road (it rides with the sky, so it stays on the horizon)
+const rainbow = KIDS ? new THREE.Mesh(new THREE.RingGeometry(380, 420, 96, 1, 0, Math.PI), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, fog: false,
+  vertexShader: `varying float vR, vY; void main() { vR = (length(position.xy) - 380.) / 40.; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+  fragmentShader: `varying float vR, vY;
+    void main() { vec3 c = clamp(abs(fract((1. - vR) * .8 + vec3(1., 2. / 3., 1. / 3.)) * 6. - 3.) - 1., 0., 1.); // red on the outside to violet inside
+      gl_FragColor = vec4(mix(c, vec3(1.), .18), smoothstep(0., .14, vR) * smoothstep(1., .86, vR) * smoothstep(300., 345., vY) * .42);
+      #include <colorspace_fragment>
+    }` })) : null;
+if (rainbow) { rainbow.position.set(-60, -330, -440); rainbow.renderOrder = -1; rainbow.visible = false; sky.add(rainbow); }
 
 // image-based light from our own sky, so every surface picks up sky blue from above and warm bounce from the horizon
 const envGround = new THREE.MeshBasicMaterial({ color: '#5d6066' });
@@ -783,7 +806,8 @@ const glowTex = canvasTex(64, 64, (g, w) => { const gr = g.createRadialGradient(
 const WET = { value: 0 }, RAIN = { value: 0 }, UTIME = { value: 0 };
 const texLoader = new THREE.TextureLoader(), texCache = {}, surfCache = {};
 const loadTex = (file, srgb) => texCache[file] ||= texLoader.loadAsync('tex/' + file).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });
-const surface = name => surfCache[name] ||= Promise.all([loadTex(name + '-c.webp', true), loadTex(name + '-n.webp'), loadTex(name + '-orm.webp')])
+const SURF_LIKE = { snow: 'sand', candy: 'concrete', 'road-choco': 'road-asphalt' }; // Silly Tide's own colours on a look-alike's normal and ORM maps
+const surface = name => surfCache[name] ||= Promise.all([loadTex(name + '-c.webp', true), loadTex((SURF_LIKE[name] || name) + '-n.webp'), loadTex((SURF_LIKE[name] || name) + '-orm.webp')])
   .then(([map, normalMap, orm]) => ({ map, normalMap, orm })).catch(e => { console.warn('surface', name, e); return null; });
 const TERRAIN_GLSL = `varying vec2 vTW; uniform float wetAmt, rainAmt, uTime;
 float th12(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -1632,6 +1656,20 @@ function kidStomp(x, z, s) { // a boss stomps: a ring of dust and a burst of sta
   for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + rand(-.2, .2), sp = rand(3, 5.5); smokeFx.add({ x, y: .3, z, vx: Math.cos(a) * sp, vy: rand(.2, .6), vz: Math.sin(a) * sp, size: rand(.7, 1.1), grow: 2.4, life: rand(.6, 1), drag: 3.2, r: .86, g: .8, b: .68 }); }
   for (let i = 0; i < 8; i++) { const a = rand(0, TAU), sp = rand(2, 5); kidSpark.add(x, .5, z, Math.cos(a) * sp, rand(2, 5), Math.sin(a) * sp, rand(.5, .8), pick(STAR_COLS), rand(.22, .32), rand(-6, 6)); }
 }
+function kidStrikeAt(z) { // Silly Tide: the boss's peck or slap runs in time with its stomps, landing as each one bonks (an ape slaps left, then right)
+  const c = z.model && z.model.clips.punch; if (!c) return 0;
+  const per = z.model.kind === 'ape' ? 2 : 1;
+  return c.dur * ((z.stompN || 0) % per + 1 - clamp(G.stompT / kidStompI(G.L), 0, 1)) / per;
+}
+function bossQuake(z, f = 1, k = 0) { // a giant's foot comes down (f > 1: a stomp): the ground jolts, dust kicks up round the foot, the team hops
+  const sc = zScale(z), big = clamp((z.s - 6) / 9, .15, 1), near = clamp(1.25 - (G.sz - z.z) / 50, .35, 1), q = Math.min(1, big * near * f);
+  G.quake = Math.max(G.quake || 0, .3 + .7 * q); G.hopK = Math.max(q, G.hop > .5 ? G.hopK || 0 : 0); G.hop = 1;
+  const fx = z.x + (k % 2 ? 1 : -1) * .14 * sc, fz = z.z + .08 * sc;
+  for (let i = 0, n = 6 + Math.round(big * 10 * f); i < n; i++) { const a = rand(0, TAU), sp = rand(1.5, 3.5) * (.6 + big);
+    smokeFx.add({ x: fx + Math.cos(a) * .05 * sc, y: .25, z: fz + Math.sin(a) * .03 * sc, vx: Math.cos(a) * sp, vy: rand(.2, .9), vz: Math.sin(a) * sp * .6, size: rand(.6, 1) * (.7 + big), grow: 2.6, life: rand(.7, 1.2), drag: 3, r: .86, g: .8, b: .68 }); }
+  if (big > .45) addRing(fx, fz, 2 + 3 * big * f, '#ffe9b0', .35);
+  sfx.footfall(q);
+}
 function kidCheer(x, y, z, n = 26) { // a burst of confetti and sparkles in the air: a boss bonked, a level won
   for (let i = 0; i < n; i++) { const a = rand(0, TAU), sp = rand(1.5, 5); confetti.add(x, y, z, Math.cos(a) * sp, rand(1, 6), Math.sin(a) * sp, pick(CONFETTI_COLS), .1, .07, rand(2.2, 3.4)); }
   for (let i = 0; i < 10; i++) { const a = rand(0, TAU), sp = rand(2, 6); kidSpark.add(x, y, z, Math.cos(a) * sp, rand(-1, 4), Math.sin(a) * sp, rand(.5, .9), pick(SPARK_COLS), rand(.22, .36), rand(-6, 6)); }
@@ -1672,6 +1710,12 @@ const ROADS = {
     const sand2 = g.createLinearGradient(w, 0, w - 40, 0); sand2.addColorStop(0, 'rgba(216,182,127,.95)'); sand2.addColorStop(1, 'rgba(216,182,127,0)'); g.fillStyle = sand2; g.fillRect(w - 40, 0, 40, h);
     g.fillStyle = '#e8c24a'; g.fillRect(w / 2 - 9, 0, 6, h); g.fillRect(w / 2 + 3, 0, 6, h); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })()
 };
+if (KIDS) { // Silly Tide's snow, icing and chocolate road, drawn here in case their textures can't load
+  GROUND.snow = groundTex('#eef3f8', [['#ffffff', 2500, .7], ['#d6e2ee', 1600, .5]]);
+  GROUND.candy = groundTex('#f6a9cf', [['#ffffff', 300, .9], ['#ffd23f', 250, .9], ['#3fa7ff', 250, .9], ['#5ee07a', 250, .9], ['#c77dff', 250, .9]]);
+  ROADS.choco = (() => { const t = canvasTex(256, 512, (g, w, h) => { g.fillStyle = '#5a3220'; g.fillRect(0, 0, w, h); speckle(g, w, h, 4000, .08);
+    g.fillStyle = '#f4ead8'; g.fillRect(6, 0, 5, h); g.fillRect(w - 11, 0, 5, h); for (let y = 0; y < h; y += 256) g.fillRect(w / 2 - 3, y, 6, 80); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+}
 const CHUNK = 50, Z_MIN = ROAD_Z0 - ROAD_LEN - 40, FAR_MIN = ROAD_Z0 - STRIP + 60; // past Z_MIN (the detailed street) trees, buildings and halls go on as impostors to FAR_MIN
 const glbCache = {};
 // scenery textures (tools/scenery/textures.py): a model's materials name their colour, normal and roughness maps, and each
@@ -1879,7 +1923,7 @@ function placeCars(grp, list) { place(grp, CAR, list, { cast: false, mid: true, 
 // the map's ground, out past the far plane in every direction, on a grid that is finer near the road (small triangles keep the
 // depth exact under the road and kerbs). H(x, z), if given, raises it into hills away from the road, `tint` (a multiplier)
 // darkening it up their slopes. Returns the ground's height at (x, z), to stand far trees on.
-async function groundPlane(grp, name, rep, y = -.03, H = null, tint = [1, 1, 1]) {
+async function groundPlane(grp, name, rep, y = -.03, H = null, tint = [1, 1, 1], color = '#ffffff') {
   const X = [0], Z = [ROAD_Z0 + FAR_W / 2, ROAD_Z0 + 1200, ROAD_Z0 + 500], zEnd = ROAD_Z0 - ROAD_LEN - FAR_W / 2;
   for (let x = 15; x < FAR_W / 2; x += Math.max(15, x * .08)) X.push(x, -x); X.push(FAR_W / 2, -FAR_W / 2); X.sort((a, b) => a - b);
   for (let z = ROAD_Z0 + 250; z > -3000; z -= 50) Z.push(z); for (let z = -3000; z > zEnd; z -= 100) Z.push(z); Z.push(zEnd);
@@ -1893,7 +1937,7 @@ async function groundPlane(grp, name, rep, y = -.03, H = null, tint = [1, 1, 1])
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I);
   if (H) g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeVertexNormals();
   const S = await surface(name), fb = GROUND[name].clone(); fb.repeat.set(1, 1); fb.needsUpdate = true;
-  const mat = terrainMat(S, 1, 1, { fallback: fb, macro: .2 }); if (H) mat.vertexColors = true;
+  const mat = terrainMat(S, 1, 1, { fallback: fb, macro: .2, color }); if (H) mat.vertexColors = true;
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; grp.add(m);
   return (x, z) => { // bilinear over the grid
     let i = 0, i1 = nx - 1, j = 0, j1 = nz - 1;
@@ -2272,6 +2316,150 @@ async function buildFarm(grp) {
   farTrees(grp, at, [[M.CommonTree_1], [M.CommonTree_2]], { x0: 72, x1: 1300, sp: 11, grow: .032, s0: 1.1, s1: 2.2, vary: .2 });
 }
 
+/* ---------- Silly Tide's beach, snowy hills and candy land, built in code from simple shapes ---------- */
+// a round tube from a to b (radius ra at a, rb at b), with its uvs
+const tubeAB = (a, b, ra, rb, n = 8) => { const d = new THREE.Vector3().subVectors(b, a), L = d.length(), g = new THREE.CylinderGeometry(rb, ra, L, n).translate(0, L / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return g.translate(a.x, a.y, a.z); };
+const stripeTex = (cols, n, rep = null) => farmTex(128, 8, cols[0], (g, W, H) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.fillRect(i * W / n, 0, W / n + .5, H); } }, rep);
+const KMAP = KIDS && (() => {
+  const I4 = new THREE.Matrix4(), mdl = (...parts) => ({ parts: parts.map(([geo, mat, tint]) => ({ geo, mat, m: I4, tint: !!tint })) }), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const white = std('#ffffff', { roughness: .6 }), black = std('#24211f', { roughness: .5 });
+  // ---- the beach: a palm (a curving ringed trunk, drooping fronds, coconuts)
+  const rings = farmTex(16, 64, '#a8794c', (g, w, h) => { g.fillStyle = 'rgba(70,40,20,.35)'; for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3); }, [1, 6]);
+  const pp = [0, 1, 2, 3, 4, 5, 6].map(i => { const t = i / 6; return V3(1.2 * t * t, 5.4 * t, 0); }), trunk = [], fronds = [], nuts = [], T = pp[6];
+  for (let i = 0; i < 6; i++) trunk.push(tubeAB(pp[i], pp[i + 1], .27 - i * .018, .25 - i * .018, 9));
+  for (let i = 0; i < 8; i++) fronds.push(new THREE.SphereGeometry(1, 10, 4).scale(1.75, .05, .34).translate(1.6, 0, 0).rotateZ(-rand(.3, .55)).rotateY(i / 8 * TAU + .2).translate(T.x, T.y + .1, T.z));
+  for (let i = 0; i < 3; i++) nuts.push(new THREE.SphereGeometry(.17, 8, 6).translate(T.x + Math.cos(i * 2.1) * .2, T.y - .15, T.z + Math.sin(i * 2.1) * .2));
+  const palm = mdl([mergeUV(trunk), std('#ffffff', { map: rings, roughness: .9 })], [mergeUV(fronds), std('#3da24a', { roughness: .8, flatShading: true, side: THREE.DoubleSide })], [mergeUV(nuts), std('#6b4423', { roughness: .7 })]);
+  // beach umbrellas (three stripes) over a towel, which takes each spot's colour
+  const umbrellas = ['#ff5a5a', '#3fa7ff', '#ffb02e'].map(c => mdl([mergeUV([new THREE.CylinderGeometry(.035, .035, 2.3, 6).translate(0, 1.15, 0)]), white],
+    [mergeUV([new THREE.ConeGeometry(1.4, .55, 12, 1, true).translate(0, 2.32, 0)]), std('#ffffff', { map: stripeTex([c, '#ffffff'], 12), roughness: .7, side: THREE.DoubleSide })],
+    [mergeUV([box(1, .03, 1.9, .95, .015, .5)]), std('#ffffff', { roughness: .9 }), true]));
+  const ball = mdl([mergeUV([new THREE.SphereGeometry(.33, 16, 10).translate(0, .33, 0)]), std('#ffffff', { map: stripeTex(['#ff4d4d', '#ffffff', '#3fa7ff', '#ffd23f', '#ffffff', '#5ee07a'], 6), roughness: .45 })]);
+  // a sandcastle with a little red flag
+  const sandM = std('#e4c78f', { roughness: 1, flatShading: true }), castle = [box(1.7, .55, 1.7, 0, .27, 0), new THREE.CylinderGeometry(.42, .46, 1.25, 8).translate(0, .62, 0), new THREE.ConeGeometry(.48, .45, 8).translate(0, 1.47, 0)];
+  for (const [x, z] of [[-.75, -.75], [.75, -.75], [-.75, .75], [.75, .75]]) castle.push(new THREE.CylinderGeometry(.26, .3, .85, 8).translate(x, .42, z), new THREE.ConeGeometry(.3, .32, 8).translate(x, 1.0, z));
+  const flag = new THREE.Shape(); flag.moveTo(0, 0); flag.lineTo(.42, -.13); flag.lineTo(0, -.26);
+  const sandcastle = mdl([mergeUV(castle), sandM], [mergeUV([box(.03, .55, .03, 0, 1.92, 0)]), white], [mergeUV([new THREE.ShapeGeometry(flag).translate(.015, 2.18, 0)]), std('#ff4d4d', { side: THREE.DoubleSide })]);
+  // a beach hut in a pastel colour, its door (toward +z) on the front, and surfboards stood in the sand
+  const plank = farmTex(64, 64, '#ffffff', (g, w, h) => { g.fillStyle = 'rgba(0,0,0,.12)'; for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 1, h); }, [2, 1]);
+  const hut = mdl([mergeUV([box(2.4, 2.2, 2.4, 0, 1.1, 0)]), std('#ffffff', { map: plank, roughness: .8 }), true],
+    [mergeUV([new THREE.ConeGeometry(2.05, 1.1, 4).rotateY(Math.PI / 4).translate(0, 2.75, 0)]), white], [mergeUV([box(.85, 1.5, .06, 0, .75, 1.22)]), std('#6d4c33', { roughness: .8 })]);
+  const surfboard = mdl([mergeUV([new THREE.CapsuleGeometry(.25, 1.5, 4, 10).scale(1, 1, .16).translate(0, 1.05, 0)]), std('#ffffff', { roughness: .4 }), true]);
+  // ---- snowy hills: a snowman (his scarf takes his colour), presents, an igloo
+  const snowM = std('#e9eff7', { roughness: .75 });
+  const snowman = mdl([mergeUV([new THREE.SphereGeometry(.62, 14, 10).translate(0, .55, 0), new THREE.SphereGeometry(.46, 14, 10).translate(0, 1.38, 0), new THREE.SphereGeometry(.33, 14, 10).translate(0, 2.0, 0)]), snowM],
+    [mergeUV([[.11, 2.08, .29], [-.11, 2.08, .29], [0, 1.52, .44], [0, 1.33, .46], [0, 1.12, .42]].map(([x, y, z]) => new THREE.SphereGeometry(.045, 6, 4).translate(x, y, z))
+      .concat([new THREE.CylinderGeometry(.21, .21, .38, 12).translate(0, 2.47, 0), new THREE.CylinderGeometry(.33, .33, .04, 14).translate(0, 2.28, 0)])), black],
+    [mergeUV([new THREE.ConeGeometry(.06, .32, 8).rotateX(Math.PI / 2).translate(0, 1.99, .46)]), std('#ff8a1f', { roughness: .6 })],
+    [mergeUV([tubeAB(V3(.38, 1.45, 0), V3(.95, 1.85, .05), .03, .02, 5), tubeAB(V3(-.38, 1.45, 0), V3(-.92, 1.8, -.05), .03, .02, 5)]), std('#6b4a2e', { roughness: .9 })],
+    [mergeUV([new THREE.TorusGeometry(.34, .07, 6, 16).rotateX(Math.PI / 2).translate(0, 1.73, 0), box(.13, .45, .05, .18, 1.5, .38)]), std('#ffffff', { roughness: .8 }), true]);
+  const present = mdl([mergeUV([box(.7, .55, .7, 0, .275, 0)]), std('#ffffff', { roughness: .6 }), true],
+    [mergeUV([box(.72, .56, .12, 0, .28, 0), box(.12, .56, .72, 0, .28, 0), new THREE.TorusGeometry(.1, .035, 6, 10).rotateY(.6).translate(-.08, .62, 0), new THREE.TorusGeometry(.1, .035, 6, 10).rotateY(-.6).translate(.08, .62, 0)]), std('#fff6d0', { roughness: .5 })]);
+  const blocks = farmTex(128, 64, '#f4f8fc', (g, w, h) => { g.strokeStyle = 'rgba(140,170,200,.55)'; g.lineWidth = 2; for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 16) % 2 * 16; x < w; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke(); } } }, [3, 2]);
+  const igloo = mdl([mergeUV([new THREE.SphereGeometry(2.2, 18, 9, 0, TAU, 0, Math.PI / 2), new THREE.SphereGeometry(.95, 12, 6, 0, TAU, 0, Math.PI / 2).scale(1, 1, 1.3).translate(0, 0, 2.05)]), std('#ffffff', { map: blocks, roughness: .7 })],
+    [mergeUV([new THREE.CircleGeometry(.55, 12, 0, Math.PI).translate(0, 0, 3.27)]), std('#3d5f8a', { roughness: 1 })]);
+  // ---- candy: candy canes (snowy hills have them too), lollipops, gumdrops, cupcakes, donuts and ice-cream cones
+  const caneTex = farmTex(64, 64, '#ffffff', (g, w, h) => { g.fillStyle = '#e8262e'; for (let x = -64; x < 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 14, 0); g.lineTo(x + 46, h); g.lineTo(x + 32, h); g.fill(); } }, [14, 1]);
+  const caneCurve = new THREE.CatmullRomCurve3([V3(0, 0, 0), V3(0, 1.6, 0), V3(0, 2.3, 0), V3(.12, 2.62, 0), V3(.42, 2.78, 0), V3(.72, 2.62, 0), V3(.82, 2.3, 0)]);
+  const cane = mdl([mergeUV([new THREE.TubeGeometry(caneCurve, 28, .085, 6), new THREE.SphereGeometry(.085, 8, 6).translate(.82, 2.3, 0)]), std('#ffffff', { map: caneTex, roughness: .35 })]);
+  const swirl = canvasTex(128, 128, (g, w, h) => { const cols = ['#ff4d8d', '#ffffff', '#3fc7ff', '#ffffff', '#ffd23f', '#ffffff', '#5ee07a', '#ffffff']; g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.translate(w / 2, h / 2);
+    for (let i = 0; i < 8; i++) { g.fillStyle = cols[i]; g.beginPath(); for (let t = 0; t <= 1.001; t += .02) { const a = t * TAU * 1.6 + i / 8 * TAU; g.lineTo(Math.cos(a) * t * 64, Math.sin(a) * t * 64); }
+      for (let t = 1; t >= 0; t -= .02) { const a = t * TAU * 1.6 + (i + 1) / 8 * TAU; g.lineTo(Math.cos(a) * t * 64, Math.sin(a) * t * 64); } g.closePath(); g.fill(); } });
+  const lolly = mdl([mergeUV([new THREE.CylinderGeometry(.05, .05, 2.4, 6).translate(0, 1.2, 0)]), white], [mergeUV([new THREE.CylinderGeometry(.85, .85, .14, 28).rotateX(Math.PI / 2).translate(0, 3.1, 0)]), std('#ffffff', { map: swirl, roughness: .3 })]);
+  const sugar = farmTex(64, 64, '#ffffff', (g, w, h) => speckle(g, w, h, 900, .18));
+  const gumdrop = mdl([mergeUV([new THREE.SphereGeometry(.7, 14, 7, 0, TAU, 0, Math.PI / 2).scale(1, 1.25, 1)]), std('#ffffff', { map: sugar, roughness: .35 }), true]);
+  // cotton-candy trees: puffs of spun sugar on a white stick, one model per colour (a size, so they have impostors far off)
+  const puffs = mergeUV([[0, 3.2, 0, 1.25], [.95, 2.85, 0, .85], [-.95, 2.85, 0, .85], [0, 2.85, .95, .85], [0, 2.85, -.95, .85], [0, 4, 0, .8]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 1).translate(x, y, z)));
+  const ctrees = ['#ff9fcf', '#9ff0d6', '#ffe08a', '#c9a6ff'].map(c => Object.assign(mdl([mergeUV([new THREE.CylinderGeometry(.09, .12, 2.6, 8).translate(0, 1.3, 0)]), white], [puffs, std(c, { map: sugar, roughness: .9 })]), { size: V3(3.6, 4.8, 3.6) }));
+  const cupcake = mdl([mergeUV([new THREE.CylinderGeometry(1.15, .85, 1.3, 24, 1, true).translate(0, .65, 0)]), std('#f6d6a4', { map: stripeTex(['#ffffff', '#e2e2e2'], 24), roughness: .7, side: THREE.DoubleSide })],
+    [mergeUV([new THREE.SphereGeometry(1.25, 20, 10, 0, TAU, 0, Math.PI / 2).scale(1, .75, 1).translate(0, 1.25, 0), new THREE.ConeGeometry(.55, .7, 16).translate(0, 2.25, 0)]), std('#ffffff', { roughness: .45 }), true],
+    [mergeUV([new THREE.SphereGeometry(.2, 10, 8).translate(0, 2.7, 0)]), std('#ff2d3c', { roughness: .25 })]);
+  const sprinkles = farmTex(128, 64, '#ff8fc0', (g, w, h) => { for (let i = 0; i < 160; i++) { g.fillStyle = pick(['#ffffff', '#ffd23f', '#3fa7ff', '#5ee07a', '#c77dff', '#ff4d4d']); g.save(); g.translate(rand(0, w), rand(0, h)); g.rotate(rand(0, 3)); g.fillRect(-3, -1, 6, 2.5); g.restore(); } }, [3, 1]);
+  const donut = mdl([mergeUV([new THREE.TorusGeometry(1.1, .5, 12, 24)]), std('#d9a066', { roughness: .8 })], [mergeUV([new THREE.TorusGeometry(1.1, .52, 12, 24).scale(1, 1, .72).translate(0, 0, .1)]), std('#ffffff', { map: sprinkles, roughness: .4 })]);
+  const waffle = farmTex(64, 64, '#e0a85a', (g, w, h) => { g.strokeStyle = 'rgba(140,80,20,.6)'; g.lineWidth = 3; for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 64, 64); g.stroke(); g.beginPath(); g.moveTo(i + 64, 0); g.lineTo(i, 64); g.stroke(); } }, [3, 2]);
+  const icecream = mdl([mergeUV([new THREE.ConeGeometry(.55, 1.8, 14).rotateX(Math.PI).translate(0, .9, 0)]), std('#ffffff', { map: waffle, roughness: .8 })],
+    [mergeUV([new THREE.SphereGeometry(.62, 14, 10).translate(0, 1.95, 0), new THREE.SphereGeometry(.5, 14, 10).translate(.05, 2.62, 0)]), std('#ffffff', { roughness: .5 }), true]);
+  return { palm, umbrellas, ball, sandcastle, hut, surfboard, snowman, present, igloo, cane, lolly, gumdrop, ctrees, cupcake, donut, icecream, sandM, snowM, sugar };
+})();
+const KID_BRIGHT = ['#ff5a5a', '#3fa7ff', '#ffd23f', '#5ee07a', '#c77dff', '#ff9f1c', '#2ec4b6', '#ff7ac0'], KID_PASTEL = ['#ffb3d1', '#b3e5ff', '#fff0a6', '#c2f5c8', '#e2c8ff', '#ffd2a8'];
+const roadside = (step, x0, x1, p = 1, extra = null) => along(step / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < p) { const t = { x: s * rand(x0, x1), z: z + rand(-2, 2), ry: rand(0, TAU), s: 1 }; if (extra) extra(t, s); l.push(t); } });
+async function shoulderStrip(grp, name, w, color = '#ffffff') {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + w, STRIP + 200, 1, (STRIP + 200) / 50).rotateX(-Math.PI / 2), terrainMat(await surface(name), 2, (STRIP + 200) / 6, { fallback: (() => { const t = GROUND[name].clone(); t.needsUpdate = true; t.repeat.set(2, STRIP / 6); return t; })(), macro: .2, color }));
+  m.position.set(0, -.015, STRIP_Z); m.receiveShadow = true; grp.add(m);
+}
+async function buildBeach(grp) { // the sea on the right, past a strip of beach; dunes, palms and beach huts on the left, green headlands behind them
+  const names = ['CommonTree_1', 'CommonTree_2', 'Bush_Common', 'Grass_Common_Tall'];
+  const M = Object.fromEntries((await Promise.all(names.map(loadGLB))).map((m, i) => [names[i], m]));
+  const SEA = 26, hl = hillsFn({ x0: 70, ramp: 420, amp: 120 });
+  const at = await groundPlane(grp, 'sand', 10, -.03, (x, z) => x < 0 ? hl(x, z) : 0, [.6, .78, .48]);
+  await shoulderStrip(grp, 'sand', 3);
+  const waves = farmTex(256, 256, '#33a9db', (g, w, h) => { for (let i = 0; i < 150; i++) { const x = rand(0, w), y = rand(0, h), r = rand(6, 16); g.strokeStyle = `rgba(255,255,255,${rand(.2, .5)})`; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); } }, [700, 520]);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(4200, STRIP + 800).rotateX(-Math.PI / 2), std('#ffffff', { map: waves, roughness: .15, metalness: .05 }));
+  sea.position.set(SEA + 2100, .05, STRIP_Z); sea.receiveShadow = true; grp.add(sea);
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(1.4, STRIP + 800).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .8, depthWrite: false }));
+  foam.position.set(SEA + .5, .07, STRIP_Z); grp.add(foam);
+  // out to sea: islands and sailboats
+  const isl = new THREE.IcosahedronGeometry(1, 2);
+  instStatic(isl, std('#58a03c', { flatShading: true, roughness: .95 }), alongFar(140, (z, l) => { if (Math.random() < .6) l.push([rand(160, 900), -rand(4, 10), z, [rand(30, 90), rand(14, 34), rand(30, 90)], rand(0, 3)]); }), grp);
+  const sail = new THREE.Shape(); sail.moveTo(0, 0); sail.lineTo(0, 3.6); sail.lineTo(2, 0);
+  const boats = alongFar(45, (z, l) => { if (Math.random() < .7) l.push([rand(45, 260), .05, z, [1, 1, 1], rand(0, TAU)]); });
+  instStatic(box(1.3, .6, 3.6, 0, .25, 0), std('#ffffff', { roughness: .5 }), boats, grp);
+  instStatic(new THREE.ShapeGeometry(sail).rotateY(Math.PI / 2).translate(0, .75, .5), std('#ffffff', { side: THREE.DoubleSide, roughness: .7 }), boats, grp);
+  instStatic(box(.08, 4, .08, 0, 2.3, .5), std('#6b4a2e'), boats, grp); // the mast, along the sail's leading edge
+  // the beach: umbrellas and towels, balls, sandcastles and surfboards
+  const U = [[], [], []];
+  along(9 / dens(), (z, l) => { if (Math.random() < .8) U[Math.random() * 3 | 0].push({ x: rand(HALF + 4, SEA - 4), z: z + rand(-3, 3), ry: rand(0, TAU), col: pick(KID_BRIGHT) }); });
+  U.forEach((list, k) => place(grp, KMAP.umbrellas[k], list, { mid: true, tintColors: t => _c.set(t.col) }));
+  place(grp, KMAP.ball, along(14 / dens(), (z, l) => { if (Math.random() < .6) l.push({ x: rand(HALF + 2, SEA - 2), z: z + rand(-4, 4), ry: rand(0, TAU), rx: rand(0, 3) }); }));
+  place(grp, KMAP.sandcastle, along(28 / dens(), (z, l) => { if (Math.random() < .7) l.push({ x: rand(SEA - 9, SEA - 2.5), z: z + rand(-6, 6), ry: rand(0, TAU), s: rand(.8, 1.2) }); }), { mid: true });
+  place(grp, KMAP.surfboard, along(40 / dens(), (z, l) => { if (Math.random() < .7) for (let i = 0; i < 3; i++) l.push({ x: rand(HALF + 6, SEA - 6) + i * .55, z: z + i * .2, ry: rand(-.3, .3), rz: rand(-.12, .12), col: pick(KID_BRIGHT) }); }), { mid: true, tintColors: t => _c.set(t.col) });
+  // inland: palms (a few down the beach too), huts, dunes and beach grass
+  place(grp, KMAP.palm, along(8 / dens(), (z, l) => { l.push({ x: -rand(HALF + 3, 16), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.85, 1.2) }); if (Math.random() < .2) l.push({ x: rand(HALF + 3, SEA - 4), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.85, 1.15) }); }), { mid: true });
+  place(grp, KMAP.hut, along(26 / dens(), (z, l) => { if (Math.random() < .7) l.push({ x: -rand(17, 22), z: z + rand(-4, 4), ry: Math.PI / 2 - rand(.2, .5), col: pick(KID_PASTEL) }); }), { mid: true, tintColors: t => _c.set(t.col) });
+  instStatic(new THREE.IcosahedronGeometry(1, 1), KMAP.sandM, alongFar(16, (z, l) => { if (Math.random() < .85) l.push([-rand(24, 64), -rand(1.5, 3), z, [rand(8, 16), rand(3, 6), rand(8, 16)], rand(0, 3)]); }), grp);
+  place(grp, M.Grass_Common_Tall, roadside(3, HALF + 1, HALF + 3.5, .5, (t, s) => { if (s > 0) t.x = Math.min(t.x, SEA - 2); }), { vary: .12, tint: '#e6d98a' });
+  place(grp, M.Bush_Common, along(11 / dens(), (z, l) => { if (Math.random() < .5) l.push({ x: -rand(HALF + 1.6, 9), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.5, .8) }); }), { vary: .14 });
+  const far = [[], []]; // trees on the headland, inland only
+  for (let x = 40; x < 1200;) { const d = (11 + x * .03) / Math.sqrt(dens()); for (let z = ROAD_Z0 + 60 - rand(0, d); z > FAR_MIN; z -= d * rand(.6, 1.4)) { const xx = -(x + rand(-.45, .45) * d); far[Math.random() * 2 | 0].push({ x: xx, y: at(xx, z) - .4, z, ry: rand(0, TAU), s: rand(1, 2.1) }); } x += d; }
+  impostors(grp, M.CommonTree_1, far[0], { card: true, always: true, vary: .2 }); impostors(grp, M.CommonTree_2, far[1], { card: true, always: true, vary: .2 });
+}
+async function buildSnow(grp) { // a valley of snow between white mountains: frosted pines, snowmen, presents, igloos and candy canes along the road
+  const names = ['Pine_1', 'Pine_2', 'Rock_Medium_1'];
+  const M = Object.fromEntries((await Promise.all(names.map(loadGLB))).map((m, i) => [names[i], m]));
+  const SNOW = '#d3dce8'; // snow a shade under white, with a cool cast, so the sunlit valley doesn't glare
+  const at = await groundPlane(grp, 'snow', 10, -.03, hillsFn({ x0: 46, ramp: 320, amp: 170 }), [.86, .92, 1.04], SNOW);
+  await shoulderStrip(grp, 'snow', 3, SNOW);
+  instStatic(new THREE.IcosahedronGeometry(1, 1), KMAP.snowM, along(2.6, (z, l) => { for (const s of [-1, 1]) l.push([s * (HALF + 1.15 + rand(0, .4)), -.28, z, [rand(.8, 1.2), rand(.45, .7), rand(1.6, 2.4)], rand(-.2, .2)]); }), grp); // snowbanks along the kerbs
+  place(grp, KMAP.cane, along(9, (z, l) => { for (const s of [-1, 1]) l.push({ x: s * (HALF + 2.3), z: z + (s > 0 ? 4.5 : 0), ry: s > 0 ? Math.PI : 0 }); }), { mid: true }); // their hooks lean in over the road
+  const FROST = ['#d8e8f0', '#cadde8'], trees = { Pine_1: [], Pine_2: [] };
+  alongFar(6.5 / dens(), (z, l) => { for (const s of [-1, 1]) { if (Math.random() < .7) trees[pick(['Pine_1', 'Pine_2'])].push({ x: s * rand(HALF + 5, HALF + 12), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.9, 1.35) }); if (Math.random() < .5) trees[pick(['Pine_1', 'Pine_2'])].push({ x: s * rand(HALF + 13, 36), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(1.3, 2.1) }); } });
+  place(grp, M.Pine_1, trees.Pine_1, { vary: .1, tint: FROST[0], lod: { card: true } }); place(grp, M.Pine_2, trees.Pine_2, { vary: .1, tint: FROST[1], lod: { card: true } });
+  farTrees(grp, at, [[M.Pine_1, FROST[0]], [M.Pine_2, FROST[1]]], { x0: 38, x1: 1300, sp: 10, grow: .032, s0: 1.1, s1: 2.3, vary: .14 });
+  const men = [], gifts = [];
+  along(22 / dens(), (z, l) => { if (Math.random() < .75) { const s = pick([-1, 1]), x = s * rand(HALF + 3.5, 14); men.push({ x, z, ry: -s * rand(.3, .7), s: rand(.85, 1.15), col: pick(KID_BRIGHT) });
+    for (let i = 0, n = rand(0, 4) | 0; i < n; i++) gifts.push({ x: x + rand(-1.6, 1.6), z: z + rand(-1.6, 1.6), ry: rand(0, TAU), s: rand(.7, 1.2), col: pick(KID_BRIGHT) }); } });
+  place(grp, KMAP.snowman, men, { mid: true, tintColors: t => _c.set(t.col) }); place(grp, KMAP.present, gifts, { tintColors: t => _c.set(t.col) });
+  place(grp, KMAP.igloo, along(90 / dens(), (z, l) => { const s = pick([-1, 1]); l.push({ x: s * rand(17, 24), z, ry: s < 0 ? Math.PI / 2 - .4 : -Math.PI / 2 + .4, s: rand(.9, 1.2) }); }), { mid: true });
+  const ice = std('#bfe6f7', { roughness: .08, metalness: .1 });
+  instStatic(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), ice, along(150, (z, l) => { const s = pick([-1, 1]); l.push([s * rand(22, 30), .02, z, [rand(6, 9), 1, rand(5, 8)], 0]); }), grp); // frozen ponds
+  place(grp, M.Rock_Medium_1, roadside(16, HALF + 3, 20, .5, t => { t.s = rand(.4, .9); }), { vary: .1, tint: '#e2ecf4' });
+}
+async function buildCandy(grp) { // a chocolate road through pink icing: candy canes, lollipops, gumdrops, giant cupcakes and donuts, cotton-candy trees and gumdrop mountains
+  const at = await groundPlane(grp, 'candy', 8, -.03, hillsFn({ x0: 60, ramp: 380, amp: 120 }), [1, .88, 1.02]);
+  await shoulderStrip(grp, 'candy', 3);
+  place(grp, KMAP.cane, along(4.5, (z, l) => { for (const s of [-1, 1]) l.push({ x: s * (HALF + 1.3), z, ry: s > 0 ? Math.PI : 0, s: .55 }); }), { mid: true }); // a candy-cane fence
+  place(grp, KMAP.lolly, roadside(7, HALF + 3, 12, .6, t => { t.ry = rand(-.4, .4); t.s = rand(.8, 1.3); }), { mid: true });
+  place(grp, KMAP.gumdrop, roadside(4, HALF + 2, 11, .6, t => { t.s = rand(.6, 1.4); t.col = pick(KID_BRIGHT); }), { tintColors: t => _c.set(t.col) });
+  place(grp, KMAP.icecream, roadside(15, HALF + 4, 14, .5, t => { t.s = rand(.9, 1.4); t.col = pick(KID_PASTEL); }), { mid: true, tintColors: t => _c.set(t.col) });
+  place(grp, KMAP.cupcake, roadside(34, 14, 24, .7, t => { t.s = rand(1.2, 2); t.col = pick(KID_PASTEL); }), { mid: true, tintColors: t => _c.set(t.col) });
+  place(grp, KMAP.donut, roadside(40, 12, 22, .6, (t, s) => { t.y = .55; t.ry = -s * rand(.2, .6); t.s = rand(1, 1.6); }), { mid: true });
+  const trees = KMAP.ctrees.map(() => []);
+  alongFar(7 / dens(), (z, l) => { for (const s of [-1, 1]) if (Math.random() < .7) trees[Math.random() * trees.length | 0].push({ x: s * rand(HALF + 9, 40), z: z + rand(-2, 2), ry: rand(0, TAU), s: rand(.9, 1.5) }); });
+  trees.forEach((list, k) => place(grp, KMAP.ctrees[k], list, { lod: { card: true } }));
+  farTrees(grp, at, KMAP.ctrees.map(m => [m]), { x0: 44, x1: 1300, sp: 11, grow: .032, s0: 1.1, s1: 2.2, vary: .08 });
+  instColor(new THREE.SphereGeometry(1, 20, 10, 0, TAU, 0, Math.PI / 2), std('#ffffff', { map: KMAP.sugar, roughness: .4 }), alongFar(60, (z, l) => { for (const s of [-1, 1]) if (Math.random() < .6) { const x = s * rand(90, 700), r = rand(25, 70); l.push([x, at(x, z) - 2, z, [r, r * rand(.9, 1.3), r], 0, pick(KID_PASTEL)]); } }), grp); // gumdrop mountains
+}
+
 const THEMES = {
   // exposure darkens the whole frame; grade: [shadow tint, saturation, vignette], applied in the final pass; wet: how much rain water stands on the road; storm: lightning flashes per second (0 = none)
   bridge:    { name: 'HIGHWAY BRIDGE', sky: ['#121926', '#2b3546', '#5b5e66'], sunDir: [.45, .22, -1], fog: ['#3a4250', 32, 165], hemi: ['#93a3bf', '#2a2826', .62], sun: ['#ffc9a0', 2.1], env: .42, exposure: 0.8, road: 'asphalt', ground: '#3a3c40', grade: ['#dde4f2', .96, .6], storm: .07, wet: .6, build: buildBridge },
@@ -2289,7 +2477,10 @@ if (KIDS) { // Silly Tide: every map on a bright sunny day (no storms, no wet ro
   Object.assign(THEMES.forest, day, { name: 'PICNIC PINES', sky: ['#2f7fe0', '#80bff0', '#d8eef8'], sunDir: [.6, .55, -1], fog: ['#c6e2ee', 60, 320], hemi: ['#e4f4ea', '#4f6a34', .95], sun: ['#fff3d8', 3.2], exposure: .74, grade: ['#ffffff', 1.15, .3] });
   Object.assign(THEMES.desert, day, { name: 'SUNNY DESERT', sky: ['#2a78e0', '#7fbcef', '#f4e4cc'], sunDir: [.35, .5, -1], fog: ['#f0dcc0', 100, 480], hemi: ['#fff0dc', '#a07a50', .9], sun: ['#fff0d0', 3.5], exposure: .68, grade: ['#ffffff', 1.1, .28] });
   THEMES.farm = Object.assign({ name: 'FARM ROAD', short: 'FARM', road: 'dirt', ground: '#5d8a3a', build: buildFarm }, day, { sky: ['#3a86e8', '#8cc4f2', '#e4f2fb'], sunDir: [-.4, .6, -1], fog: ['#cfe6f5', 90, 420], hemi: ['#e8f4ff', '#6a8a3a', .95], sun: ['#fff1d6', 3.4], exposure: .72, grade: ['#ffffff', 1.16, .3] });
-  THEME_ORDER.splice(0, THEME_ORDER.length, 'bridge', 'farm', 'downtown', 'forest', 'desert');
+  THEMES.beach = Object.assign({ name: 'SANDY BEACH', short: 'BEACH', road: 'asphalt', ground: '#d8c08a', build: buildBeach }, day, { sky: ['#2f86e6', '#86c6f2', '#e2f4fc'], sunDir: [.5, .55, -1], fog: ['#cfeaf6', 100, 460], hemi: ['#eaf6ff', '#b09a6a', .95], sun: ['#fff4dc', 3.4], exposure: .7, grade: ['#ffffff', 1.14, .28] });
+  THEMES.snow = Object.assign({ name: 'SNOWY HILLS', short: 'SNOW', road: 'asphalt', ground: '#e8eef4', build: buildSnow }, day, { sky: ['#3d86e0', '#9ccaf0', '#eef6fc'], sunDir: [-.45, .5, -1], fog: ['#e4eff8', 80, 380], hemi: ['#f0f6ff', '#b8c8d8', .9], sun: ['#fff6e8', 2.7], exposure: .52, grade: ['#f6f9ff', 1.08, .28] });
+  THEMES.candy = Object.assign({ name: 'LOLLIPOP LANE', short: 'CANDY', road: 'choco', ground: '#f4a6cc', build: buildCandy }, day, { sky: ['#5a8ef0', '#b4c8f8', '#ffe2f2'], sunDir: [.4, .55, -1], fog: ['#f8dcef', 80, 400], hemi: ['#fff0fa', '#d890b8', .95], sun: ['#fff0f4', 3.3], exposure: .7, grade: ['#ffffff', 1.16, .3] });
+  THEME_ORDER.splice(0, THEME_ORDER.length, 'bridge', 'farm', 'downtown', 'forest', 'desert', 'beach', 'snow', 'candy'); // 8 maps x 5 moods: 40 levels, no two alike
 }
 let themeId = null;
 // the maps are built with the graphics setting's scenery density and impostor size; when a change of setting alters either, the
@@ -2330,12 +2521,14 @@ function applyTheme(grp) {
 
 /* ================= per-level mood: darkness and fog change from level to level, on top of each map's look ================= */
 // dark 0..1 dims the sky, sun, sky light and exposure and turns on the squad's flashlights; fog 0..1 pulls the fog in and thickens the ground mist
-const MOODS = KIDS ? [ // Silly Tide: always daytime, and never more than a light haze
-  { name: 'SUNNY MORNING', dark: 0, fog: .04 },
-  { name: 'CLEAR SKIES', dark: 0, fog: 0 },
-  { name: 'SUNNY AFTERNOON', dark: .04, fog: .06 },
-  { name: 'BREEZY DAY', dark: 0, fog: .03 },
-  { name: 'BLUE SKIES', dark: .02, fog: .02 }
+const MOODS = KIDS ? [ // Silly Tide: always daytime, never more than a light haze, and each mood its own sky: sky [top, middle, horizon]
+  // (mixed into the map's own), sunCol and sunK the sunlight's colour and strength, sunY how high the sun stands in the sky, tint
+  // the colour grade, fogCol and hemiCol pull the haze and the skylight toward a colour, cloud how much of the sky is cloud
+  { name: 'SUNNY MORNING', dark: 0, fog: .04, sky: ['#4a90e2', '#a9d1f2', '#fde4c2'], sunCol: '#ffe6c0', sunK: .92, sunY: .26, tint: '#fff5e8', fogCol: '#f6e6d2', cloud: .34 },
+  { name: 'BLUE SKIES', dark: 0, fog: 0, sunY: .62, sunK: 1.05, cloud: .28 },
+  { name: 'GOLDEN AFTERNOON', dark: .02, fog: .05, sky: ['#3d79cf', '#93c0e8', '#ffd08c'], sunCol: '#ffcb80', sunK: 1, sunY: .17, tint: '#fff0d4', fogCol: '#f2d8aa', hemiCol: '#fff0d8', cloud: .38 },
+  { name: 'PINK SUNSET', dark: .05, fog: .06, sky: ['#5961c4', '#e88bb6', '#ffae78'], sunCol: '#ffa070', sunK: .85, sunY: .06, tint: '#ffe0e8', fogCol: '#eeb2a8', hemiCol: '#ffd6e2', cloud: .46 },
+  { name: 'RAINBOW DAY', dark: 0, fog: .03, sky: ['#3f8de0', '#9fcbf2', '#e8f5fc'], sunY: .48, cloud: .55, rainbow: true }
 ] : [
   { name: 'DUSK', dark: 0, fog: .15 },
   { name: 'THICK FOG', dark: .25, fog: .85 },
@@ -2346,7 +2539,7 @@ const MOODS = KIDS ? [ // Silly Tide: always daytime, and never more than a ligh
 ];
 function moodFor(L) { // each time round the maps the moods move along one, so a map comes back in a different mood; later levels creep darker
   const m = MOODS[(L - 1 + Math.floor((L - 1) / THEME_ORDER.length)) % MOODS.length], ramp = L > 1 && !KIDS ? clamp(.1 + (L - 2) * .02, 0, .3) : 0;
-  return { name: m.name, dark: clamp(m.dark + ramp, 0, .95), fog: clamp(m.fog + ramp * .5, 0, 1) };
+  return Object.assign({}, m, { dark: clamp(m.dark + ramp, 0, .95), fog: clamp(m.fog + ramp * .5, 0, 1) });
 }
 const LOOK_EXP = 1.35; // the whole game a little brighter than the maps' own exposure, so buildings, trees and rocks keep their detail
 const mood = { dark: 0, fog: 0, hemi: 1, name: '' }, _black = new THREE.Color(0, 0, 0), _white = new THREE.Color(1, 1, 1), _c2 = new THREE.Color(), _c3 = new THREE.Color();
@@ -2356,10 +2549,14 @@ function setView() { // the far plane and the haze length for this graphics sett
 }
 function applyMood(T, M) {
   const d = M.dark, f = M.fog; Object.assign(mood, M);
-  const u = sky.material.uniforms; u.top.value.set(T.sky[0]).lerp(_black, .7 * d); u.mid.value.set(T.sky[1]).lerp(_black, .66 * d); u.hor.value.set(T.sky[2]).lerp(_black, .6 * d); u.glow.value = 1 - .85 * d;
-  u.dark.value = d; u.cloud.value = clamp((T.storm ? .62 : .42) + .25 * f, 0, .9);
+  const u = sky.material.uniforms, ms = (i, c) => M.sky ? c.lerp(_c3.set(M.sky[i]), .8) : c; // a Silly Tide mood paints its own sky over the map's
+  ms(0, u.top.value.set(T.sky[0])).lerp(_black, .7 * d); ms(1, u.mid.value.set(T.sky[1])).lerp(_black, .66 * d); ms(2, u.hor.value.set(T.sky[2])).lerp(_black, .6 * d); u.glow.value = 1 - .85 * d;
+  u.dark.value = d; u.cloud.value = M.cloud !== undefined ? M.cloud : clamp((T.storm ? .62 : .42) + .25 * f, 0, .9);
+  u.sun.value.set(T.sunDir[0], M.sunY !== undefined ? M.sunY : T.sunDir[1], T.sunDir[2]).normalize();
+  sun.color.set(M.sunCol || T.sun[0]); hemi.color.set(T.hemi[0]); if (M.hemiCol) hemi.color.lerp(_c3.set(M.hemiCol), .5); GRADE.tint.value.set(M.tint || T.grade[0]);
+  if (rainbow) rainbow.visible = !!M.rainbow;
   FOGH.x = KIDS ? .02 : .08 + .3 * f; FOGH.y = .4; FOGH.z = .09; // low ground fog, thicker in the foggy moods; tall things thin it less, so far rooftops stay hazy
-  scene.fog.color.set(T.fog[0]).lerp(_black, .5 * d);
+  scene.fog.color.set(T.fog[0]); if (M.fogCol) scene.fog.color.lerp(_c3.set(M.fogCol), .6); scene.fog.color.lerp(_black, .5 * d);
   const near = T.fog[1] * (1 - .8 * f), far = Math.max(48, T.fog[2] * (1 - .62 * f));
   scene.fog.near = near; scene.fog.far = far;
   for (const P of [fireFx, smokeFx, flameFx]) { P.mesh.material.uniforms.fogNear.value = near; P.mesh.material.uniforms.fogFar.value = far; }
@@ -2371,7 +2568,7 @@ function applyMood(T, M) {
   setView();
   // night keeps the surroundings readable: moonlit rather than black
   mood.hemi = T.hemi[2] * (1 - .3 * d); hemi.intensity = mood.hemi;
-  sun.intensity = T.sun[1] * (1 - .65 * d);
+  sun.intensity = T.sun[1] * (1 - .65 * d) * (M.sunK || 1);
   envGround.color.set(T.ground).lerp(_black, .4 * d); rebuildEnv(T.env * (1 - .45 * d));
   renderer.toneMappingExposure = T.exposure * LOOK_EXP * (1 - .16 * d);
   GRADE.vig.value = T.grade[2] * .75 + .15 * d;
@@ -2433,12 +2630,15 @@ const MOTES = { // color, size, count share, rise speed, drift, twinkle, glow (a
   desert: { col: '#e2bd8a', size: .045, n: 1, rise: .05, drift: 2.2, tw: .1, glow: .55 },
   deadwoods: { col: '#ff6a2a', size: .07, n: .6, rise: .7, drift: .5, tw: .7, glow: 2.6 }
 };
-if (KIDS) Object.assign(MOTES, { // Silly Tide: dandelion fluff and pollen drifting in the sunshine
+if (KIDS) Object.assign(MOTES, { // Silly Tide: dandelion fluff and pollen drifting in the sunshine, sea spray, falling snow and sugar sparkles
   bridge: { col: '#ffffff', size: .05, n: .25, rise: .1, drift: .8, tw: .2, glow: .45 },
   farm: { col: '#fff6c8', size: .055, n: .45, rise: .12, drift: .6, tw: .3, glow: .55 },
   downtown: { col: '#ffffff', size: .05, n: .2, rise: .1, drift: .6, tw: .2, glow: .4 },
   forest: { col: '#fff6a8', size: .06, n: .35, rise: .08, drift: .35, tw: .6, glow: .7 },
-  desert: { col: '#f2d7a8', size: .045, n: .6, rise: .05, drift: 1.6, tw: .1, glow: .4 }
+  desert: { col: '#f2d7a8', size: .045, n: .6, rise: .05, drift: 1.6, tw: .1, glow: .4 },
+  beach: { col: '#ffffff', size: .045, n: .25, rise: .15, drift: 1.2, tw: .5, glow: .45 },
+  snow: { col: '#ffffff', size: .08, n: .9, rise: -.9, drift: .4, tw: .05, glow: .6 }, // falling snow
+  candy: { col: '#ffd6f0', size: .06, n: .45, rise: .1, drift: .5, tw: .9, glow: .8 }
 });
 const motes = new THREE.Points(moteGeo, new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -2748,6 +2948,31 @@ function drawPowerIcon(g, type, cx, cy, s, ink) {
   g.save(); g.translate(cx, cy); g.scale(s, s); g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = .16; g.lineJoin = 'round'; g.lineCap = 'round';
   const poly = pts => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
   const bullet = (w, top, bot) => poly([[0, top], [w, top + w * 1.4], [w, bot], [-w, bot], [-w, top + w * 1.4]]);
+  if (KIDS) { // Silly Tide: toys and treats, not bullets and bombs
+    const shine = (x, y, rx, ry) => { g.save(); g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(x, y, rx, ry, .5, 0, TAU); g.fill(); g.restore(); };
+    const balloon = (x, y, k) => { // a water balloon, knotted at the bottom
+      g.beginPath(); g.moveTo(x, y + .62 * k); g.bezierCurveTo(x - .78 * k, y + .35 * k, x - .72 * k, y - .88 * k, x, y - .9 * k); g.bezierCurveTo(x + .72 * k, y - .88 * k, x + .78 * k, y + .35 * k, x, y + .62 * k); g.fill();
+      poly([[x, y + .56 * k], [x + .15 * k, y + .8 * k], [x - .15 * k, y + .8 * k]]); shine(x - .27 * k, y - .42 * k, .1 * k, .2 * k);
+    };
+    const dart = (len, w) => { // a foam dart, pointing up: the long foam body, a band, and its round rubber tip
+      const top = -len / 2; g.fillRect(-w, top + w, w * 2, len - w);
+      g.beginPath(); g.arc(0, top + w, w * 1.15, Math.PI, 0); g.lineTo(w * 1.15, top + w * 1.5); g.lineTo(-w * 1.15, top + w * 1.5); g.closePath(); g.fill();
+      g.save(); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = w * .35; g.beginPath(); g.moveTo(-w, top + w * 1.8); g.lineTo(w, top + w * 1.8); g.stroke(); g.restore();
+    };
+    let drawn = true;
+    switch (type) {
+      case 'w_rocket': balloon(0, 0, 1); break;
+      case 'strike': balloon(-.34, .14, .62); balloon(.36, -.16, .62); g.lineWidth = .09; g.beginPath(); for (const x of [-.62, -.34, -.06]) { g.moveTo(x, -.95); g.lineTo(x, -.68); } g.stroke(); break; // balloons dropping
+      case 'power': g.save(); g.rotate(.5); dart(1.8, .27); g.restore(); break; // one big dart
+      case 'spread': for (const a of [-.55, 0, .55]) { g.save(); g.translate(0, .8); g.rotate(a); g.translate(0, -.74); dart(1.35, .12); g.restore(); } break; // three darts fanning out
+      case 'rapid': // a lollipop
+        g.beginPath(); g.arc(0, -.3, .56, 0, TAU); g.fill(); g.fillRect(-.07, .2, .14, .78);
+        g.save(); g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = .1; g.beginPath(); for (let a = 0; a <= 15; a += .3) { const r = .034 * a; g.lineTo(Math.cos(a) * r, -.3 + Math.sin(a) * r); } g.stroke(); g.restore(); break;
+      case 'shield': g.lineWidth = .14; g.beginPath(); g.arc(0, 0, .78, 0, TAU); g.stroke(); g.save(); g.globalAlpha = .28; g.fill(); g.restore(); shine(-.32, -.36, .14, .24); break; // a bubble
+      default: drawn = false;
+    }
+    if (drawn) { g.restore(); return; }
+  }
   switch (type) {
     case 'rapid': poly([[.2, -.9], [-.5, .12], [-.04, .12], [-.22, .9], [.5, -.16], [.04, -.16]]); break;
     case 'spread': for (const a of [-.55, 0, .55]) { g.save(); g.translate(0, .75); g.rotate(a); g.translate(0, -.75); bullet(.13, -.85, -.05); g.restore(); } g.fillRect(-.45, .55, .9, .14); break;
@@ -2846,8 +3071,73 @@ if (KIDS) BOSSES.splice(0, BOSSES.length, // Silly Tide's bosses, critters with 
   { name: 'ROBO-ROOSTER', model: 'roborooster', size: 1.1, hp: 1.15, spd: 1.3, stomp: 1, res: { bullet: .4, fire: .2, blast: -.3 }, tag: 'ARMORED: BALLOONS HIT HARD' },
   { name: 'THE GREAT APE', model: 'greatape', size: 1.1, hp: 1.15, spd: 1.4, stomp: 1.15, res: { bullet: .15 }, tag: 'BIG AND GRUMPY' },
   { name: 'THE BANANA KING', model: 'bananaking', size: 1.3, hp: 1.45, spd: .95, stomp: 1.3, res: { bullet: .15 }, tag: 'HUGE, LOVES BANANAS' },
-  { name: 'KING CLUCK', model: 'kingcluck', size: 1.35, hp: 1.4, spd: 1.1, stomp: 1.35, res: { bullet: .1, blast: -.2 }, tag: 'THE KING OF THE COOP' });
-const bossFor = L => BOSSES[(L - 1) % BOSSES.length];
+  { name: 'KING CLUCK', model: 'kingcluck', size: 1.35, hp: 1.4, spd: 1.1, stomp: 1.35, res: { bullet: .1, blast: -.2 }, tag: 'THE KING OF THE COOP' },
+  // the barnyard (tools/bake/critters/beasts.py)
+  { name: 'BOSS HOG', model: 'bosshog', size: 1.15, hp: 1.2, spd: 1.3, stomp: 1, res: { fire: .4 }, tag: 'THE MUDDIEST PIG ON THE FARM' },
+  { name: 'BILLY GRUFF', model: 'billygruff', size: .95, hp: .95, spd: 1.9, stomp: .9, res: { bullet: .15 }, tag: 'FAST, AND HE HEADBUTTS HARD' },
+  { name: 'WOOLLY BULLY', model: 'woollybully', size: 1.05, hp: 1.2, spd: 1.3, stomp: 1, res: { bullet: .35, blast: -.25 }, tag: 'TOO FLUFFY FOR DARTS: USE BALLOONS' },
+  { name: 'MOOZILLA', model: 'moozilla', size: 1.35, hp: 1.5, spd: .95, stomp: 1.3, res: {}, tag: 'THE BIGGEST COW YOU EVER SAW' },
+  { name: 'THE BULLDOZER', model: 'bulldozer', size: 1.25, hp: 1.35, spd: 1.5, stomp: 1.2, charge: 2.2, res: { bullet: .1 }, tag: 'CHARGES STRAIGHT AT YOU' },
+  { name: 'THE GOBBLER', model: 'gobbler', size: 1, hp: 1, spd: 1.8, stomp: .9, res: { fire: -.3 }, tag: 'GOBBLE GOBBLE! QUICK ON ITS FEET' });
+// Silly Tide: the boss on each of the first KID_LAST levels, then the size it comes in (g GIANT, m MINI, h MEGA). Every
+// animal turns up in the first fifteen; after that most come back GIANT or MINI, and the last three are MEGA
+const KID_PLAN = ('gorilla turbochick captaincoconut bosshog generalcluck billygruff:m motherhen woollybully:g roborooster gobbler ' + // 1-10
+  'greatape:g moozilla bananaking bulldozer:g kingcluck gorilla:g turbochick:m captaincoconut:g bosshog:g generalcluck:m ' + // 11-20
+  'billygruff:g motherhen:g woollybully:m roborooster:g gobbler:m greatape:g moozilla:g bananaking:g bulldozer:m kingcluck:g ' + // 21-30
+  'turbochick:g captaincoconut:m generalcluck:g woollybully:g roborooster:m gobbler:g bosshog:g bulldozer:h bananaking:h kingcluck:h' // 31-40
+).split(' ').map(w => w.split(':'));
+const bossFor = L => (KIDS && L >= 1 && L <= KID_PLAN.length && BOSSES.find(b => b.model === KID_PLAN[L - 1][0])) || BOSSES[(L - 1) % BOSSES.length];
+// Silly Tide: how tough a boss is. The first three levels stay easy; after that each level makes the fight longer and the
+// boss quicker and its stomps more frequent, and some bosses come GIANT (bigger and tougher, and the ground shakes under
+// them) or MINI (small but quick). The last three levels bring MEGA bosses, and level KID_LAST is the finale. The
+// difficulty setting scales it all.
+const KID_LAST = 40;
+const DIFFS = [
+  { name: 'EASY', t: .85, spd: .85, stomp: .6, horde: .8, col: '#7be08a' }, // t: boss fight length, stomp: kids bonked a second
+  { name: 'NORMAL', t: 1, spd: 1, stomp: 1, horde: 1, col: '' },
+  { name: 'HARD', t: 1.08, spd: 1.12, stomp: 1.12, horde: 1.2, col: '#ffb14a' },
+  { name: 'SUPER HARD', t: 1.15, spd: 1.25, stomp: 1.4, horde: 1.4, col: '#ff6a5a' }
+];
+const diff = () => DIFFS[KIDS ? clamp(save.diff | 0, 0, DIFFS.length - 1) : 1];
+const ramp = L => KIDS ? clamp(L, 3, KID_LAST) - 3 : 0; // levels past the easy first three
+const BOSS_KINDS = { // size class: size, fight length and speed against the boss's usual, kids bonked a second, time between stomps
+  '': { size: 1, t: 1, spd: 1, stomp: 1, every: 1, cap: 8 },
+  mini: { size: .7, t: .85, spd: 1.5, stomp: 1.1, every: .65, cap: 5, pre: 'MINI ', tag: 'MINI BUT SUPER FAST!' },
+  giant: { size: 1.4, t: 1.05, spd: .9, stomp: 1, every: 1.25, cap: 11, pre: 'GIANT ', tag: 'GIANT! THE GROUND SHAKES' },
+  huge: { size: 2, t: 1.15, spd: .85, stomp: .8, every: 1.8, cap: 16, pre: 'MEGA ', tag: 'MEGA BOSS! HOLD ON TIGHT' } // big slow stomps
+};
+function bossKind(L) { // the same every time you play the level
+  if (!KIDS) return '';
+  if (L >= 1 && L <= KID_PLAN.length) return { g: 'giant', m: 'mini', h: 'huge' }[KID_PLAN[L - 1][1]] || '';
+  if (L % 10 === 0) return 'huge'; // after the finale
+  const h = Math.sin(L * 12.9898 + 4.1) * 43758.5453, r = h - Math.floor(h);
+  return r < Math.min(.45, .18 + L * .01) ? 'giant' : r > .84 ? 'mini' : '';
+}
+const bossKindOf = L => BOSS_KINDS[bossKind(L)];
+const bossTitle = L => { const p = bossKindOf(L).pre || '', n = bossFor(L).name; return n.startsWith('THE ') ? 'THE ' + p + n.slice(4) : p + n; }; // THE MEGA BULLDOZER
+const bossTag = L => KIDS && L === KID_LAST ? 'THE FINAL BOSS!' : bossKindOf(L).tag || bossFor(L).tag || 'BOSS!';
+// how long a boss fight should last on level L with a full squad, in seconds from the boss's roar to the bonk
+const bossSecs = L => (6 + .5 * ramp(L)) * bossKindOf(L).t * diff().t * Math.sqrt(bossFor(L).hp);
+// the boss's health against the old formula, whose level growth this swaps for bossSecs: one unit of that formula is
+// about 7 seconds of a full squad's fire (first person: your own aim adds about a third)
+const kidBossHp = L => bossSecs(L) / (7 * (1 + L * .06) * bossFor(L).hp * (L === 1 ? .7 : 1)) * (fpsOn ? 1.3 / (L <= 2 ? 1.6 : 2.4) : 1);
+function bossTune() { // a few seconds into the fight: if the team would bonk the boss well inside bossSecs (a strong weapon, sharp aim), it gets more health
+  const m = G.bossMeas, b = G.boss, dmg = m.dmg, t = m.t; m.tuned = true; m.t = 0; m.dmg = 0; if (!b || b.dying || !(dmg > 0)) return;
+  const want = bossSecs(G.L), left = b.hp / (dmg / Math.max(.5, t)); // seconds to go at this rate
+  if (m.el + left >= want * .8) return; // close enough: good aim still pays off
+  const k = Math.min(2.5, (want * .9 - m.el) / Math.max(.5, left)); if (k > 1) { b.maxHp *= k; b.hp *= k; if (b.hp0) b.hp0 *= k; }
+}
+function bossTrim() { // every two seconds once it's on the squad: if the team has lost so many kids the fight would drag on, the boss's health shrinks so it ends about on time
+  const m = G.bossMeas, b = G.boss, dps = m.dmg / Math.max(.5, m.t); m.t = 0; m.dmg = 0; if (!b || b.dying || !(dps > 0)) return;
+  const left = b.hp / dps, want = bossSecs(G.L) * 1.15; if (m.el + left <= want) return;
+  const f = Math.max(.5 / m.k, Math.max(2, want - m.el) / left); if (f < 1) { m.k *= f; b.maxHp *= f; b.hp *= f; if (b.hp0) b.hp0 *= f; }
+}
+const kidStompI = L => .9 * bossKindOf(L).every * Math.max(.7, 1 - .01 * ramp(L)); // seconds between a boss's stomps
+function kidStompN(z) { // kids a stomp bonks: about the same bonks a second for every size of boss, so a big one hits harder and less often.
+  // A smaller team meets a boss with less health (G.bossHp counts the team), so it loses fewer kids a stomp too: any team lasts about as long as the fight
+  const x = (2.5 + .035 * Math.min(34, ramp(G.L))) * bossKindOf(G.L).stomp * diff().stomp * Math.sqrt(z.bt.stomp) * kidStompI(G.L) * clamp((G.bossN0 || MAXS) / MAXS, .3, 1);
+  return Math.max(1, Math.floor(x + Math.random()));
+}
 const stats = () => ({ dmg: Math.pow(1.2, save.up.dmg), rate: 3.4 * Math.pow(1.1, save.up.rate), men: 3 + save.up.men, coin: 1 + .25 * save.up.coin });
 
 function newGame(L, preview = false) {
@@ -3062,9 +3352,10 @@ function standBoss() {
   const B = bossFor(G.L);
   G.bossSpawned = true;
   // it grows with the squad more slowly than the campaign boss does, so the squad you built up shortens the fight
-  G.bossHp = Math.round(30 * (6 + Math.max(8, G.soldiers.length) * .55) * G.st.dmg * (G.st.rate / 3.4) * (1 + G.L * .06) * B.hp * (G.L === 1 ? .7 : 1) * ({ flamer: .8 }[G.weapon] || 1) * (fpsOn ? (G.L <= 2 ? 1.6 : 2.4) : 1) * (G.champ && G.champ.state !== 'down' ? 1.3 : 1));
-  G.boss = makeZombie(0, G.sz - 34, 'boss'); G.zombies.push(G.boss);
-  $('bossName').textContent = B.name; G.phase = 'boss'; banner(B.name, B.tag || 'BOSS!', 2200, '#ff6a5a'); sfx.roar(); $('bossbar').hidden = false;
+  G.bossHp = Math.round(30 * (6 + Math.max(8, G.soldiers.length) * .55) * G.st.dmg * (G.st.rate / 3.4) * (1 + G.L * .06) * B.hp * (G.L === 1 ? .7 : 1) * ({ flamer: .8 }[G.weapon] || 1) * (fpsOn ? (G.L <= 2 ? 1.6 : 2.4) : 1) * (G.champ && G.champ.state !== 'down' ? 1.3 : 1) * (KIDS ? kidBossHp(G.L) : 1));
+  G.boss = makeZombie(0, G.sz - (bossKind(G.L) === 'huge' ? 46 : 34), 'boss'); G.zombies.push(G.boss);
+  $('bossName').textContent = bossTitle(G.L); G.phase = 'boss'; banner(bossTitle(G.L), bossTag(G.L), 2200, '#ff6a5a'); sfx.roar(); $('bossbar').hidden = false;
+  G.bossMeas = KIDS ? { t: 0, dmg: 0, on: false, el: 0, k: 1 } : null;
 }
 // what a broken block gives
 function standTake(c) {
@@ -3147,6 +3438,9 @@ const zScale = z => ZBASE * z.s * ((z.model && z.model.scale) || 1); // world si
 function makeZombie(x, z, type) {
   const L = G ? G.L : 1;
   const BT = type === 'boss' ? bossFor(L) : null, T = BT ? { hp: G.bossHp, s: Math.min(7, 4.4 * BT.size * (1 + Math.min(.6, (L - 1) * .06))), spd: BT.spd } /* tougher bosses on later levels are bigger too */ : type === 'brute' ? { hp: 14 + L * 5, s: 1.75, spd: rand(1.1, 1.5) } : { hp: (4 + L * 1.5 + L * L * .03) * Math.min(1, .55 + L * .15) /* levels 1 and 2 go easy */, s: rand(.92, 1.08), spd: rand(1.3, 2.1) + L * .06 } /* tougher and quicker every level */;
+  if (KIDS) { const D = diff();
+    if (BT) { const K = bossKindOf(L); T.s = Math.min(K.cap + (L >= KID_LAST ? 2 : 0), 4.4 * BT.size * K.size * (1 + Math.min(.6, (L - 1) * .06))); T.spd = Math.min(4.6, BT.spd * K.spd * (1 + .025 * ramp(L)) * D.spd); }
+    else { T.hp *= D.horde; T.spd *= 1 + (D.horde - 1) * .5; } }
   const model = BT && ZBYNAME[BT.model] ? ZBYNAME[BT.model] : (ZMODELS[type] && ZMODELS[type].length) ? pick(ZMODELS[type]) : (ZMODELS.walker.length ? pick(ZMODELS.walker) : ZOMB);
   return { x, z, type, hp: T.hp, maxHp: T.hp, s: T.s, spd: T.spd, phase: rand(0, TAU), flash: 0, dying: 0, bites: type === 'brute' ? 3 : 1,
     skin: new THREE.Color('#7f9a6e'), shirt: KIDS ? (type !== 'boss' && model && model.tints ? pick(model.tints) : WHITE) /* Silly Tide: each critter its own feathers or fur */ : type === 'boss' ? BOSS_TINT : type === 'brute' ? BRUTE_TINT : pick(SHIRTS), yaw: Math.PI, idle: !!(G && G.preview), attack: false,
@@ -3157,7 +3451,7 @@ function spawnHorde(h) {
   // hordes scale with the squad you actually have, so every horde is a real fight
   const hi = G.hordes.indexOf(h), first = hi === 0 ? .55 : hi === 1 ? .8 : 1; // the first two hordes ease you in
   const want = Math.round((G.soldiers.length * rand(.9, 1.2) * (1.6 + G.L * .12) + G.L * 2 + 4) * first * 1.15 * (G.L === 1 ? .75 : G.L === 2 ? .88 : 1)); // a spread-out mob is easier to hit than a single file, so it comes a little bigger
-  const n = clamp(want, 6, MAXZ - G.zombies.length - 8);
+  const n = clamp(Math.round(want * (KIDS ? Math.sqrt(diff().horde) : 1)), 6, MAXZ - G.zombies.length - 8);
   // the horde comes as a few big clumps spread across the road, each a loose mob that moves together
   const nc = n < 14 ? 1 : n < 36 ? (Math.random() < .5 ? 1 : 2) : n < 80 ? 2 + (Math.random() < .4) : 3, clumps = [];
   for (let k = 0; k < nc; k++) {
@@ -3205,6 +3499,7 @@ function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) 
   if (z.bt && z.bt.res[cause]) dmg *= 1 - z.bt.res[cause];
   if (z.type === 'brute' && cause === 'blast') dmg *= .45; // big zombies soak up rockets: it takes several to drop one
   z.hp -= dmg; z.flash = .06;
+  if (z === G.boss && G.bossMeas && G.bossMeas.on && (G.bossMeas.dmg += dmg) > z.maxHp * .3 && !G.bossMeas.tuned) bossTune();
   if (z.hp <= 0) { killZombie(z, cause, fx, fz, hitY); return; }
   if (z.type === 'boss') { // bosses rock back a little from every hit, and stagger from heavy ones (rockets, or a big chunk of health)
     z.hp0 = z.hp0 || z.hp + dmg; z.recoil = Math.min(1, (z.recoil || 0) + (cause === 'blast' ? .9 : .05));
@@ -3786,7 +4081,7 @@ function update(dt) {
     G.vel += (want - G.vel) * (1 - Math.exp(-dt * (want < G.vel ? 7 : 3)));
     G.sz -= G.vel * dt;
     if (sprint && Math.random() < dt * 40) sparks.add(G.sx + rand(-4.5, 4.5), rand(.3, 2.6), G.sz - rand(3, 10), 0, 1.2, 22, .22, C.white);
-    if (G.sz <= -G.len) { G.sz = -G.len; G.phase = 'boss'; { const B = bossFor(G.L); banner(B.name, B.tag || 'BOSS!', 2200, '#ff6a5a'); } sfx.roar(); $('bossbar').hidden = false; }
+    if (G.sz <= -G.len) { G.sz = -G.len; G.phase = 'boss'; banner(bossTitle(G.L), bossTag(G.L), 2200, '#ff6a5a'); G.bossMeas = KIDS ? { t: 0, dmg: 0, on: false, el: 0, k: 1 } : null; G.bossN0 = G.soldiers.length; sfx.roar(); $('bossbar').hidden = false; } // bossN0: the team that faces the boss (kidStompN)
   }
   fpsUpdate(dt);
   if (G.phase === 'done') { G.doneT -= dt; if (G.doneT <= 0) { levelWin(); return; } }
@@ -3796,11 +4091,12 @@ function update(dt) {
   else if (!G.bossSpawned && G.sz < -G.len + 70) {
     G.bossSpawned = true;
     G.bossHp = Math.round(30 * Math.max(8, G.soldiers.length) * G.st.dmg * (G.st.rate / 3.4) * (1 + G.L * .06) * bossFor(G.L).hp * (G.L === 1 ? .7 : 1) * ({ flamer: .8 }[G.weapon] || 1) * (fpsOn ? (G.L <= 2 ? 1.6 : 2.4) : 1)); // flamers do less to one big target; first person makes a longer fight that your own aim shortens (gentler on the first two levels)
+    if (KIDS) G.bossHp = Math.round(G.bossHp * kidBossHp(G.L));
     // supply drop: if the squad's gun is wrong for this boss, or the squad is thin, a crate lands in its lane before the fight
     { const B = bossFor(G.L), poor = G.weapon !== 'rocket' && (G.L >= 4 || G.weapon === 'flamer' || (B.res.bullet || 0) >= .3), thin = G.soldiers.length < Math.min(90, 10 + G.L * 6);
       if (poor || thin) { const dc = makeCrate(clamp(G.sx, -3, 3), G.sz - 10, poor ? 'w_rocket' : 'recruit', Math.round(8 + G.L * 2)); dc.smart = true; G.crates.push(dc); floatText('SUPPLY DROP!', G.sx, 3.4, G.sz - 16, POWER[dc.type].col, 24); } }
-    G.boss = makeZombie(0, -G.len - 30, 'boss'); G.zombies.push(G.boss);
-    $('bossName').textContent = bossFor(G.L).name;
+    G.boss = makeZombie(0, -G.len - (bossKind(G.L) === 'huge' ? 44 : 30), 'boss'); G.zombies.push(G.boss);
+    $('bossName').textContent = bossTitle(G.L);
   }
 
   for (const k in G.pw) if (G.pw[k] > 0 && !(k === 'w_rocket' && G.bossSpawned)) { G.pw[k] = Math.max(0, G.pw[k] - dt); if (G.pw[k] === 0 && k !== 'double') { sfx.expire(); if (k === 'w_rocket' && G.weapon === 'rocket') { setWeapon(G.baseWeapon || 'rifle'); floatText('ROCKETS OUT', G.sx, 3.4, G.sz - 1, POWER.w_rocket.col, 24); } } }
@@ -3934,7 +4230,7 @@ function update(dt) {
       if (!z.enraged && z.hp < z.hp0 * .5) { z.enraged = true; z.roarT = 1.7; z.spd *= 1.12; sfx.roar(); G.shake = Math.max(G.shake, .5); }
       if (z.roarT > 0) { z.roarT = Math.max(0, z.roarT - dt); spd = 0; if (z.roarT === 0) z.roarT = null; }
       else if (z.chargeT > 0) { z.chargeT -= dt; spd *= 3.1; G.shake = Math.max(G.shake, .18); }
-      else if (G.sz - z.z > 9 && z.hitT <= 0 && Math.random() < dt * .3) { z.chargeT = rand(.8, 1.2); sfx.roar(); } // charges across the gap
+      else if (G.sz - z.z > 9 && z.hitT <= 0 && Math.random() < dt * (.3 + .012 * ramp(G.L)) * (z.bt.charge || 1)) { z.chargeT = rand(.8, 1.2); sfx.roar(); } // charges across the gap
     }
     let vx;
     if (z.grp) { // part of a clump: keep its place in the mob, and only close in on the squad over the last few metres
@@ -3950,19 +4246,19 @@ function update(dt) {
     z.x = clamp(z.x + vx * dt, -HALF + .4, HALF - .4);
     z.z += spd * dt;
     if (z.tide) { if (G.sz - z.z > 7.5) z.x = clamp(z.x, -TIDE_LANE, TIDE_LANE); if (z.z > G.sz + .4) z.z = G.sz + .4; } // LAST STAND: the tide keeps off the columns, and turns on the squad instead of walking past
-    z.phase += dt * (3 + spd * 2.2);
+    z.phase += dt * (3 + spd * 2.2) * (KIDS && z.type === 'boss' && z.s > 6 ? 6 / z.s : 1); // a giant takes slower, heavier strides
     z.yaw = Math.atan2(-clamp(vx, -1.1, 1.1), -Math.max(.5, z.grp ? spd + .5 : dz));
     if (z.type === 'boss') {
-      const stand = fpsOn && !G.preview ? 2.6 + Math.min(5, 1.1 * z.s) : 2.6; // first person: it stops a few metres off, so it looms over you instead of filling the screen with its knees
+      const stand = (fpsOn && !G.preview ? 2.6 + Math.min(5, 1.1 * z.s) : 2.6) + (KIDS ? Math.max(0, z.s - 7) * (fpsOn ? .9 : .55) : 0); // a giant stops further off, so its head stays in view // first person: it stops a few metres off, so it looms over you instead of filling the screen with its knees
       z.attack = z.z > G.sz - G.R - stand - 1.4;
       if (z.z > G.sz - G.R - stand) {
         z.z = G.sz - G.R - stand; G.stompT -= dt;
         if (G.stompT <= 0 && !(z.roarT > 0)) {
-          G.stompT = .9; G.shake = Math.max(G.shake, .7); z.lunge = 1; // lunges forward with the strike
-          sfx.stomp(); addRing(z.x, z.z + 1.5, 4.5, KIDS ? '#ffe680' : '#ff8a5a', .5); if (KIDS) kidStomp(z.x, z.z + 1.6, z.s); else explosion(z.x, .2, z.z + 1.6, 1.5);
+          G.stompT = KIDS ? kidStompI(G.L) : .9; G.shake = Math.max(G.shake, .7); z.lunge = 1; z.stompN = (z.stompN || 0) + 1; // lunges forward with the strike
+          sfx.stomp(); addRing(z.x, z.z + 1.5, 4.5, KIDS ? '#ffe680' : '#ff8a5a', .5); if (KIDS) { kidStomp(z.x, z.z + 1.6, z.s); if (z.s > 7.5) bossQuake(z, 1.5); } else explosion(z.x, .2, z.z + 1.6, 1.5);
           if (G.champ && G.champ.state === 'fight' && !(G.pw.shield > 0)) { G.champ.hp--; G.champ.flash = .25; if (G.champ.hp <= 0) { G.champ.state = 'down'; G.atk = 0; banner('HERO DOWN', '', 1400, '#ff6a5a'); } }
           if (G.pw.shield > 0) G.pw.shield = Math.max(0, G.pw.shield - 2);
-          else for (let i = 0, n = Math.max(1, Math.round((2 + Math.floor(G.L / 3)) * z.bt.stomp)); i < n && G.soldiers.length; i++) killSoldier(Math.floor(Math.random() * G.soldiers.length));
+          else for (let i = 0, n = KIDS ? kidStompN(z) : Math.max(1, Math.round((2 + Math.floor(G.L / 3)) * z.bt.stomp)); i < n && G.soldiers.length; i++) killSoldier(Math.floor(Math.random() * G.soldiers.length));
         }
       }
       continue;
@@ -4050,7 +4346,8 @@ function update(dt) {
   for (const d of debris) { if (d.burn && d.t < d.burn && Math.random() < dt * 30) { fireFx.add({ x: d.x, y: d.y, z: d.z, size: rand(.35, .55), grow: 1.6, life: .3, drag: 1, buoy: 1 }); if (Math.random() < .5) smokeFx.add({ x: d.x, y: d.y, z: d.z, size: .4, grow: 3, life: rand(.7, 1.1), drag: 1, buoy: .8, r: .2, g: .2, b: .2 }); } d.t += dt; d.vy -= 18 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.rx += d.vr * dt; if (d.y < .07) { d.y = .07; d.vy *= -.3; d.vx *= .6; d.vz *= .6; d.vr *= .6; } }
   for (let i = debris.length - 1; i >= 0; i--) if (debris[i].t > debris[i].life) debris.splice(i, 1);
 
-  G.shake = Math.max(0, G.shake - dt * 2.2); G.hurt = Math.max(0, G.hurt - dt * 1.8); G.bubblePop = Math.max(0, G.bubblePop - dt * 3);
+  G.shake = Math.max(0, G.shake - dt * 2.2); G.quake = Math.max(0, (G.quake || 0) - dt * 2.4); G.hop = Math.max(0, (G.hop || 0) - dt * 3.2);
+  if (G.bossMeas && G.phase === 'boss' && G.boss && !G.boss.dying) { const m = G.bossMeas; m.el += dt; if (G.boss.attack) m.met = true; if ((m.on = !fpsOn || !!(G.fps && G.fps.k > .8)) && (m.t += dt) >= (m.tuned ? 2 : 3)) { if (!m.tuned) bossTune(); else if (m.met) bossTrim(); else { m.t = 0; m.dmg = 0; } } } G.hurt = Math.max(0, G.hurt - dt * 1.8); G.bubblePop = Math.max(0, G.bubblePop - dt * 3);
   if (G.soldiers.length === 0 && G.phase !== 'lost') { G.phase = 'lost'; G.lostT = .9; }
   if (G.phase === 'lost') { G.lostT -= dt; if (G.lostT <= 0) levelLose(); }
 }
@@ -4082,12 +4379,14 @@ function sync(dt) {
   const zoom = Math.min(4, Math.max(0, G.R - 1.2)); // pull back as the squad grows
   _cp.set(G.sx * .35, (bossView ? 12 : 9.6) + zoom * 1.3, G.sz + (bossView ? 11 : 8) + zoom * 1.1);
   _cl.set(G.sx * .25, 0, G.sz - (bossView ? 17 : 15));
+  if (bossView && KIDS && G.boss && G.boss.s > 7) { const h = G.boss.s - 7; _cp.y += h * .9; _cp.z += h * 1.1; _cl.y += h * .45; } // pull back to take in a giant
   if (G.mode === 'stand' && !bossView) { _cp.set(G.sx * .2, 10.4 + zoom * 1.1, G.sz + 8.4 + zoom * .9); _cl.set(G.sx * .15, 0, G.sz - 17.5); }
   if (G.preview) { _cp.set(Math.sin(t * .2) * 2.2, 6.5, 8.5); _cl.set(0, 1.4, -8); }
   const k = 1 - Math.exp(-dt * 5); camPos.lerp(_cp, k); camLook.lerp(_cl, k);
   camera.position.copy(camPos); _fl.copy(camLook);
   const fe = fpsCamera(dt); // first person: blend to the squad leader's eyes
   if (G.shake > 0 && !reduceMotion) camera.position.add(_v.set(rand(-1, 1), rand(-1, 1), 0).multiplyScalar(G.shake * (.35 - .26 * fe)));
+  if (G.quake > 0 && !reduceMotion) { const q = G.quake * G.quake; camera.position.y += Math.sin(G.t * 47) * q * .16; camera.position.x += Math.sin(G.t * 31) * q * .05; } // a giant's footfall
   camera.lookAt(_fl);
   fpsView(dt, fe);
   sky.position.copy(camera.position); updateLod();
@@ -4101,7 +4400,7 @@ function sync(dt) {
     const [x, z] = soldierWorld(s);
     const R = s.hero && HEROM ? HEROM : SOLD, sc = SBASE * (R.scale || 1) * (s.hero ? 1.2 : 1) * easeBack(s.pop);
     const t = pose === 'walk' ? .05 : pose === 'victory' ? s.phase * .3 : s.phase / 11;
-    pushInst(R, x, 0, z, 0, sc, pose, t, s.hero ? HERO.torso : s.torso, s.hero ? 2 : WEAPONS[G.weapon].part, 0);
+    pushInst(R, x, G.hop > 0 ? Math.sin(Math.PI * (1 - G.hop)) * (G.hopK || 0) * .22 * (.7 + .3 * Math.sin(s.phase * 3)) : 0, z, 0, sc, pose, t, s.hero ? HERO.torso : s.torso, s.hero ? 2 : WEAPONS[G.weapon].part, 0);
     pushBlob(x, z, sc * .62);
   }
   if (KIDS) kidDizzy.begin();
@@ -4141,12 +4440,17 @@ function sync(dt) {
     if (z.dying) { clip = 'death'; at = z.dying * 1.7; }
     else if (z.hitT > 0) { clip = 'hit'; at = ((z.type === 'boss' ? .6 : .42) - z.hitT) * 1.5; }
     else if (z.roarT > 0) { clip = 'roar'; at = (z.enraged ? 1.7 : 2.1) - z.roarT; }
-    else if (z.attack) { clip = 'punch'; at = z.type === 'boss' ? (z.atkT = (z.atkT || 0) + dt) : z.phase * .25; }
+    else if (z.attack) { clip = 'punch'; at = KIDS && z.type === 'boss' ? kidStrikeAt(z) : z.type === 'boss' ? (z.atkT = (z.atkT || 0) + dt) : z.phase * .25; }
     else if (z.chargeT > 0) { clip = 'run'; at = z.phase / 6; }
     else { clip = z.spd > 1.85 ? 'run' : 'walk'; at = z.phase / (clip === 'run' ? 6 : 4.5); }
     if (z.type === 'boss' && !z.attack) z.atkT = 0;
     const flash = z.char > 0 ? -z.char * .92 : z.flash > 0 ? (z.type === 'boss' ? (G.fps && G.fps.k > .5 ? .06 : .22) : .38) : frozen ? .3 : 0;
     blendFor(z, clip, at, dt); z._clip = clip; z._at = at;
+    if (KIDS && z.type === 'boss' && !z.dying && z.s > 7.5 && (clip === 'walk' || clip === 'run')) { // a giant's footfalls shake the ground
+      const c = (z.model || ZOMB).clips[clip], k = c ? Math.floor(at * 2 / c.dur) : 0;
+      if (z.stepK !== undefined && k !== z.stepK) bossQuake(z, 1, k);
+      z.stepK = k;
+    }
     let zz = z.z, tilt = z.tilt || 0, yaw = z.yaw;
     if (z.type === 'boss' && !z.dying) {
       if (z.lunge > 0) zz += Math.sin(Math.PI * (1 - z.lunge)) * .14 * z.s; // the strike lunge
@@ -4293,7 +4597,7 @@ function renderMenu() {
     b.onclick = () => { if (save.coins < cost) return; save.coins -= cost; save.up[u.id]++; persist(); ensureAudio(); sfx.good(); renderMenu(); newGame(playLevel(), true); };
     box.appendChild(b);
   }
-  refreshSound(); refreshLoadout();
+  refreshSound(); refreshLoadout(); refreshDiff();
 }
 const WCOL = { rifle: '#f4f1e8', shotgun: '#ffb15a', rocket: '#ff7a5a', flamer: '#ff9a3a' };
 function updateWeaponChip() { if (!G) return; const c = $('wpnChip'); c.textContent = WEAPONS[G.weapon].name; c.style.setProperty('--c', WCOL[G.weapon]); }
@@ -4349,10 +4653,11 @@ async function startLevel() {
   if (themeId !== themeFor(L)) { const b = $('playBtn'), t = b.textContent; b.textContent = 'LOADING MAP…'; b.disabled = true; try { await setTheme(themeFor(L), L); } finally { b.textContent = t; b.disabled = false; } } ['menu', 'pause', 'win', 'lose'].forEach(i => show(i, false)); show('hud', true); show('hint', true); $('hint').style.opacity = 1;
   $('bossbar').hidden = true; fpsReset(); for (const k in chipEls) chipEls[k].hidden = true;
   $('hint').textContent = stand ? 'DRAG TO SLIDE · LINE UP WITH A COLUMN TO BLAST IT' : 'DRAG LEFT AND RIGHT TO STEER';
-  newGame(L); $('hudLv').textContent = (stand ? 'STAND ' : 'LEVEL ') + L; lastCoins = -1; updateWeaponChip(); setHold(false);
+  newGame(L); $('hudLv').textContent = (stand ? 'STAND ' : 'LEVEL ') + L + (KIDS && L <= KID_LAST ? '/' + KID_LAST : ''); lastCoins = -1; updateWeaponChip(); setHold(false);
   if (BOSS_TEST) { while (G.soldiers.length < 30) addSoldier(true); G.sz = -G.len + 30; G.zombies.length = 0; G.hordes.forEach(h => h.spawned = true); for (const g of G.gates) { g.passed = true; g.grp.visible = false; } }
   await warmScene(arena.ready); // build shaders and upload textures now, so the run never stalls the first time something shows up
   state = 'play'; drag.on = false;
+  if (KIDS && L === KID_LAST && !G.backup) banner('FINAL ' + (stand ? 'STAND' : 'LEVEL') + '!', 'BONK THE MEGA BOSS AT THE END', 2200, '#ffd84a'); else
   banner((stand ? 'LAST STAND ' : 'LEVEL ') + L, G.backup ? 'BACKUP ARRIVED: +' + G.backup + ' SOLDIERS' : stand ? 'HOLD THE ROAD · BLAST THE SIDE COLUMNS' : THEMES[themeFor(L)].name + ' · ' + moodFor(L).name, G.backup || stand ? 2200 : 1600, G.backup ? '#5ee07a' : '');
   requestWake();
 }
@@ -4367,6 +4672,13 @@ function levelWin() {
   const stand = G.mode === 'stand', fk = stand ? 's' + G.L : G.L;
   const earned = Math.floor(G.coinsRun); save.coins += earned; delete save.fails[fk]; store.set('fails', save.fails); if (stand) save.stand++; else save.level++; persist();
   $('winTitle').textContent = (stand ? 'STAND ' : 'LEVEL ') + G.L + ' CLEARED'; $('nextBtn').textContent = stand ? 'NEXT STAND' : 'NEXT LEVEL'; $('wKills').textContent = G.kills; $('wSurv').textContent = surv; $('wCoins').textContent = '+' + earned;
+  $('winNote').hidden = $('harderBtn').hidden = true;
+  if (KIDS && G.L === KID_LAST) { // the finale: the whole game beaten
+    $('winTitle').textContent = stand ? 'ALL ' + KID_LAST + ' STANDS HELD!' : 'YOU BEAT SILLY TIDE!'; $('nextBtn').textContent = 'KEEP PLAYING';
+    $('winNote').hidden = false; $('winNote').textContent = 'ALL ' + KID_LAST + ' ' + (stand ? 'STANDS' : 'LEVELS') + ' DONE ON ' + diff().name + '!';
+    const up = (save.diff | 0) < DIFFS.length - 1; $('harderBtn').hidden = !up; if (up) $('harderBtn').textContent = 'PLAY AGAIN ON ' + DIFFS[(save.diff | 0) + 1].name;
+    for (let i = 0; i < 10; i++) setTimeout(() => G && kidCheer(G.sx + rand(-4, 4), rand(2.5, 6), G.sz - rand(1, 8), 40), 600 + i * 320);
+  }
   show('hud', false); show('hint', false); show('win', true);
 }
 const kidTip = stand => pick(stand ? ['Tip: blast a column while the next wave is still far down the road.', 'Tip: the friends side gives you more kids, and more kids bonk critters faster.', 'Tip: the toy shop side gives better toys, and a hero waits at the back.', 'Tip: when the critters get close, slide back to the middle.']
@@ -4384,6 +4696,9 @@ let wakeLock = null;
 async function requestWake() { try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {} }
 
 $('playBtn').onclick = startLevel; $('nextBtn').onclick = startLevel; $('retryBtn').onclick = startLevel;
+$('harderBtn').onclick = () => { save.diff = Math.min(DIFFS.length - 1, (save.diff | 0) + 1); if (save.mode === 'stand') save.stand = 1; else save.level = 1; persist(); startLevel(); }; // after the finale: from the start, one step harder
+$('diffBtn').onclick = () => { save.diff = ((save.diff | 0) + 1) % DIFFS.length; persist(); ensureAudio(); sfx.good(); refreshDiff(); };
+function refreshDiff() { const b = $('diffBtn'); b.hidden = !KIDS; b.textContent = 'DIFFICULTY: ' + diff().name; b.style.color = diff().col; }
 $('winMenuBtn').onclick = goMenu; $('loseMenuBtn').onclick = goMenu; $('quitBtn').onclick = goMenu;
 const setHold = on => { if (!G) return; G.hold = on; const b = $('holdBtn'); b.classList.toggle('on', on); b.textContent = on ? 'GO' : 'HOLD'; if (on) floatText('HOLDING', G.sx, 3.6, G.sz - 1, '#ffd23f', 24); };
 $('holdBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ensureAudio(); if (state === 'play' && G.phase === 'run') setHold(!G.hold); });
@@ -4472,11 +4787,11 @@ async function readyBoss(L) {
   if (R && R.lazy && !R.warm) { R.warm = true; R.mesh.count = 0; renderer.setRenderTarget(post.rt); bossCompile = renderer.compileAsync(scene, camera).catch(() => {}); renderer.setRenderTarget(null); await bossCompile; } // build its shaders now, not mid-fight
   loadBossModel(next); // fetch the next level's boss in the background
 }
-// Silly Tide's critters (models/critters.json, tools/bake/critters): "kind" bird or ape (what they poof into, how they sound),
-// "tint" the feather or fur colours a walker can come in, "feather" the colour its feathers fly off in
+// Silly Tide's critters (models/critters.json, tools/bake/critters): "kind" bird, ape or beast (what they poof into, how they sound and move),
+// "tint" the feather or fur colours a walker can come in, "feather" the colour its feathers fly off in, "voice" a boss's call
 function critterInfo(R, n) {
   const L = ZLIST || {}; R.kind = L.kind && L.kind[n];
-  R.tints = L.tint && L.tint[n] ? L.tint[n].map(c => new THREE.Color(c)) : null; R.feather = new THREE.Color((L.feather && L.feather[n]) || '#ffffff');
+  R.tints = L.tint && L.tint[n] ? L.tint[n].map(c => new THREE.Color(c)) : null; R.feather = new THREE.Color((L.feather && L.feather[n]) || '#ffffff'); R.voice = L.voice && L.voice[n];
 }
 async function loadZombieModels() {
   let list; try { list = await (await fetch(KIDS ? 'models/critters.json' : 'models/zombies.json')).json(); } catch (e) { return null; }
@@ -4492,7 +4807,7 @@ async function loadZombieModels() {
 Promise.all([document.fonts ? document.fonts.load('40px Bungee').catch(() => {}) : 0, loadTroops(), KIDS ? null : loadVAT('zombie', MAXZ, { gore: true }), KIDS ? [] : fetch('models/zombie-gibs.json').then(r => r.json()), loadZombieModels()]).then(([, s, z, gibData, texGibs]) => {
   SOLD = s; ZOMB = z || ZMODELS.walker[0]; if (!ZOMB) throw new Error('no critter models'); buildGibs(texGibs || gibData); $('playBtn').disabled = false; if (BOSS_TEST) save.level = BOSS_TEST; goMenu(); fpsPrewarm(); requestAnimationFrame(frame); // Silly Tide has no classic zombie: a hen stands in for it
 }).catch(err => { $('playBtn').textContent = 'COULD NOT LOAD MODELS'; console.error(err); });
-window.__dt = { post, renderer, scene, setQuality, arena, VIEW, crateBreak, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
+window.__dt = { post, renderer, scene, setQuality, arena, VIEW, crateBreak, arenaReady: () => arena.ready, WET, RAIN, addWound, get gfx() { return gfx; }, info: (hide) => { const g = []; if (hide) scene.traverse(o => { if (o.isInstancedMesh && o !== SOLD.mesh && !(HEROM && o === HEROM.mesh) && o !== ZOMB.mesh && !ZALL.some(R => R.mesh === o) && o.visible) { o.visible = false; g.push(o); } }); renderer.setRenderTarget(post.rt); renderer.render(scene, camera); renderer.setRenderTarget(null); const r = { tris: renderer.info.render.triangles, calls: renderer.info.render.calls }; g.forEach(o => o.visible = true); return r; }, mk: (x, z, t = 'walker') => makeZombie(x, z, t), audio: () => ({ ctx: AC && AC.state, loaded: Object.keys(buffers).length, voices }), camera, THREE, get G() { return G; }, get state() { return state; }, start: startLevel, power: t => applyPower(t), squad: n => setSquadCount(n), setTheme, step(dt) { if (state === 'play') update(dt); }, tick(dt, draw) { if (state === 'play') update(dt); sync(state === 'paused' ? 0 : dt); updateHud(); updateFloats(state === 'paused' ? 0 : dt); if (draw) renderFrame(); }, get gore() { return goreOn; }, sync, render: () => renderFrame(), save, persist, programs: () => renderer.info.programs.length, headAt: z => partWorld(z, 1, new THREE.Vector3()), partAt: (z, g) => partWorld(z, g, new THREE.Vector3()), torsoAt: z => partWorld(z, 0, new THREE.Vector3()) };
 </script>
 </body>
 </html>

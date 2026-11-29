@@ -2,11 +2,12 @@
   "walker": ["hen", "hen", "monkey", "monkey", "chick"],
   "brute": ["rooster", "gorilla"],
   "boss": ["gorilla"],
-  "bosses": ["turbochick", "captaincoconut", "generalcluck", "motherhen", "roborooster", "greatape", "bananaking", "kingcluck"],
+  "bosses": ["turbochick", "captaincoconut", "generalcluck", "motherhen", "roborooster", "greatape", "bananaking", "kingcluck", "bosshog", "billygruff", "woollybully", "moozilla", "bulldozer", "gobbler"],
   "scale": { "all": 0.8, "hen": 0.85, "chick": 0.62, "monkey": 0.9, "rooster": 0.9, "gorilla": 0.86 },
   "kind": {
-    "hen": "bird", "chick": "bird", "rooster": "bird", "turbochick": "bird", "generalcluck": "bird", "motherhen": "bird", "roborooster": "bird", "kingcluck": "bird",
-    "monkey": "ape", "gorilla": "ape", "captaincoconut": "ape", "greatape": "ape", "bananaking": "ape"
+    "hen": "bird", "chick": "bird", "rooster": "bird", "turbochick": "bird", "generalcluck": "bird", "motherhen": "bird", "roborooster": "bird", "kingcluck": "bird", "gobbler": "bird",
+    "monkey": "ape", "gorilla": "ape", "captaincoconut": "ape", "greatape": "ape", "bananaking": "ape",
+    "bosshog": "beast", "billygruff": "beast", "woollybully": "beast", "moozilla": "beast", "bulldozer": "beast"
   },
   "tint": {
     "hen": ["#ffffff", "#ffffff", "#f0c98c", "#d9944f", "#b8683a", "#8c7b70", "#f7e0b0"],
@@ -15,5 +16,6 @@
     "rooster": ["#ffffff", "#ffe0c4", "#e6d2c2"],
     "gorilla": ["#ffffff", "#d9d0c8", "#bfb2a6"]
   },
-  "feather": { "hen": "#f6f1e6", "chick": "#ffd84a", "rooster": "#c2562a", "turbochick": "#ffd84a", "generalcluck": "#f2efe6", "motherhen": "#fbf7ee", "roborooster": "#8a5a3a", "kingcluck": "#f0b43c" }
+  "feather": { "hen": "#f6f1e6", "chick": "#ffd84a", "rooster": "#c2562a", "turbochick": "#ffd84a", "generalcluck": "#f2efe6", "motherhen": "#fbf7ee", "roborooster": "#8a5a3a", "kingcluck": "#f0b43c", "gobbler": "#6b4a2e" },
+  "voice": { "bosshog": "oink", "billygruff": "meh", "woollybully": "baa", "moozilla": "moo", "bulldozer": "bellow", "gobbler": "gobble" }
 }

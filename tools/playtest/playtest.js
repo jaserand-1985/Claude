@@ -8,6 +8,7 @@ const fs = require('fs'); fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 420, height: 860 } });
+  if (process.env.FPS === '0') await page.addInitScript(() => { for (const k of ['deadtide2.fps', 'sillytide1.fps']) localStorage.setItem(k, 'false'); }); // FPS=0: overhead boss fights
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
@@ -52,7 +53,8 @@ const fs = require('fs'); fs.mkdirSync(OUT, { recursive: true });
           if (near.length >= 8) { const m = near.reduce((a, z) => a + z.x, 0) / near.length; out.lineness.push(Math.sqrt(near.reduce((a, z) => a + (z.x - m) ** 2, 0) / near.length)); }
           if (steps % 300 === 0 && shots.length < 3 && near.length >= 8) { D.render(); shots.push(1); }
         }
-        if (g.phase === 'boss' && !out.bossT) { out.bossT = steps * dt; out.bossWeapon = g.weapon; out.bossSquad = g.soldiers.length; out.bossMaxHp = g.boss && g.boss.maxHp; out.fps = !!(g.fps && g.fps.on); }
+        if (g.phase === 'boss' && !out.bossT) { out.bossT = steps * dt; out.bossWeapon = g.weapon; out.bossSquad = g.soldiers.length; out.bossMaxHp = g.boss && g.boss.maxHp; out.fps = !!(g.fps && g.fps.on); if (g.boss) { out.bossS = +g.boss.s.toFixed(2); out.bossSpd = +g.boss.spd.toFixed(2); } }
+        if (out.bossT && g.boss && g.boss.dying && out.bossDur === undefined) { out.bossDur = +(steps * dt - out.bossT).toFixed(1); out.bossLost = out.bossSquad - g.soldiers.length; } // how long the boss took, and the soldiers it cost
       }
       const g = G();
       out.t = +(steps * dt).toFixed(1); out.state = D.state; out.phase = g.phase; out.endSoldiers = g.soldiers.length; out.kills = g.kills; out.lost = g.lost || 0; out.weapon = g.weapon; out.help = g.help; out.mega = (g.megaN || 0) + '/' + g.crates.filter(c => c.mega).length; out.boss = g.boss && g.boss.bt && g.boss.bt.name; out.bossHpLeft = g.boss ? Math.round(g.boss.hp) : null;

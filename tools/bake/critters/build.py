@@ -12,6 +12,7 @@ import numpy as np, bpy
 from mathutils import Quaternion, Vector
 from species import SPECIES
 import kid  # noqa: F401  (adds the Silly Tide squad, 'kid' and 'kidhero', to SPECIES and CLIPS)
+import beasts  # noqa: F401  (adds the barnyard bosses and the turkey to SPECIES, and the 'beast' clips to CLIPS)
 from model import build as build_meshes, colour
 from sdf import part_weights
 from anim import CLIPS

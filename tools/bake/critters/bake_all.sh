@@ -8,7 +8,7 @@ set -e
 OUT=${OUT:-www/models}; TMP=${TMP:-/tmp/critters}; mkdir -p "$TMP"
 KIDS="kid kidhero"
 WALKERS="hen monkey chick rooster gorilla"
-BOSSES="bananaking turbochick captaincoconut generalcluck motherhen roborooster greatape kingcluck"
+BOSSES="bananaking turbochick captaincoconut generalcluck motherhen roborooster greatape kingcluck bosshog billygruff woollybully moozilla bulldozer gobbler"
 NAMES=${@:-toys $KIDS $WALKERS $BOSSES}
 for n in $NAMES; do
   if [ "$n" = toys ]; then python3 tools/bake/critters/toys.py | grep -E 'toy|SAVED|Error'; continue; fi
