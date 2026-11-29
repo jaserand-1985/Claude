@@ -50,6 +50,11 @@ canvas{display:block;width:100%;height:100%}
   color:var(--hazard);text-shadow:0 4px 0 #000,0 0 24px rgba(0,0,0,.5);opacity:0;transform:scale(.8);transition:opacity .25s,transform .25s;padding-inline:16px}
 .banner small{display:block;font-family:var(--body);font-weight:800;font-size:14px;color:var(--ink);letter-spacing:.18em;margin-top:6px}
 .banner.on{opacity:1;transform:scale(1)}
+/* in play the notices are small and see-through, low in the middle, so they never cover the road */
+.banner.toast{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);left:50%;right:auto;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;
+  font-size:17px;padding:6px 14px 7px;border-radius:10px;background:rgba(8,12,20,.38);text-shadow:0 2px 0 rgba(0,0,0,.55);transform:translateX(-50%) translateY(8px)}
+.banner.toast.on{opacity:.82;transform:translateX(-50%)}
+.banner.toast small{font-size:10px;letter-spacing:.14em;margin-top:2px;opacity:.85}
 .xhair{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;opacity:0;transition:opacity .3s}
 .xhair.on{opacity:1}
 .xhair i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55);border-radius:1px}
@@ -2247,8 +2252,8 @@ function floatText(txt, x, y, z, color, size = 24) {
 }
 function project(x, y, z) { _v.set(x, y, z).project(camera); return [(_v.x * .5 + .5) * canvas.clientWidth, (-_v.y * .5 + .5) * canvas.clientHeight, _v.z < 1]; }
 let bannerTO = 0;
-function banner(txt, sub = '', ms = 1500, color = '') {
-  const b = $('banner'); b.innerHTML = txt + (sub ? `<small>${sub}</small>` : ''); b.style.color = color; b.classList.add('on');
+function banner(txt, sub = '', ms = 1500, color = '', big = false) { // big: the full-size centre banner (menus, boss down); otherwise a small notice in play
+  const b = $('banner'); b.classList.toggle('toast', !big && state === 'play'); b.innerHTML = txt + (sub ? `<small>${sub}</small>` : ''); b.style.color = color; b.classList.add('on');
   clearTimeout(bannerTO); bannerTO = setTimeout(() => b.classList.remove('on'), ms);
 }
 
@@ -2738,6 +2743,21 @@ function spawnHorde(h) {
 }
 // cause: 'bullet' | 'blast' | 'contact'; (fx, fz) = where the hit came from
 let hitPart = -1; // the body part an aimed first-person shot landed on (-1: not aimed)
+// the boss's body part nearest a world point, from where each part sits in the frame being drawn (an overhead-view hit or a blast)
+const _pn = new THREE.Vector3();
+function hopPose(z, clip) { // the frame of this clip where the remaining leg sits most nearly under the body: the one to hop on
+  const R = z.model, c = R.clips[clip], P = R.parts, g = (z.mask & 16) ? 5 : 4, key = clip + g;
+  if (!P) return 0;
+  z.hopAt = z.hopAt || {}; if (z.hopAt[key] !== undefined) return z.hopAt[key];
+  let bf = 0, bd = Infinity;
+  for (let f = 0; f < c.frames; f++) { const a = (c.start + f) * 18; const d = Math.abs(P[a + g * 3 + 2] - P[a + 2]) + Math.abs(P[a + g * 3] - P[a]) * .3; if (d < bd) { bd = d; bf = f; } }
+  return z.hopAt[key] = (bf + .01) / c.frames * c.dur;
+}
+function partNear(z, x, y, zz) {
+  let best = -1, bd = Infinity;
+  for (let g = 0; g < 6; g++) { if ((z.mask || 0) & (1 << g)) continue; const p = partWorld(z, g, _pn); if (!p) return -1; const d = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - zz) ** 2 * .3; if (d < bd) { bd = d; best = g; } }
+  return best;
+}
 function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) {
   if (z.dying || !z.shirt) return;
   if (G.pw.power > 0 && cause !== 'contact') dmg *= 2;
@@ -2749,13 +2769,12 @@ function hurtZombie(z, dmg, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) 
   if (z.type === 'boss') { // bosses rock back a little from every hit, and stagger from heavy ones (rockets, or a big chunk of health)
     z.hp0 = z.hp0 || z.hp + dmg; z.recoil = Math.min(1, (z.recoil || 0) + (cause === 'blast' ? .9 : .05));
     if (z.flinch <= 0 && !z.roarT && (cause === 'blast' || dmg > z.hp0 * .035)) { z.hitT = .6; z.flinch = 2.4; z.kb = cause === 'blast' ? 1.4 : .7; }
-    // limbs come off one at a time: the arm or leg you keep shooting, or else one more as its health drops past 72%, 48% and 24%
-    // (an armed boss keeps its weapon arm, and every boss keeps one leg to stand on)
-    if (goreOn && z.model && z.model.parts) {
+    // a limb comes off only when it has taken enough of the damage itself: whatever part the shots land on is the part that goes
+    // (an armed boss keeps its weapon arm, and every boss keeps one leg to hop on)
+    if (goreOn && z.model && z.model.parts && cause !== 'fire') {
       const melee = MELEE_BOSSES.has(z.bt.model), can = g => !((z.mask || 0) & (1 << g)) && !(melee && g === 3) && !(g >= 4 && ((z.mask || 0) & 48));
-      if (hitPart >= 2 && can(hitPart)) { z.limbDmg = z.limbDmg || [0, 0, 0, 0, 0, 0]; z.limbDmg[hitPart] += dmg; if (z.limbDmg[hitPart] > z.hp0 * .09) severBoss(z, hitPart, fx, fz); }
-      const n = z.lost || 0;
-      if (n < 3 && z.hp < z.hp0 * [.72, .48, .24][n]) { const g = (melee ? [2, 4] : [2, 3, 4]).find(can); if (g !== undefined) severBoss(z, g, fx, fz); }
+      const g = hitPart >= 0 ? hitPart : partNear(z, cause === 'blast' ? fx : fx + rand(-.15, .15) * zScale(z), cause === 'blast' ? .1 * zScale(z) : rand(.12, .95) * zScale(z), z.z);
+      if (g >= 2 && can(g)) { z.limbDmg = z.limbDmg || [0, 0, 0, 0, 0, 0]; z.limbDmg[g] += dmg; if (z.limbDmg[g] > z.hp0 * .09) severBoss(z, g, fx, fz); }
     }
   }
   if (z.type !== 'boss' && z.flinch <= 0) { // stagger: play the hit reaction and get knocked back a step
@@ -2801,7 +2820,7 @@ function drawBossLimbs(dt) {
   for (let i = bossLimbs.length - 1; i >= 0; i--) if (bossLimbs[i].t > 8.5) bossLimbs.splice(i, 1);
 }
 function killZombie(z, cause = 'bullet', fx = z.x, fz = z.z + 5, hitY = 0) {
-  z.dying = .0001; G.kills++; sfx.splat(z.x); z.mask = z.type === 'boss' ? z.mask || 0 : 0; z.hitT = 0; z.flash = 0; // a boss dies without the limbs it already lost
+  z.dying = .0001; if (z.type === 'boss') z.lift = 0; G.kills++; sfx.splat(z.x); z.mask = z.type === 'boss' ? z.mask || 0 : 0; z.hitT = 0; z.flash = 0; // a boss dies without the limbs it already lost
   G.coinsRun += (z.type === 'brute' ? 4 : z.type === 'boss' ? 0 : 1) * G.st.coin;
   const sc = zScale(z), chest = .62 * sc;
   if (cause === 'fire') { // burned to death: no gore, a charred body and a column of smoke
@@ -2970,7 +2989,7 @@ function bossDown(z) {
   const bonus = Math.round((40 + G.L * 12) * G.st.coin); G.coinsRun += bonus;
   floatText('+' + bonus, z.x, 6, z.z, '#ffc531', 30);
   G.phase = 'done'; G.doneT = 2.2; $('bossbar').hidden = true;
-  banner('BOSS DOWN!', (G.mode === 'stand' ? 'STAND ' : 'LEVEL ') + G.L + ' CLEARED', 2000);
+  banner('BOSS DOWN!', (G.mode === 'stand' ? 'STAND ' : 'LEVEL ') + G.L + ' CLEARED', 2000, '', true);
 }
 
 /* ---------- first-person boss fights ----------
@@ -3652,7 +3671,11 @@ function sync(dt) {
       if (z.lunge > 0) zz += Math.sin(Math.PI * (1 - z.lunge)) * .14 * z.s; // the strike lunge
       tilt += (z.lunge > 0 ? .1 * Math.sin(Math.PI * (1 - z.lunge)) : 0) - (z.recoil || 0) * .09; // leans into strikes, rocks back when hit
       yaw = Math.atan2(-(G.sx - z.x), -Math.max(.5, G.sz - z.z)); z.yaw = yaw; // keeps its eyes on you
-      if (z.limp) tilt += Math.sin(z.phase * 1.1) * .07; // hobbling on one leg
+      if (z.limp && (clip === 'walk' || clip === 'run')) { // one leg gone: it hops on the other, the walk held on the stride where that leg is planted
+        z.hop = (z.hop || 0) + dt * 1.6; const u = z.hop % 1, up = Math.sin(Math.PI * Math.min(1, u / .7));
+        at = hopPose(z, clip); z._at = at; z.lift = up * .09 * sc; tilt += .1 - up * .16;
+        if (u < z.hopU && G.fps && G.fps.k > .5) G.shake = Math.max(G.shake, .12); z.hopU = u; // each landing thuds
+      } else if (z.limp) z.lift = 0;
     }
     pushInst(z.model || ZOMB, z.x, (z.lift || 0) - sink, zz, yaw, sc, clip, at, z.shirt, 0, flash, z.mask || 0, tilt, (z.dying ? .85 : clamp(1 - z.hp / z.maxHp, 0, 1)) + ((z.model || ZOMB).woundZ === z ? 10 : 0));
     if (!z.dying || z.dying < 1.3) pushBlob(z.x, z.z, sc * .55);
