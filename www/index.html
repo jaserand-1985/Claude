@@ -3490,7 +3490,7 @@ function update(dt) {
       if (z.z > G.sz - G.R - stand) {
         z.z = G.sz - G.R - stand; G.stompT -= dt;
         if (G.stompT <= 0 && !(z.roarT > 0)) {
-          G.stompT = .9; G.shake = Math.max(G.shake, .7); z.lunge = 1; // lunges forward with the strike sfx.stomp(); addRing(z.x, z.z + 1.5, 4.5, '#ff8a5a', .5); explosion(z.x, .2, z.z + 1.6, 1.5);
+          G.stompT = .9; G.shake = Math.max(G.shake, .7); z.lunge = 1; sfx.stomp(); addRing(z.x, z.z + 1.5, 4.5, '#ff8a5a', .5); explosion(z.x, .2, z.z + 1.6, 1.5); // lunges forward with the strike
           if (G.champ && G.champ.state === 'fight' && !(G.pw.shield > 0)) { G.champ.hp--; G.champ.flash = .25; if (G.champ.hp <= 0) { G.champ.state = 'down'; G.atk = 0; banner('HERO DOWN', '', 1400, '#ff6a5a'); } }
           if (G.pw.shield > 0) G.pw.shield = Math.max(0, G.pw.shield - 2);
           else for (let i = 0, n = Math.max(1, Math.round((2 + Math.floor(G.L / 3)) * z.bt.stomp)); i < n && G.soldiers.length; i++) killSoldier(Math.floor(Math.random() * G.soldiers.length));
@@ -3812,7 +3812,7 @@ function setQuality(q) { // see GFX_TIERS; LOW also drops character shadows and 
   setView(); resize(); refreshSound();
 }
 function goMenu() {
-  state = 'menu'; ['hud', 'pause', 'win', 'lose', 'hint'].forEach(i => show(i, false)); clearTimeout(bannerTO); $('banner').classList.remove('on'); // no leftover power-up banner over the menu show('menu', true); $('bossbar').hidden = true;
+  state = 'menu'; ['hud', 'pause', 'win', 'lose', 'hint'].forEach(i => show(i, false)); clearTimeout(bannerTO); $('banner').classList.remove('on'); show('menu', true); $('bossbar').hidden = true; // no leftover power-up banner over the menu
   newGame(playLevel(), true); renderMenu();
 }
 // boss test link: ?boss=12 (or window.BOSS_TEST in a preview build) starts that level a few seconds from its boss, with a full squad
