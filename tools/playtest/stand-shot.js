@@ -9,9 +9,10 @@ require('fs').mkdirSync(OUT, { recursive: true });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', e => { errs.push(e.message); console.log('pageerror', e.message); });
   page.on('console', m => { if (m.type() === 'error') { errs.push(m.text()); console.log('console', m.text()); } });
-  await page.goto('http://localhost:' + (process.env.PORT || 8790) + '/index.html' + (process.env.Q ? '?gfx=' + process.env.Q : ''));
+  const q = new URLSearchParams(); if (process.env.Q) q.set('gfx', process.env.Q); if (process.env.THEME) q.set('theme', process.env.THEME); // THEME=kids: Silly Tide
+  await page.goto('http://localhost:' + (process.env.PORT || 8790) + '/index.html' + (q.size ? '?' + q : ''));
   await page.waitForFunction(() => window.__dt && !document.getElementById('playBtn').disabled, null, { timeout: 180000 });
-  await page.evaluate(() => { localStorage.setItem('deadtide2.gfxChosen', 'true'); });
+  await page.evaluate(() => { localStorage.setItem('deadtide2.gfxChosen', 'true'); localStorage.setItem('sillytide1.gfxChosen', 'true'); });
   for (const sc of SCENES.split(',')) {
     const [kind, Ss, map] = sc.split(':'); const S = +Ss || 1;
     const info = await page.evaluate(async ([kind, S, map]) => {
@@ -30,7 +31,7 @@ require('fs').mkdirSync(OUT, { recursive: true });
       return { kind, S, n: G.soldiers.length, z: G.zombies.length, alive: G.tide.alive, left: G.tide.total - G.tide.spawned + G.tide.alive, weapon: G.weapon, champ: G.champ && G.champ.state, phase: G.phase, fronts: G.cols.map(c => c.blocks[0] && c.blocks[0].type + ':' + Math.ceil(c.blocks[0].hp)) };
     }, [kind, S, map]);
     const f = `${OUT}/${kind}${S}${map ? '-' + map : ''}.png`;
-    await page.screenshot({ path: f, timeout: 180000 }); // software rendering at 2x can take a while console.log(f, JSON.stringify(info));
+    await page.screenshot({ path: f, timeout: 180000 }); console.log(f, JSON.stringify(info)); // software rendering at 2x can take a while
   }
   console.log('errors', errs.length); await browser.close();
 })();

@@ -1,3 +1,5 @@
 node_modules/
 *.apk
 tools/scenery/src/
+build/
+__pycache__/

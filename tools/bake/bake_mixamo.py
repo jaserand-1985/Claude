@@ -132,7 +132,7 @@ GC = NT if NT <= 4 else math.ceil(math.sqrt(NT)); GR = math.ceil(NT / GC)  # til
 tcol = lambda t: t % GC; trow = lambda t: t // GC  # rows counted from the bottom (Blender pixel order)
 
 topo = []  # per object: list of (vertex index, loop index)
-uvs, idx, grp = [], [], []
+uvs, idx, grp, tnt = [], [], [], []  # tnt: 1 where the per-instance colour replaces the texture's (a float 'tint' point attribute > .5, e.g. tools/bake/critters)
 for o in meshes:
     e = o.evaluated_get(dg); m = e.to_mesh(); m.calc_loop_triangles()
     uvl = m.uv_layers.active.data if m.uv_layers.active else None
@@ -143,6 +143,8 @@ for o in meshes:
             if g.weight > bw and g.group < len(vg_names): bw, best = g.weight, group_of(vg_names[g.group])
         return best
     vgrp = [vgroup(i) for i in range(len(m.vertices))]
+    ta = m.attributes.get('tint'); vt = np.zeros(len(m.vertices), np.float32)
+    if ta is not None and ta.domain == 'POINT': ta.data.foreach_get('value', vt)
     key, lst = {}, []
     for tri in m.loop_triangles:
         g3 = [vgrp[v] for v in tri.vertices]; g = g3[0] if g3[0] in (g3[1], g3[2]) else g3[1] if g3[1] == g3[2] else 0
@@ -152,7 +154,7 @@ for o in meshes:
             k = (vi, round(u, 5), round(v, 5), g)
             if k not in key:
                 key[k] = len(uvs); lst.append((vi, li)); u = (u % 1.0) if (u < 0 or u > 1) else u; v = (v % 1.0) if (v < 0 or v > 1) else v
-                uvs.append(((u + tcol(tile)) / GC, 1 - (v + trow(tile)) / GR)); grp.append(g)
+                uvs.append(((u + tcol(tile)) / GC, 1 - (v + trow(tile)) / GR)); grp.append(g); tnt.append(1 if vt[vi] > .5 else 0)
             idx.append(key[k])
     topo.append(lst); e.to_mesh_clear()
 V = len(uvs)
@@ -163,7 +165,7 @@ for gp in guns:  # unindexed triangles, one game vertex each
     n = len(gp['pos']) // 3
     gun_local.append(np.array(gp['pos'], np.float32).reshape(-1, 3)); gun_nlocal.append(np.array(gp['nor'], np.float32).reshape(-1, 3))
     for i in range(n):
-        idx.append(len(uvs)); uvs.append((PATCH / 2 / (TEX * GC), PATCH / 2 / (TEX * GR)) if WHITE_PATCH else ((tcol(NT - 1) + .5) / GC, 1 - (trow(NT - 1) + .5) / GR)); grp.append(0); parts.append(gp['part']); cols.append(tuple(gp['color']))
+        idx.append(len(uvs)); uvs.append((PATCH / 2 / (TEX * GC), PATCH / 2 / (TEX * GR)) if WHITE_PATCH else ((tcol(NT - 1) + .5) / GC, 1 - (trow(NT - 1) + .5) / GR)); grp.append(0); tnt.append(0); parts.append(gp['part']); cols.append(tuple(gp['color']))
 VB = V; V = len(uvs)
 if guns: gun_local = np.concatenate(gun_local) * GUN_SCALE; gun_nlocal = np.concatenate(gun_nlocal)
 
@@ -183,6 +185,7 @@ def frame_arrays():
 
 rest_P, _ = frame_arrays()
 lo, hi = rest_P.min(0), rest_P.max(0); H = hi[1] - lo[1]; cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+if guns and os.environ.get('GUN_UNITS') == 'm': gun_local = gun_local / H  # guns modelled in the character's own metres (tools/bake/critters/toys.py)
 hips = arm.pose.bones[by_key['Hips']]
 def hips_xz():
     w = arm.matrix_world @ hips.head
@@ -303,7 +306,7 @@ for g in range(6):
 json.dump(gibs, open(OUT + '-gibs.json', 'w'))
 
 # ---- pack: idx(u32) | col(u8*3) | tint(u8) | part(u8) | group(u8) | uv(f32*2) | vat(f16*4) | nvat(u8*4)
-blobs = [('idx', IDX.tobytes()), ('col', np.array(cols, np.uint8).ravel().tobytes()), ('tint', np.zeros(V, np.uint8).tobytes()),
+blobs = [('idx', IDX.tobytes()), ('col', np.array(cols, np.uint8).ravel().tobytes()), ('tint', np.array(tnt, np.uint8).tobytes()),
          ('part', np.array(parts, np.uint8).tobytes()), ('group', G.tobytes()), ('uv', UV.tobytes())] + ([('pk', pk.tobytes())] if PACK else [('vat', vat.tobytes()), ('nvat', nvat.tobytes())])
 buf, offs = b'', {}
 for k, b in blobs:

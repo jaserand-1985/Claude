@@ -1,9 +1,9 @@
-name: Build Android APK
+name: Build Android APKs
 
 on:
   push:
     branches: ["**"]
-    paths: ["www/**", "android/**", "package.json", "capacitor.config.json", ".github/workflows/android.yml"]
+    paths: ["www/**", "android/**", "package.json", "capacitor.config.json", "tools/utils/stage_app.js", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,32 +29,49 @@ jobs:
           # the default list includes the retired 'tools' package, which makes sdkmanager fail
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Install Capacitor and copy the game into the Android project
-        run: |
-          npm install --no-audit --no-fund
-          npx cap sync android
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
 
-      - name: Build debug APK
-        working-directory: android
+      # Two apps from one game: Dead Tide, and Silly Tide (the kid-friendly version, www/theme.js set to 'kids'). Each APK
+      # carries only its own game's models (tools/utils/stage_app.js).
+      - name: Build the Dead Tide APK
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          node tools/utils/stage_app.js dead
+          node -e "const f='capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f));c.webDir='build/dead';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../DeadTide.apk
 
-      - name: Upload APK as a build artifact
+      - name: Build the Silly Tide APK (its own app id, name, icon and splash screen)
+        run: |
+          node tools/utils/stage_app.js kids
+          node -e "const f='capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f));Object.assign(c,{webDir:'build/kids',appId:'com.sillytide.game',appName:'Silly Tide',backgroundColor:'#2f74d8'});c.android.backgroundColor='#2f74d8';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          cp -r android/kids/res/. android/app/src/main/res/
+          sed -i 's/applicationId "com.deadtide.game"/applicationId "com.sillytide.game"/' android/app/build.gradle
+          grep -q 'applicationId "com.sillytide.game"' android/app/build.gradle
+          npx cap sync android
+          cd android && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../SillyTide.apk
+
+      - name: Upload the APKs as build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DeadTide-apk
-          path: DeadTide.apk
+          name: apks
+          path: |
+            DeadTide.apk
+            SillyTide.apk
 
       - name: Publish APK to the "latest" release (direct download link)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-${{ github.ref_name }}
-          name: Dead Tide (${{ github.ref_name }})
+          name: Dead Tide and Silly Tide (${{ github.ref_name }})
           prerelease: true
           make_latest: false
-          files: DeadTide.apk
+          files: |
+            DeadTide.apk
+            SillyTide.apk
           body: |
-            Open this page on your Android phone, tap **DeadTide.apk** to download it, then open the file to install.
-            Android will ask you to allow installs from your browser the first time.
+            Open this page on your Android phone, tap **DeadTide.apk** (the zombie game) or **SillyTide.apk** (the kid-friendly
+            version, with chickens, monkeys and toy blasters) to download it, then open the file to install. They are separate
+            apps, so both can be installed side by side. Android will ask you to allow installs from your browser the first time.

@@ -111,15 +111,32 @@ A second way to play, picked with the **RUN / LAST STAND** switch on the menu. R
 - **The boss** walks in once the last surge is down, as in RUN (first person by default). Its health grows with the squad more slowly than in RUN, so the squad you built up shortens the fight.
 - Coins and Armory upgrades are shared with RUN. Stands count separately from RUN levels (**PLAY STAND n**), and NEW GAME resets both.
 
+## Silly Tide: the kid-friendly version
+
+The same game for kids, built from the same code as a second app. Everything plays the same (RUN and LAST STAND, gates, crates, power-ups, the hero, bosses, upgrades), but:
+
+- **The squad is a team of kids** in bright T-shirts, caps and sneakers, led by a hero in a cape. When a critter reaches a kid, the kid is tagged out: they sit down with dizzy stars over their head and poof away.
+- **Chickens and monkeys come instead of zombies:** hens, chicks and monkeys in the hordes, roosters and gorillas as the big ones. They see stars and poof into feathers or confetti when bonked. No blood, no gore and nothing comes apart, ever.
+- **Toy blasters instead of guns:** foam darts (the hero has a foam-dart gatling), bean bags (instead of the shotgun), water balloons (instead of rockets) and soakers (instead of the flamethrower; critters drip instead of burning). Hits sparkle, big ones say POW!, and in the first-person boss fight you hold the FOAM-O-MATIC 3000.
+- **Critter bosses:** Big Boss Gorilla, Turbo Chick, Captain Coconut, General Cluck, Mother Hen, Robo-Rooster, The Great Ape, The Banana King and King Cluck, and from the barnyard Boss Hog, Billy Gruff, Woolly Bully, Moozilla, The Bulldozer (who charges) and The Gobbler, each with its own moo, oink, baa or gobble.
+- **40 levels, and the bosses grow with them.** The first few bosses are easy; after that every boss takes longer to bring down, moves faster and bonks more kids. Some come as quick MINI bosses, some as GIANT ones, and the last three (levels 38 to 40) are MEGA bosses that shake the ground as they walk. Beating level 40 wins the game.
+- **A difficulty setting** in the menu: Easy, Normal, Hard and Super Hard change how tough and fast the bosses are, how many kids a stomp bonks and how big the hordes get.
+- **Kid words everywhere:** the Toy Shop instead of the Armory, Sugar Rush, Bubble Shield, Balloon Bombs, Toy Chest, More Friends and so on, and bonks instead of kills.
+- **Sunny maps:** Bay Bridge, Farm Road (red barns, silos, wheat, lettuce, corn, pumpkins, sunflowers, orchards and white fences), Main Street, Picnic Pines, Sunny Desert, Sandy Beach (palms, umbrellas, sandcastles, beach huts and the sea), Snowy Hills (snowmen, igloos, presents, candy canes and falling snow) and Lollipop Lane (a chocolate road through pink icing, with cupcakes, donuts, ice creams, gumdrops and cotton-candy trees). Each comes round in a different time of day, Sunny Morning, Blue Skies, Golden Afternoon, Pink Sunset or Rainbow Day, so no two of the 40 levels look alike. No graveyard, no factory and no lightning.
+- **Its own sounds,** all made by the game as it plays: thwips, pomfs, splashes, boings, clucks, hoots, crows and chest-beats.
+- **Its own saves**, so the two games never share progress.
+
+`www/theme.js` says which game a build is (`'dead'` or `'kids'`). In a browser, `index.html?theme=kids` plays Silly Tide (and `?theme=dead` Dead Tide). The kids, critters, critter bosses and toy blasters are modelled, rigged and animated in code by `tools/bake/critters` (`bash tools/bake/critters/bake_all.sh` rebuilds them all; see the comments in its scripts). `node tools/utils/kids_icons.js` draws Silly Tide's app icon and splash screen into `android/kids/res`.
+
 ## Install on Android
 
-The GitHub Actions workflow in `.github/workflows/android.yml` builds an APK on every push.
+The GitHub Actions workflow in `.github/workflows/android.yml` builds two APKs on every push: **DeadTide.apk** and **SillyTide.apk**. They are separate apps (`com.deadtide.game` and `com.sillytide.game`), so both can be installed side by side, and each carries only its own game's models (`tools/utils/stage_app.js`).
 
-1. On your phone, open this repository's **Releases** page and open the `Dead Tide (<branch>)` release.
-2. Tap **DeadTide.apk** to download it, then open the downloaded file.
+1. On your phone, open this repository's **Releases** page and open the `Dead Tide and Silly Tide (<branch>)` release.
+2. Tap **DeadTide.apk** or **SillyTide.apk** to download it, then open the downloaded file.
 3. The first time, Android asks you to allow installing apps from your browser. Allow it, then tap **Install**.
 
-The APK is a debug build. It installs fine by sideloading, but it is not signed for the Play Store.
+The APKs are debug builds. They install fine by sideloading, but they are not signed for the Play Store.
 
 ## Project layout
 
@@ -194,3 +211,5 @@ npx cap sync android
 cd android && ./gradlew assembleDebug
 # APK: android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+That builds Dead Tide straight from `www`. For Silly Tide, follow the steps in the workflow's "Build the Silly Tide APK" step: stage the kids' game with `node tools/utils/stage_app.js kids`, point `capacitor.config.json` at `build/kids` with Silly Tide's app id and name, copy `android/kids/res` over `android/app/src/main/res`, and change `applicationId` in `android/app/build.gradle` to `com.sillytide.game`.
