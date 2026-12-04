@@ -497,6 +497,9 @@ class Game {
 
 // ------------------------------------------------------------ boot
 async function boot() {
+  // load time, step by step from the page's start (shown on the bench card, kept for the last few starts)
+  const steps = [];
+  const mark = (name) => steps.push([name, Math.round(performance.now())]);
   const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
   settings.colors = settings.colors || {};
   const ui = new UI({ sfx: { init() {}, click() {} }, go() {}, act() {} });
@@ -508,12 +511,14 @@ async function boot() {
     new Promise((r) => setTimeout(r, 1500))
   ]).catch(() => {});
   try { await Promise.all([document.fonts.load('40px "Luckiest Guy"'), document.fonts.load('600 20px "Fredoka"'), buildP]); } catch (e) { /* fonts are optional */ }
+  mark('interface');
   if (settings.quality !== 'auto' && !TIERS[settings.quality]) settings.quality = 'auto';
   const quality = tierParam(QS.get('q')) || (settings.quality === 'auto' ? pickAuto() : settings.quality);
   const gfx = new Gfx($('c'), quality);
   ui.loading(0.15, 'Weaving the fabrics...'); await nextFrame();
   PLUSH_UNIFORMS.uFabTex.value = makeFabricTexture(gfx.r);
   PLUSH_UNIFORMS.uSignTex.value = makeSignAtlas();
+  mark('fabrics');
   const mats = { plain: createPlushMaterial(), tint: createPlushMaterial({ tint: true }) };
   mats.plain.userData.tinted = mats.tint;
   ui.loading(0.3, 'Stitching Fluffington together...'); await nextFrame();
@@ -521,6 +526,7 @@ async function boot() {
   town.build(gfx.scene, mats.plain, quality);
   const ao = town.makeAOMap();
   PLUSH_UNIFORMS.uAOMap.value = ao.tex; PLUSH_UNIFORMS.uAOXform.value.copy(ao.xform);
+  mark('town');
   ui.loading(0.6, 'Stuffing the townsfolk with cotton...'); await nextFrame();
   const game = new Game(gfx, mats, town, settings, ui);
   window.__wtr = game;
@@ -530,7 +536,9 @@ async function boot() {
   game.peds.reset(-30, -30);
   game.orbitTitle();
   ui.loading(0.8, 'Warming up the engines...'); await nextFrame();
+  mark('game');
   try { await gfx.r.compileAsync(gfx.scene, gfx.camera); } catch (e) { /* older browsers: compile on first draw */ }
+  mark('shaders');
   ui.loading(1, 'Ready!');
   ui.syncSettings();
   // unlock audio on the first touch anywhere
@@ -551,6 +559,12 @@ async function boot() {
     const t1 = performance.now();
     game.render(dt, now);
     game.frame(ms, t1 - t0, performance.now() - t1, now);
+    if (!game.load) {
+      mark('first frame');
+      const earlier = store.get('loads', []);
+      game.load = { ms: steps[steps.length - 1][1], steps, earlier: earlier.map((e) => e.ms) };
+      store.set('loads', [{ ms: game.load.ms, build: BUILD }, ...earlier].slice(0, 6));
+    }
     requestAnimationFrame(loop);
   };
   game.state = 'menu';

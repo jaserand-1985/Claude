@@ -204,7 +204,7 @@ export class Town {
       all.append(g0); all.append(s0); const iS0 = all.idx.length;
       all.append(s1); const iS1 = all.idx.length;
       all.append(g1); const iEnd = all.idx.length;
-      const verts = [g0.vcount + s0.vcount, s1.vcount + g1.vcount];
+      const verts = [g0.vcount + s0.vcount, s1.vcount + g1.vcount, s1.vcount]; // LOD0, LOD1, shadow casters
       c.ground = c.solid = null; // the builders' arrays are no longer needed
       if (!iEnd) { c.box = new THREE.Box3(); continue; }
       ext = Math.max(ext, all.halfExtent());

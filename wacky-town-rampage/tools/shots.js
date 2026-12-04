@@ -43,6 +43,8 @@ const BOOKMARKS = {
   B08: { what: 'Button Square fountain with townsfolk', tod: 'day', cam: [-6, 7, -6], look: [-30, 1, -30] },
   B09: { what: 'Townsperson close-up at 6 m', tod: 'day', cam: [-6, 7, -6], look: [-30, 1, -30], closeup: 6 },
   B12: { what: 'Bridge crossing from the bank', tod: 'day', cam: [24, 5, 58], look: [0, 2, 92] },
+  // cops: [sideways m, ahead m, heading turn] for each police cruiser, placed around the parked player
+  B13: { what: 'Fuzz chase with sirens', tod: 'night', chase: { x: -117.5, z: 132, h: 0 }, cops: [[-3.4, 11, Math.PI + 0.12], [2.4, 19, Math.PI - 0.2], [-2.2, 30, Math.PI]] },
   B14: { what: 'Patchwork Row street at night', tod: 'night', chase: { x: -117.5, z: 132, h: 0 } },
   B15: { what: 'Fluff Fair at night', tod: 'night', fair: true },
   AER: { what: 'Whole town from the air (far chunks)', tod: 'day', cam: [40, 170, 420], look: [0, 0, 20] }
@@ -76,6 +78,11 @@ function scene(id, B) {
     g.traffic.reset(B.chase.x, B.chase.z, null); g.peds.reset(B.chase.x, B.chase.z); g.clearNearStart();
     g.chase.reset(P);
     g.sim(1.0, 1 / 30);
+    const h = B.chase.h, fx = Math.sin(h), fz = Math.cos(h);
+    for (const [side, ahead, turn] of B.cops || []) {
+      const car = g.addCar('police', '#ffffff');       // endMode removes it before the next bookmark
+      car.place(P.pos.x + fx * ahead + fz * side, P.pos.z + fz * ahead - fx * side, h + turn);
+    }
   } else if (B.garage) {
     g.settings.car = B.garage;
     g.toGarage();
@@ -105,10 +112,26 @@ function scene(id, B) {
   if (G.grade) G.grade.uniforms.time.value = 0;
   const r = G.r, ar = r.info.autoReset;
   r.info.autoReset = false; r.info.reset();       // count every pass of the final frame
-  g.render(0, 1100);
+  // vertices: what each draw covers (a town chunk's run, an instanced model times its copies); programs: the
+  // shader programs the frame uses, and every program compiled so far
+  let verts = 0; const mats = new Set();
+  const rbd = r.renderBufferDirect;
+  r.renderBufferDirect = function (camera, scene, geometry, material, object) {
+    const dr = geometry.drawRange, u = object.userData;
+    if (dr.count > 0 && dr.start < 1e8) {
+      let v = geometry.attributes.position.count;
+      if (u && u.lod0) v = dr.start === u.lod0[0] ? u.verts[0] : dr.start === u.shadow[0] && dr.count === u.shadow[1] ? u.verts[2] : u.verts[1];
+      if (object.isInstancedMesh) v *= object.count;
+      verts += v; mats.add(material);
+    }
+    return rbd.apply(this, arguments);
+  };
+  try { g.render(0, 1100); } finally { r.renderBufferDirect = rbd; }
+  const progs = new Set();
+  for (const m of mats) { const p = r.properties.get(m).currentProgram; if (p) progs.add(p); }
   const calls = r.info.render.calls, tris = r.info.render.triangles;
   r.info.autoReset = ar;
-  return { id, info, calls, tris, dpr: G.dpr || r.getPixelRatio(), quality: G.quality };
+  return { id, info, calls, tris, verts, programs: progs.size, programsAll: r.info.programs.length, dpr: G.dpr || r.getPixelRatio(), quality: G.quality };
 }
 
 (async () => {
@@ -124,6 +147,7 @@ function scene(id, B) {
     const t0 = Date.now();
     await page.goto(`http://localhost:${PORT}/index.html?q=${tier}`);
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 240000 });
+    const loadMs = Date.now() - t0;   // to the title, in this headless browser (the first tier loads cold)
     const town = await page.evaluate(() => {
       // Town geometry: LOD0 chunks, LOD1 (far-detail) chunks, the instanced tree and traffic light models,
       // and the countryside. Bytes come from geometry.userData.bytes once the CPU copies are released.
@@ -149,7 +173,7 @@ function scene(id, B) {
       const inst = {}; for (const [k, m] of Object.entries(T.pieces.meshes)) inst[k] = m.instanceMatrix.count;
       return { chunks: { meshes: all.meshes, verts: all.verts, maxMeshVerts: all.maxChunkVerts, MB: all.MB }, lod0, lod1, pieces, country, instances: inst, MB: +(all.MB + pieces.MB).toFixed(2) };
     });
-    const counts = { tier, town, shots: [] };
+    const counts = { tier, loadMs, town, shots: [] };
     for (const id of IDS) {
       const B = BOOKMARKS[id];
       if (!B) { logs.push('unknown bookmark ' + id); continue; }
@@ -157,7 +181,7 @@ function scene(id, B) {
       await page.waitForTimeout(50);
       await page.screenshot({ path: path.join(dir, `${id}.png`) });
       counts.shots.push({ ...res, what: B.what });
-      process.stdout.write(`${tier} ${id} ${res.calls ?? ''} calls ${res.tris ?? ''} tris ${res.info}\n`);
+      process.stdout.write(`${tier} ${id} ${res.calls ?? ''} calls ${res.tris ?? ''} tris ${res.verts ?? ''} verts ${res.programs ?? ''} programs ${res.info}\n`);
     }
     fs.writeFileSync(path.join(dir, 'counts.json'), JSON.stringify(counts, null, 1));
     console.log(`${tier}: town ${JSON.stringify(town)} in ${((Date.now() - t0) / 1000).toFixed(0)} s${logs.length ? '\n' + logs.join('\n') : ''}`);

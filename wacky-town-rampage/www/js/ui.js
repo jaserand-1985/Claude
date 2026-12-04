@@ -27,6 +27,14 @@ function inAppBrowser() {
   };
 }
 
+// "Load 3.4 s to the title (interface 0.3, fabrics 0.4, town 1.3, game 0.2, shaders 0.9, first frame 0.1);
+// earlier starts 5.1, 3.3 s": each step's own time, then the starts before this one, newest first.
+function loadText(L) {
+  const s = (ms) => (ms / 1000).toFixed(1);
+  const parts = L.steps.map(([name, t], i) => `${name} ${s(t - (i ? L.steps[i - 1][1] : 0))}`);
+  return `Load ${s(L.ms)} s to the title (${parts.join(', ')})` + (L.earlier.length ? `; earlier starts ${L.earlier.map(s).join(', ')} s` : '; first start of this install');
+}
+
 export class UI {
   constructor(game) {
     this.g = game;
@@ -176,7 +184,8 @@ export class UI {
     const changes = r.tierChanges.length ? r.tierChanges.map((c) => `${nm(c.from)} to ${nm(c.to)} (${c.at}, ${c.seconds} s)`).join('; ') : 'none';
     $('benchResBody').innerHTML = `<table><tr><th></th><th>Median ms</th><th>95% ms</th><th>99% ms</th><th>Hitches</th><th>Pixel ratio</th><th>FPS</th></tr>` +
       r.windows.map((w) => row(w)).join('') + row(r.all, 'all') + '</table>' +
-      `<p>Targets: median 16.7 ms, 99% 25 ms, no hitches over 50 ms. Level changes: ${changes}. ${r.laps} laps.</p>`;
+      `<p>Targets: median 16.7 ms, 99% 25 ms, no hitches over 50 ms. Level changes: ${changes}. ${r.laps} laps.</p>` +
+      (r.load ? `<p>${loadText(r.load)}</p>` : '');
     this.show('benchRes');
   }
 

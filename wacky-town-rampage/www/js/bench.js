@@ -131,7 +131,7 @@ export class Bench {
       mem: navigator.deviceMemory || null, cores: navigator.hardwareConcurrency || null,
       laps: this.pilot ? this.pilot.laps : 0,
       minutes: Math.round((performance.now() - this.t0) / 600) / 100,
-      tierChanges: this.tierLog, all: all.result(), windows
+      tierChanges: this.tierLog, load: g.load || null, all: all.result(), windows
     };
   }
 
