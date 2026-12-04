@@ -160,7 +160,7 @@ export class Town {
       const cx = Math.floor((x + EDGE + 60) / CHUNK), cz = Math.floor((z + EDGE + 60) / CHUNK);
       const k = cx * 100 + cz;
       let c = chunks.get(k);
-      if (!c) { c = { ground: new PlushBuilder(), solid: new PlushBuilder() }; c.solid.groundY = CURB; chunks.set(k, c); }
+      if (!c) { c = { ground: new PlushBuilder(), solid: new PlushBuilder() }; c.solid.groundY = CURB; c.ground.lean = c.solid.lean = true; chunks.set(k, c); }
       return c;
     };
     this._get = get;

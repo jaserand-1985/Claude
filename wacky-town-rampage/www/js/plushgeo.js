@@ -29,13 +29,19 @@ const FACES = {
   ny: { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] }
 };
 
-function axisSamples(half, r, seg) {
+// Sample positions along one axis of a box face: the rounded edges, then the flat middle every `seg` metres.
+// lean (town geometry): edges up to 0.25 m round get one row instead of two, and a thin side (a slab's
+// edge) gets one row down its middle instead of two rows a few centimetres apart.
+function axisSamples(half, r, seg, lean) {
   const inner = Math.max(half - r, 0);
   const out = [];
-  const n = Math.max(1, Math.ceil((2 * inner) / seg));
-  const edge = r > 0.06 ? [0.42, 1] : r > 1e-4 ? [1] : [];
+  const edge = r > (lean ? 0.25 : 0.06) ? [0.42, 1] : r > 1e-4 ? [1] : [];
   for (let k = edge.length - 1; k >= 0; k--) out.push(-inner - r * edge[k]);
-  for (let i = 0; i <= n; i++) out.push(-inner + (2 * inner * i) / n);
+  if (lean && 2 * inner <= Math.max(r, 0.1)) out.push(0);
+  else {
+    const n = Math.max(1, Math.ceil((2 * inner) / seg));
+    for (let i = 0; i <= n; i++) out.push(-inner + (2 * inner * i) / n);
+  }
   for (let k = 0; k < edge.length; k++) out.push(inner + r * edge[k]);
   const res = [];
   for (const v of out) if (!res.length || v - res[res.length - 1] > 1e-4) res.push(v);
@@ -57,6 +63,7 @@ export class PlushBuilder {
     this.pos = []; this.nrm = []; this.col = []; this.st = []; this.pan = []; this.fab = []; this.pat = []; this.tint = [];
     this.idx = [];
     this.groundY = null; // when set, vertices near this height get darker (contact occlusion)
+    this.lean = false;   // town geometry: fewer rows where they don't show (see axisSamples)
   }
   get vcount() { return this.pos.length / 3; }
 
@@ -97,7 +104,7 @@ export class PlushBuilder {
       const F = FACES[key];
       const ai = F.u.findIndex((x) => x !== 0), bi = F.v.findIndex((x) => x !== 0), ni = F.n.findIndex((x) => x !== 0);
       const hu = half[ai], hv = half[bi], hn = half[ni];
-      const as = axisSamples(hu, r, seg), bs = axisSamples(hv, r, seg);
+      const as = axisSamples(hu, r, seg, this.lean), bs = axisSamples(hv, r, seg, this.lean);
       const start = this.vcount;
       const p = [0, 0, 0], q = [0, 0, 0], nn = [0, 0, 0];
       for (let j = 0; j < bs.length; j++) for (let i = 0; i < as.length; i++) {
@@ -273,7 +280,7 @@ export class PlushBuilder {
       const tr0 = new THREE.Matrix4().makeTranslation(0, -t / 2, L / 2); // ridge end at the origin
       const tr1 = new THREE.Matrix4().makeTranslation(0, o.h, 0);
       m.multiplyMatrices(base, tr1).multiply(yaw).multiply(rot).multiply(tr0);
-      this.box({ w: o.w + over * 2, h: t, d: L, r: t * 0.45, puff: t * 0.35, seg: 2, style: o.style, m });
+      this.box({ w: o.w + over * 2, h: t, d: L, r: t * 0.45, puff: t * 0.35, seg: this.lean ? 3 : 2, style: o.style, m });
     }
     const gs = o.gable || o.style;
     for (const sx of [1, -1]) {
@@ -288,7 +295,8 @@ export class PlushBuilder {
     }
     if (o.ridge !== false) {
       const rm = new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().makeTranslation(0, o.h + 0.05, 0)).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2));
-      this.cyl({ r: t * 0.75, h: o.w + over * 2 + 0.1, rr: t * 0.5, n: 10, style: o.ridge || o.style, m: rm, capBottom: o.ridge || o.style });
+      // the ridge roll is straight, so lean builds give it no rows along its length
+      this.cyl({ r: t * 0.75, h: o.w + over * 2 + 0.1, rr: t * 0.5, n: this.lean ? 8 : 10, seg: this.lean ? 1e3 : undefined, style: o.ridge || o.style, m: rm, capBottom: o.ridge || o.style });
     }
     return this;
   }
