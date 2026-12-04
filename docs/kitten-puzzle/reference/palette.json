@@ -1,0 +1,25 @@
+{
+  "_note": "Gameplay palette v1 for Mewnchies (04-art-bible.md section 4.1). Check with: python3 palette_check.py palette.json",
+  "thresholds": { "blockNormalMin": 15, "furNormalMin": 12, "furLighterMinY": 0.17, "cvdBlockMin": 7 },
+  "colors": [
+    { "id": "cherry",     "block": "#E23D4E", "fur": "#F7959C", "outline": "#8E1F35" },
+    { "id": "strawberry", "block": "#FF9CC4", "fur": "#FFD0E2", "outline": "#B03A6E" },
+    { "id": "apricot",    "block": "#F48A2E", "fur": "#FFC085", "outline": "#A24E16" },
+    { "id": "lemon",      "block": "#FFCF3A", "fur": "#FFF0A8", "outline": "#A87A12" },
+    { "id": "matcha",     "block": "#7CCB62", "fur": "#C6EAAE", "outline": "#356B2B" },
+    { "id": "blueberry",  "block": "#62AAF7", "fur": "#B5D9FC", "outline": "#2D63B5" },
+    { "id": "grape",      "block": "#8D62D4", "fur": "#CDB6F2", "outline": "#4F3290" },
+    { "id": "chocolate",  "block": "#77492F", "fur": "#B98D73", "outline": "#4E2D1C" },
+    { "id": "vanilla",    "block": "#F4E2BC", "fur": "#FFFAF2", "outline": "#A88A5E" },
+    { "id": "cocoa",      "block": "#48323F", "fur": "#8E7A8E", "outline": "#2A1D26" }
+  ],
+  "ui_pairs": [
+    ["#5A3A45", "#FFF6EC", "cocoa text on cream panel", 4.5],
+    ["#866670", "#FFF6EC", "muted text on cream panel", 4.5],
+    ["#5A3A45", "#FF7FA8", "cocoa icon or large label on pink button", 3.0],
+    ["#FFFFFF", "#D9457E", "white icon on deep pink lip", 3.0],
+    ["#5A3A45", "#7FD8BE", "cocoa label on mint button", 4.5],
+    ["#5A3A45", "#FFE08A", "cocoa on lemon badge", 4.5],
+    ["#FFFFFF", "#5A3A45", "white on cocoa pill", 4.5]
+  ]
+}
