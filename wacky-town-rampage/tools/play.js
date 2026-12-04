@@ -3,10 +3,10 @@
 // (page, shot, log) and drives the game through window.__wtr.
 const { chromium } = require('playwright');
 const fs = require('fs');
-const [, , SCEN, OUT = '/tmp', W = '915', H = '412', PORT = '8791'] = process.argv;
+const [, , SCEN, OUT = '/tmp', W = '915', H = '412', PORT = '8791', DPR = '1'] = process.argv;
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1, hasTouch: true, isMobile: false });
+  const page = await browser.newPage({ viewport: { width: +W, height: +H }, deviceScaleFactor: +DPR, hasTouch: true, isMobile: false });
   const logs = [];
   page.on('pageerror', (e) => logs.push('pageerror ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' || m.text().startsWith('LOG')) logs.push(m.type() + ' ' + m.text().slice(0, 800)); });
