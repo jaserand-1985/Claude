@@ -25,6 +25,41 @@ const MELODY = (() => {
 })();
 const CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50], [48, 52, 55], [45, 48, 52], [41, 45, 48, 43, 47, 50], [48, 52, 55]];
 
+// Engine note for a car. A slow putt-putt idle, then pitch climbs with speed across five gears, dipping at each upshift; the
+// throttle revs it on its own: a blip at a standstill, free revving in the air, a flare when the wheels spin.
+// st keeps the gear, the smoothed revs and the shift timer between frames.
+const GEARS = [0, 0.14, 0.3, 0.5, 0.73];
+export function engineNote(car, st, dt) {
+  const s0 = car.spec || {};
+  const top = (s0.top || 35) * Math.max(1, car.boost || 1) * (car.topMul || 1);
+  const sp = Math.abs(car.speed), thr = car.throttle || 0;
+  const s = clamp(sp / top, 0, 1.15);
+  let g = st.gearIdx || 0;
+  while (g < GEARS.length - 1 && s > GEARS[g + 1]) g++;
+  while (g > 0 && s < GEARS[g] - 0.04) g--;
+  if (g > (st.gearIdx || 0)) st.shiftT = 0.16;
+  st.gearIdx = g;
+  st.shiftT = Math.max(0, (st.shiftT || 0) - dt);
+  const hi = g + 1 < GEARS.length ? GEARS[g + 1] : 1.05;
+  let rev = clamp((s - GEARS[g]) / (hi - GEARS[g]), 0, 1);
+  if (!car.onGround) rev = Math.min(1, rev + 0.6 * thr);
+  rev = Math.max(rev, thr * (1 - s) * 0.9, car.onGround ? clamp((car.slip - 4) / 8, 0, 0.4) : 0);
+  const want = (1 + 1.7 * s) * (0.7 + 0.5 * rev) * (st.shiftT > 0 ? 0.92 : 1) * (0.95 + 0.05 * thr);
+  const m = st.m == null ? want : st.m + (want - st.m) * Math.min(1, dt * (want < st.m ? 12 : 8));
+  st.m = m;
+  const idle = s0.mass > 1.6 ? 52 : s0.mass < 0.95 ? 74 : 62;   // heavy truck growls lower, light cars buzz higher
+  const shift = st.shiftT > 0 ? 0.55 : 1;
+  return {
+    f: idle * m,
+    rev,
+    cutoff: 380 + 820 * m + 700 * thr,
+    gain: (0.075 + 0.05 * Math.min(s, 1) + 0.075 * thr) * shift,
+    putt: clamp(0.75 - 0.2 * m, 0.12, 0.6),
+    puttHz: idle * m * (m < 1.2 ? 0.14 : 0.14 + 0.2 * (m - 1.2)),
+    whine: (0.012 + 0.07 * Math.min(s, 1) * (0.5 + 0.5 * thr)) * shift
+  };
+}
+
 export class Sfx {
   constructor() {
     this.ctx = null; this.enabled = true; this.musicOn = true; this.vol = 0.85;
@@ -43,18 +78,18 @@ export class Sfx {
     const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = nb;
-    // engine: two detuned oscillators through a resonant low-pass
-    this.eF = c.createBiquadFilter(); this.eF.type = 'lowpass'; this.eF.Q.value = 6; this.eF.frequency.value = 600;
+    // engine: a sawtooth growl and a square sub through a resonant low-pass, plus a triangle whine an octave up
+    // that small phone speakers can carry, all pumped by a putt-putt wobble
+    this.eF = c.createBiquadFilter(); this.eF.type = 'lowpass'; this.eF.Q.value = 4; this.eF.frequency.value = 600;
     this.eG = c.createGain(); this.eG.gain.value = 0;
     this.e1 = c.createOscillator(); this.e1.type = 'sawtooth';
     this.e2 = c.createOscillator(); this.e2.type = 'square';
-    this.e3 = c.createOscillator(); this.e3.type = 'sine';
-    const g2 = c.createGain(); g2.gain.value = 0.5; const g3 = c.createGain(); g3.gain.value = 0.9;
-    this.e1.connect(this.eF); this.e2.connect(g2); g2.connect(this.eF); this.e3.connect(g3); g3.connect(this.eG);
+    this.e3 = c.createOscillator(); this.e3.type = 'triangle';
+    const g2 = c.createGain(); g2.gain.value = 0.4; this.wG = c.createGain(); this.wG.gain.value = 0;
+    this.e1.connect(this.eF); this.e2.connect(g2); g2.connect(this.eF); this.e3.connect(this.wG); this.wG.connect(this.eG);
     this.eF.connect(this.eG); this.eG.connect(this.bus);
     for (const o of [this.e1, this.e2, this.e3]) { o.frequency.value = 50; o.start(); }
-    // putt-putt wobble
-    this.lfo = c.createOscillator(); this.lfo.frequency.value = 14; this.lfoG = c.createGain(); this.lfoG.gain.value = 0.25;
+    this.lfo = c.createOscillator(); this.lfo.frequency.value = 14; this.lfoG = c.createGain(); this.lfoG.gain.value = 0;
     this.lfo.connect(this.lfoG); this.lfoG.connect(this.eG.gain); this.lfo.start();
     // tyre squeal and wind: filtered noise loops
     const loop = (type, f, q) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.bus); s.start(); return { g, fl }; };
@@ -78,22 +113,16 @@ export class Sfx {
   drive(car, on, dt) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    if (!on || !car) { this.eG.gain.setTargetAtTime(0, t, 0.1); this.sq.g.gain.setTargetAtTime(0, t, 0.05); this.wind.g.gain.setTargetAtTime(0, t, 0.2); return; }
+    if (!on || !car) { this.eG.gain.setTargetAtTime(0, t, 0.1); this.lfoG.gain.setTargetAtTime(0, t, 0.1); this.sq.g.gain.setTargetAtTime(0, t, 0.05); this.wind.g.gain.setTargetAtTime(0, t, 0.2); return; }
+    const e = engineNote(car, this, dt);
+    this.f = e.f; this.rev = e.rev;
+    this.e1.frequency.setTargetAtTime(e.f, t, 0.03); this.e2.frequency.setTargetAtTime(e.f * 0.5, t, 0.03); this.e3.frequency.setTargetAtTime(e.f * 2, t, 0.03);
+    this.lfo.frequency.setTargetAtTime(e.puttHz, t, 0.05);
+    this.eF.frequency.setTargetAtTime(e.cutoff, t, 0.05);
+    this.eG.gain.setTargetAtTime(e.gain, t, 0.04);
+    this.lfoG.gain.setTargetAtTime(e.gain * e.putt, t, 0.05);
+    this.wG.gain.setTargetAtTime(e.whine, t, 0.05);
     const sp = Math.abs(car.speed);
-    const gears = [0, 8, 15, 23, 31, 40, 60];
-    let g = this.gearIdx;
-    while (g < gears.length - 2 && sp > gears[g + 1]) g++;
-    while (g > 0 && sp < gears[g] - 2) g--;
-    this.gearIdx = g;
-    let rpm = clamp((sp - gears[g]) / (gears[g + 1] - gears[g]), 0, 1) * 0.72 + 0.22 + (g ? 0.06 : 0);
-    if (!car.onGround) rpm = Math.min(1, rpm + 0.25 * car.throttle);
-    this.rpm = this.rpm == null ? rpm : this.rpm + (rpm - this.rpm) * Math.min(1, dt * 10);
-    const base = car.spec.mass > 1.6 ? 30 : car.spec.mass < 0.95 ? 46 : 38;
-    const f = base + this.rpm * base * 2.4;
-    this.e1.frequency.setTargetAtTime(f, t, 0.03); this.e2.frequency.setTargetAtTime(f * 0.5, t, 0.03); this.e3.frequency.setTargetAtTime(f * 0.5, t, 0.03);
-    this.lfo.frequency.setTargetAtTime(f * 0.25, t, 0.05);
-    this.eF.frequency.setTargetAtTime(300 + this.rpm * 1300 + car.throttle * 500, t, 0.05);
-    this.eG.gain.setTargetAtTime(0.11 + car.throttle * 0.09, t, 0.06);
     const slip = car.onGround ? clamp((car.slip - 3.2) / 6, 0, 1) : 0;
     this.sq.g.gain.setTargetAtTime(slip * 0.18, t, 0.04);
     this.sq.fl.frequency.setTargetAtTime(1600 + sp * 12, t, 0.1);
