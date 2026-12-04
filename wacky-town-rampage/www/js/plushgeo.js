@@ -57,6 +57,18 @@ function axisSamples(half, r, seg, lean, far) {
 const _m3 = new THREE.Matrix3();
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
 
+// Float to half float, rounded to the nearest (three's DataUtils.toHalfFloat truncates).
+const _hf = new Float32Array(1), _hu = new Uint32Array(_hf.buffer);
+function toHalf(v) {
+  _hf[0] = v;
+  const x = _hu[0], s = (x >>> 16) & 0x8000, e = (x >>> 23) & 0xff, m = x & 0x7fffff;
+  if (e < 102) return s;                         // rounds to zero
+  if (e > 142) return s | 0x7bff;                // past the largest half: clamp
+  if (e < 113) { const sh = 126 - e; return s | (((m | 0x800000) + (1 << (sh - 1))) >> sh); } // subnormal
+  return s | (((e - 112) << 10) + ((m + 0x1000) >> 13)); // a carry into the exponent rounds up correctly
+}
+function halves(src) { const out = new Uint16Array(src.length); for (let i = 0; i < src.length; i++) out[i] = toHalf(src[i]); return out; }
+
 export function TRS(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
   const m = new THREE.Matrix4();
   m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, s, s));
@@ -100,6 +112,8 @@ export class PlushBuilder {
     const puff = o.puff ?? 0;
     let seg = o.seg ?? 2.5;
     if (this.far) { if (r < FAR.edge) r = 0; seg = Math.max(seg * FAR.seg, FAR.minSeg); }
+    // lean ground (no contact darkening to grade): a slab whose puff is too small to see needs no middle rows
+    if (this.lean && this.groundY === null && puff <= 0.1) seg = Math.max(seg, 2 * Math.max(hx, hy, hz) + 1);
     const m = o.m || null;
     if (m) _m3.getNormalMatrix(m);
     const nm = m ? _m3.clone() : null;
@@ -333,11 +347,32 @@ export class PlushBuilder {
     return this;
   }
 
+  // Largest half-size of the vertex bounds along any axis (metres).
+  halfExtent() {
+    const P = this.pos; let e = 0;
+    for (let k = 0; k < 3; k++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = k; i < P.length; i += 3) { const v = P[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi >= lo) e = Math.max(e, (hi - lo) / 2);
+    }
+    return e;
+  }
+
+  // Vertex colours go to the GPU as 8-bit sRGB (the plush shader decodes them; fabric.js VERT_COLOR).
+  _colors() {
+    const n = this.vcount, out = new Uint8Array(n * 4), c = this.col;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) { const v = Math.min(1, Math.max(0, c[i * 3 + k])); out[i * 4 + k] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); }
+      out[i * 4 + 3] = 255;
+    }
+    return new THREE.BufferAttribute(out, 4, true);
+  }
+
   build(withTint = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('color', this._colors());
     g.setAttribute('aST', new THREE.Float32BufferAttribute(this.st, 2));
     g.setAttribute('aPanel', new THREE.Float32BufferAttribute(this.pan, 2));
     g.setAttribute('aFab', new THREE.Uint8BufferAttribute(this.fab, 4));
@@ -347,5 +382,55 @@ export class PlushBuilder {
     g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
+  }
+
+  // Town chunks: 40 bytes a vertex instead of 72. Positions are 16-bit, relative to a centre and scaled by
+  // `step` metres per unit (one step for every chunk, centres on the same grid, so neighbouring chunks
+  // meet exactly); the mesh carries the centre and scale. Normals 8-bit, colours 8-bit sRGB, panel sizes
+  // and pattern numbers half floats; panel coordinates stay full floats (roads use world metres).
+  // Returns { geo, center: [x, y, z], scale }.
+  buildPacked(step) {
+    const n = this.vcount, P = this.pos, scale = step * 32767;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const center = [0, 1, 2].map((k) => Math.round((lo[k] + hi[k]) / 2 / step) * step);
+    const pos = new Int16Array(n * 4), nrm = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      const q = Math.round((P[i * 3 + k] - center[k]) / step);
+      if (q < -32767 || q > 32767) throw new Error('chunk too big for 16-bit positions');
+      pos[i * 4 + k] = q;
+      nrm[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, this.nrm[i * 3 + k])) * 127);
+    }
+    const pan = halves(this.pan), pat = halves(this.pat);
+    // Windows: the shader fits floor(panel size / bay) windows across and floor(height / floor height) up.
+    // Keep the count that full floats give, and keep the half-float ratio clear of a whole number so that
+    // no GPU's rounding tips it over (a nudge of one or two half-float steps in the panel size).
+    for (let i = 0; i < n; i++) {
+      if (this.fab[i * 4 + 1] !== PAT.WINDOWS) continue;
+      for (let k = 0; k < 2; k++) {
+        const P = this.pan[i * 2 + k], c = this.pat[i * 4 + k];
+        if (!(P > 0 && c > 0)) continue;
+        const want = Math.floor(Math.fround(Math.fround(P) / Math.fround(c)));
+        if (want < 1) continue;
+        const ch = THREE.DataUtils.fromHalfFloat(pat[i * 4 + k]);
+        let h = pan[i * 2 + k];
+        for (let t = 0; t < 8; t++) {
+          const r = THREE.DataUtils.fromHalfFloat(h) / ch;
+          if (r < want + 2e-4) h++; else if (r > want + 1 - 2e-4) h--; else break;
+        }
+        pan[i * 2 + k] = h;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 4, true));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+    g.setAttribute('color', this._colors());
+    g.setAttribute('aST', new THREE.Float32BufferAttribute(this.st, 2));
+    g.setAttribute('aPanel', new THREE.Float16BufferAttribute(pan, 2));
+    g.setAttribute('aFab', new THREE.Uint8BufferAttribute(this.fab, 4));
+    g.setAttribute('aPat', new THREE.Float16BufferAttribute(pat, 4));
+    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    return { geo: g, center, scale };
   }
 }

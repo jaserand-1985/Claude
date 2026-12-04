@@ -28,6 +28,16 @@ export const nodeKey = (i, j) => i * 64 + j;
 // Chunk meshes pick their index run just before each draw (see Town.build), or none at all when the chunk's
 // box is off screen (main pass) or outside the shadow box (shadow pass): three's own test uses the bounding
 // sphere, which is loose round a 120 m chunk. A start past the end makes three skip the draw.
+// Static town geometry lives on the GPU only: once a buffer is uploaded its CPU copy is dropped (about 20 MB
+// of JavaScript memory). Nothing reads it back (collision uses the town's own spatial hash); a lost WebGL
+// context reloads the page instead of re-uploading (render.js). geometry.userData.bytes keeps the size.
+function releaseAfterUpload(geo) {
+  let bytes = geo.index ? geo.index.array.byteLength : 0;
+  const drop = function () { this.array = null; };
+  for (const a of Object.values(geo.attributes)) { bytes += a.array.byteLength; a.onUpload(drop); }
+  if (geo.index) geo.index.onUpload(drop);
+  geo.userData.bytes = bytes;
+}
 function chunkRange() { const u = this.userData, c = u.chunk, r = c.lod ? u.lod1 : u.lod0; if (c.inView) this.geometry.setDrawRange(r[0], r[1]); else this.geometry.setDrawRange(1e9, 0); }
 function chunkShadowRange() { const u = this.userData, r = u.shadow; if (u.chunk.inShadow) this.geometry.setDrawRange(r[0], r[1]); else this.geometry.setDrawRange(1e9, 0); }
 
@@ -186,25 +196,37 @@ export class Town {
     // The main pass draws ground0 + solid0 (LOD0) or solid1 + ground1 (LOD1); the shadow pass always draws
     // solid1, the far-detail buildings, as the shadow casters (the ground casts none).
     this.meshes = [];
+    const sewn = [];
+    let ext = 0;
     for (const c of chunks.values()) {
       const all = new PlushBuilder();
       const g0 = c.ground.lod0, s0 = c.solid.lod0, s1 = c.solid.lod1, g1 = c.ground.lod1;
       all.append(g0); all.append(s0); const iS0 = all.idx.length;
       all.append(s1); const iS1 = all.idx.length;
       all.append(g1); const iEnd = all.idx.length;
-      if (!iEnd) { c.box = new THREE.Box3(); c.ground = c.solid = null; continue; }
-      const m = new THREE.Mesh(all.build(), mat);
+      const verts = [g0.vcount + s0.vcount, s1.vcount + g1.vcount];
+      c.ground = c.solid = null; // the builders' arrays are no longer needed
+      if (!iEnd) { c.box = new THREE.Box3(); continue; }
+      ext = Math.max(ext, all.halfExtent());
+      sewn.push({ c, all, iS0, iS1, iEnd, verts });
+    }
+    // 16-bit positions on one grid for the whole town (PlushBuilder.buildPacked): the biggest chunk sets the
+    // step, and every chunk's centre sits on the grid, so neighbouring chunks share their grid points.
+    const step = (ext + 1) / 32767;
+    for (const { c, all, iS0, iS1, iEnd, verts } of sewn) {
+      const { geo, center, scale } = all.buildPacked(step);
+      releaseAfterUpload(geo);
+      const m = new THREE.Mesh(geo, mat);
       m.name = 'chunk';
       m.receiveShadow = true; m.castShadow = iS1 > iS0;
+      m.position.set(center[0], center[1], center[2]); m.scale.setScalar(scale);
       m.matrixAutoUpdate = false; m.updateMatrix();
-      m.userData = { chunk: c, lod0: [0, iS0], lod1: [iS0, iEnd - iS0], shadow: [iS0, iS1 - iS0],
-        verts: [g0.vcount + s0.vcount, s1.vcount + g1.vcount], tris: [iS0 / 3, (iEnd - iS0) / 3] };
+      m.userData = { chunk: c, lod0: [0, iS0], lod1: [iS0, iEnd - iS0], shadow: [iS0, iS1 - iS0], verts, tris: [iS0 / 3, (iEnd - iS0) / 3] };
       m.onBeforeRender = chunkRange; m.onBeforeShadow = chunkShadowRange;
       scene.add(m); this.meshes.push(m); c.mesh = m;
-      c.box = m.geometry.boundingBox.clone();
+      c.box = geo.boundingBox.clone().applyMatrix4(m.matrix);
       for (const p of c.pieces) c.box.expandByPoint(new THREE.Vector3(p.m[12], p.m[13], p.m[14]));
       c.box.expandByScalar(4);
-      c.ground = c.solid = null; // the builders' arrays are no longer needed
     }
     this.chunks = [...chunks.values()];
     this.pieces = new PieceSet(scene, mat.userData.tinted || mat, this.chunks);

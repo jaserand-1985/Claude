@@ -59,6 +59,9 @@ How the town stays light (`js/plushchunks.js`, `js/cull.js`):
   far-detail copies carry simple sewn-in versions of them.
 - Instanced things (trees, traffic lights, props, cars, townsfolk) are drawn only when on screen or inside the
   shadow box, shadow box first, so the shadow pass draws just that first run. `?cull=0` turns this off.
+- Chunk vertices take 40 bytes instead of 72 (`PlushBuilder.buildPacked`): 16-bit positions on one 2 mm grid,
+  8-bit normals and sRGB colours, half-float panel sizes and pattern numbers, 16-bit indices. Once a chunk is
+  on the GPU its JavaScript copy is dropped, so a lost WebGL context reloads the page.
 
 The public web page is GitHub Pages serving this branch's root (`.nojekyll` there turns off Jekyll), at
 https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/ . Its `manifest.webmanifest` lets a phone add it to the

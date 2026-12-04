@@ -42,6 +42,9 @@ export class Gfx {
     this.aa = (TIERS[quality] || TIERS.medium).antialias;  // the canvas's MSAA flag can only be set now, when the context is made
     this.dpr = 0; this.dprMin = 1; this.dprMax = 1;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: this.aa, powerPreference: 'high-performance', stencil: false });
+    // The town's vertex buffers keep no CPU copy (town.js releaseAfterUpload), so a lost context can't be
+    // rebuilt in place: start the page again once the GPU is back.
+    canvas.addEventListener('webglcontextrestored', () => location.reload());
     r.info.autoReset = false;            // the game loop resets the counts once a frame, so they cover every pass
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping;
