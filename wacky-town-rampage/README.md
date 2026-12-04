@@ -44,6 +44,11 @@ Graphics levels and measuring (`js/tiers.js`, `js/perf.js`, `js/bench.js`):
 - `?bench=1` runs the bench drive (60 s by day, 60 s by night, on autopilot) and shows a result card;
   `?bench=long` runs 20 minutes in 5-minute windows; `&benchsec=N` shortens each window for tests. In the app,
   tap the version label in Settings five times for the bench card. Results are also logged as `LOG bench {...}`.
+- `node tools/shots.js OUT [--tiers high,medium,low] [--ids B03,B08]` takes deterministic screenshots of the
+  bookmark scenes (seeded randomness, fixed time steps) with draw call and triangle counts, and
+  `python3 tools/shotdiff.py BEFORE AFTER report.html` reports the color difference of each pair (mean CIE76;
+  the bar for "looks the same" is 3).
+- APKs built from `claude/wacky-graphics*` branches install beside the main game as "Wacky Test".
 
 The public web page is GitHub Pages serving this branch's root (`.nojekyll` there turns off Jekyll), at
 https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/ . Its `manifest.webmanifest` lets a phone add it to the

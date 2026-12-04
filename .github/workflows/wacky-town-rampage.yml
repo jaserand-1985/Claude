@@ -35,6 +35,15 @@ jobs:
       - name: Stamp the build (shown in Settings and in the bench results)
         run: git rev-parse --short=7 HEAD > www/build.txt
 
+      # Graphics test builds install beside the main game (their own app id and name), so the two can be
+      # compared on the same phone and the main game's saved progress stays put.
+      - name: Graphics test builds get their own app id
+        if: startsWith(github.ref_name, 'claude/wacky-graphics')
+        run: |
+          sed -i 's/applicationId "com.wackytown.rampage"/applicationId "com.wackytown.rampage.gfxtest"/' android/app/build.gradle
+          sed -i 's|<string name="app_name">Wacky Town</string>|<string name="app_name">Wacky Test</string>|' android/app/src/main/res/values/strings.xml
+          grep -q 'com.wackytown.rampage.gfxtest' android/app/build.gradle
+
       - name: Install Capacitor and copy the game into the Android project
         run: |
           npm install --no-audit --no-fund
