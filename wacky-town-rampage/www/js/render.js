@@ -1,0 +1,205 @@
+// Renderer, lights, sky, image-based lighting and the post-processing chain
+// (HDR render -> tilt-shift "toy model" blur -> soft bloom -> tone map -> colour grade).
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { clamp } from './util.js';
+
+const SKY_VERT = 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = vec4(p.xy, p.w * 0.9999, p.w); }';
+const SKY_FRAG = /* glsl */`
+uniform vec3 top, mid, hor, ground, sunDir, sunCol; uniform float night;
+varying vec3 vP;
+void main(){
+  vec3 d = normalize(vP); float h = d.y;
+  vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, h));
+  c = mix(c, top, smoothstep(0.22, 0.85, h));
+  c = mix(c, ground, smoothstep(0.0, -0.12, h));
+  float s = max(dot(d, sunDir), 0.0);
+  c += sunCol * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.12);
+  // a few twinkly felt stars at night
+  vec3 q = floor(d * 140.0); float st = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  c += night * step(0.9965, st) * smoothstep(0.02, 0.3, h) * vec3(1.0, 0.95, 0.8) * 1.5;
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+export const TIME_OF_DAY = {
+  day: { top: '#3f8fe0', mid: '#86bdf0', hor: '#f4e6d0', ground: '#b9c9a0', sun: '#fff1dc', sunI: 3.1, hemiSky: '#cde4ff', hemiGround: '#a89a78', hemiI: 0.7, env: 0.85, fog: '#cfe2ee', exp: 1.0, night: 0, sunDir: [0.55, 0.62, 0.42] },
+  sunset: { top: '#4f6fc0', mid: '#d99aa8', hor: '#ffc68a', ground: '#a08a70', sun: '#ffc27a', sunI: 2.6, hemiSky: '#f0c8c0', hemiGround: '#806850', hemiI: 0.6, env: 0.7, fog: '#e8c0a8', exp: 1.05, night: 0.35, sunDir: [0.8, 0.22, -0.35] },
+  night: { top: '#0a1430', mid: '#1c2c5c', hor: '#3a4a7a', ground: '#1a2230', sun: '#a8c0ff', sunI: 0.55, hemiSky: '#5a70b0', hemiGround: '#202838', hemiI: 0.55, env: 0.35, fog: '#22305a', exp: 1.15, night: 1, sunDir: [-0.4, 0.75, 0.3] }
+};
+
+export class Gfx {
+  constructor(canvas, quality) {
+    this.canvas = canvas;
+    this.quality = quality;
+    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.3, 1100);
+    this.camera.position.set(0, 30, 60);
+
+    // sun + sky fill
+    const sun = this.sun = new THREE.DirectionalLight(0xfff1dc, 3);
+    sun.castShadow = true;
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
+    this.scene.add(sun, sun.target);
+    this.hemi = new THREE.HemisphereLight(0xcde4ff, 0xa89a78, 0.7);
+    this.scene.add(this.hemi);
+    this.sunDir = new THREE.Vector3(0.55, 0.62, 0.42).normalize();
+
+    // sky dome
+    this.skyU = {
+      top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
+      sunDir: { value: this.sunDir }, sunCol: { value: new THREE.Color() }, night: { value: 0 }
+    };
+    const skyMat = new THREE.ShaderMaterial({ uniforms: this.skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false });
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat);
+    this.sky.frustumCulled = false; this.sky.renderOrder = -10;
+    this.scene.add(this.sky);
+    this.scene.fog = new THREE.Fog(0xcfe2ee, 140, 620);
+    this.pmrem = new THREE.PMREMGenerator(r);
+    this.envRT = null;
+    this.applyQuality(quality);
+    this.setTimeOfDay('day');
+    addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  setTimeOfDay(name) {
+    const T = TIME_OF_DAY[name] || TIME_OF_DAY.day;
+    this.tod = name;
+    const U = this.skyU;
+    U.top.value.set(T.top); U.mid.value.set(T.mid); U.hor.value.set(T.hor); U.ground.value.set(T.ground);
+    U.sunCol.value.set(T.sun); U.night.value = T.night;
+    this.sunDir.set(...T.sunDir).normalize();
+    this.sun.color.set(T.sun); this.sun.intensity = T.sunI;
+    this.hemi.color.set(T.hemiSky); this.hemi.groundColor.set(T.hemiGround); this.hemi.intensity = T.hemiI;
+    this.scene.fog.color.set(T.fog);
+    this.r.toneMappingExposure = T.exp;
+    this.night = T.night;
+    // image-based lighting: render the sky into a prefiltered environment map
+    const envScene = new THREE.Scene();
+    const envSky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ uniforms: this.skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG.replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''), side: THREE.BackSide, depthWrite: false }));
+    envScene.add(envSky);
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = this.pmrem.fromScene(envScene, 0.035);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = T.env;
+    envSky.geometry.dispose(); envSky.material.dispose();
+  }
+
+  applyQuality(q) {
+    this.quality = q;
+    const hi = q === 'high';
+    const sm = hi ? 2048 : 1024;
+    const sh = this.sun.shadow;
+    if (sh.map) { sh.map.dispose(); sh.map = null; }
+    sh.mapSize.set(sm, sm);
+    this.shadowSpan = hi ? 75 : 55;
+    const c = sh.camera; c.left = -this.shadowSpan; c.right = this.shadowSpan; c.top = this.shadowSpan; c.bottom = -this.shadowSpan; c.near = 1; c.far = 400; c.updateProjectionMatrix();
+    this.r.shadowMap.type = hi ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.camera.far = hi ? 1100 : 700;
+    this.scene.fog.near = hi ? 150 : 110; this.scene.fog.far = hi ? 640 : 430;
+    this.camera.updateProjectionMatrix();
+    if (this.composer) { this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.composer = null; }
+    if (hi) this.buildComposer();
+    this.resize();
+  }
+
+  buildComposer() {
+    const r = this.r, ext = r.extensions;
+    const hdr = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 });
+    const comp = this.composer = new EffectComposer(r, rt);
+    comp.addPass(new RenderPass(this.scene, this.camera));
+    const tilt = (dir) => new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, dir: { value: new THREE.Vector2(...dir) }, focus: { value: 0.36 }, amount: { value: 2.6 }, res: { value: new THREE.Vector2(1, 1) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */`
+        uniform sampler2D tDiffuse; uniform vec2 dir, res; uniform float focus, amount; varying vec2 vUv;
+        void main(){
+          float up = smoothstep(0.24, 0.7, vUv.y - focus), dn = smoothstep(0.34, 0.62, focus - vUv.y);
+          float b = (up + dn * 0.55) * amount;
+          if (b < 0.05) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
+          vec4 s = vec4(0.0); float ws = 0.0;
+          for (int i = -4; i <= 4; i++) { float fi = float(i); float w = exp(-fi * fi / 9.0); s += texture2D(tDiffuse, vUv + dir * fi * b / res) * w; ws += w; }
+          gl_FragColor = s / ws;
+        }`
+    });
+    this.tiltH = tilt([1, 0]); this.tiltV = tilt([0, 1]);
+    comp.addPass(this.tiltH); comp.addPass(this.tiltV);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.55, hdr ? 0.95 : 0.85);
+    comp.addPass(this.bloom);
+    comp.addPass(new OutputPass());
+    this.grade = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, sat: { value: 1.07 }, vig: { value: 0.32 }, time: { value: 0 }, flash: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */`
+        uniform sampler2D tDiffuse; uniform float sat, vig, time, flash; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec3 c = texture2D(tDiffuse, vUv).rgb;
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, sat);
+          c = (c - 0.5) * 1.04 + 0.5;
+          c += vec3(0.012, 0.006, -0.004);              // warm toy-shop lift
+          vec2 d = vUv - 0.5; c *= 1.0 - dot(d, d) * vig;
+          c += (h(vUv * 913.0 + time) - 0.5) * 0.018;    // a whisper of film grain
+          c = mix(c, vec3(1.0), flash);
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }`
+    });
+    comp.addPass(this.grade);
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
+    const hi = this.quality === 'high';
+    const dpr = Math.min(window.devicePixelRatio || 1, hi ? 1.6 : 1.0);
+    this.r.setPixelRatio(dpr); this.r.setSize(w, h, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
+      const rw = w * dpr, rh = h * dpr;
+      this.tiltH.uniforms.res.value.set(rw, rh); this.tiltV.uniforms.res.value.set(rw, rh);
+      this.bloom.resolution.set(rw / 2, rh / 2);
+    }
+    const a = w / h;
+    this.camera.aspect = a;
+    this.baseFov = clamp(64 - (a - 1.6) * 6, 52, 64);
+    this.camera.updateProjectionMatrix();
+  }
+
+  // Keep the shadow map centred on what the camera looks at, snapped to shadow texels to stop shimmer.
+  followShadow(target) {
+    const d = this.sunDir, span = this.shadowSpan;
+    const right = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, d).normalize();
+    const texel = (span * 2) / this.sun.shadow.mapSize.x;
+    const tr = Math.round(target.dot(right) / texel) * texel, tu = Math.round(target.dot(up) / texel) * texel, td = target.dot(d);
+    const t = right.multiplyScalar(tr).add(up.multiplyScalar(tu)).add(d.clone().multiplyScalar(td));
+    this.sun.target.position.copy(t);
+    this.sun.position.copy(t).addScaledVector(d, 200);
+    this.sun.target.updateMatrixWorld();
+  }
+
+  render(dt, focusY = 0.36, blur = 1) {
+    this.sky.position.copy(this.camera.position);
+    if (this.composer) {
+      this.tiltH.uniforms.focus.value = this.tiltV.uniforms.focus.value = focusY;
+      this.tiltH.uniforms.amount.value = this.tiltV.uniforms.amount.value = 1.6 * blur;
+      this.grade.uniforms.time.value = (this.grade.uniforms.time.value + dt * 7.3) % 100;
+      this.composer.render(dt);
+    } else {
+      this.r.render(this.scene, this.camera);
+    }
+  }
+}

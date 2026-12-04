@@ -1,0 +1,514 @@
+// Wacky Town Rampage: boot, the game loop and the glue between town, cars, townsfolk, modes,
+// sound and screens.
+import * as THREE from 'three';
+import { Gfx } from './render.js';
+import { makeFabricTexture, makeSignAtlas, createPlushMaterial, PLUSH_UNIFORMS } from './fabric.js';
+import { Town } from './town.js';
+import { Car, CARS, PLAYER_CARS, collideCars } from './vehicles.js';
+import { Props, FX } from './props.js';
+import { Traffic } from './traffic.js';
+import { Peds } from './peds.js';
+import { Nav } from './nav.js';
+import { Cops } from './cops.js';
+import { Input } from './input.js';
+import { ChaseCam, OrbitCam } from './camera.js';
+import { Sfx } from './audio.js';
+import { Minimap } from './minimap.js';
+import { RaceMode, JoyrideMode, WorldMarks } from './modes.js';
+import { UI, CAR_COLORS } from './ui.js';
+import { $, store, clamp } from './util.js';
+
+const DEFAULTS = { quality: 'auto', steering: 'buttons', sound: true, music: true, tod: 'day', units: 'mph', car: 'jumper', colors: {} };
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+const QS = new URLSearchParams(location.search);
+
+function guessQuality() {
+  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
+  const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+  if (!mobile) return 'high';
+  return mem >= 6 && cores >= 8 ? 'high' : 'low';
+}
+
+class Game {
+  constructor(gfx, mats, town, settings, ui) {
+    this.gfx = gfx; this.scene = gfx.scene; this.mats = mats; this.town = town; this.settings = settings;
+    this.nav = new Nav(town);
+    const hi = gfx.quality === 'high';
+    this.props = new Props(town, this.scene, mats);
+    this.fx = new FX(this.scene, mats);
+    this.traffic = new Traffic(town, this.scene, mats, hi ? 34 : 22);
+    this.peds = new Peds(town, this.scene, mats, hi ? 60 : 36);
+    this.marks = new WorldMarks(this.scene, mats);
+    this.cops = new Cops(this);
+    this.input = new Input($('touch'));
+    this.input.mode = settings.steering;
+    this.chase = new ChaseCam(gfx.camera, town);
+    this.orbit = new OrbitCam(gfx.camera);
+    this.sfx = new Sfx(); this.sfx.enabled = settings.sound; this.sfx.musicOn = settings.music;
+    this.minimap = new Minimap($('map'), town);
+    this.ui = ui; ui.g = this;
+    this.cars = []; this.player = null; this.mode = null; this.preview = null;
+    this.time = 0; this.state = 'boot'; this.flow = null;
+    this.obstacles = [];
+    this.sprays = [];
+    this.focus = new THREE.Vector3(-30, 0, -30);
+    this.headlight = new THREE.SpotLight(0xfff0c8, 0, 70, 0.6, 0.55, 1.1);
+    this.headlight.castShadow = false;
+    this.scene.add(this.headlight, this.headlight.target);
+    this.perf = { t: 0, frames: 0, acc: 0, checked: false };
+    this._v = new THREE.Vector3();
+    this.applyTod();
+  }
+
+  // ------------------------------------------------------------ cars
+  addCar(type, color) {
+    const c = new Car(type, this.town, this.mats, color);
+    this.scene.add(c.group); this.cars.push(c);
+    return c;
+  }
+  removeCar(c) {
+    if (!c) return;
+    this.scene.remove(c.group);
+    c.body.children[0].geometry.dispose();
+    const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1);
+    if (this.player === c) this.player = null;
+  }
+  carColor(type) { return this.settings.colors[type] || CAR_COLORS[type][0]; }
+
+  // ------------------------------------------------------------ flow
+  go(where) {
+    if (where === 'back') return this.back();
+    if (where === 'title') return this.toTitle();
+    if (where === 'settings') { this.prevScreen = this.ui.cur; this.ui.syncSettings(); this.ui.show('settings'); return; }
+    if (where === 'joyride') { this.flow = { kind: 'joyride' }; return this.toGarage(); }
+    if (where === 'race' || where === 'clock') { this.flow = { kind: where }; this.ui.courses(where); this.ui.show('courses'); this.state = 'menu'; return; }
+  }
+  back() {
+    if (this.ui.cur === 'settings') {
+      if (this.prevScreen === 'pause') { this.ui.show('pause'); return; }
+      return this.ui.show(this.prevScreen || 'title');
+    }
+    if (this.ui.cur === 'garage') {
+      this.clearPreview();
+      if (this.flow && this.flow.kind !== 'joyride') { this.ui.show('courses'); this.state = 'menu'; this.orbitTitle(); return; }
+      return this.toTitle();
+    }
+    this.toTitle();
+  }
+  pickCourse(c) { this.flow.course = c; this.toGarage(); }
+
+  orbitTitle() { this.orbit.set(-30, 4, -30, 78, 34, 0.045); this.focus.set(-30, 0, -30); }
+  toTitle() {
+    this.endMode();
+    this.clearPreview();
+    this.state = 'menu';
+    this.ui.hud(false);
+    this.ui.show('title');
+    this.orbitTitle();
+    this.sfx.musicVolume(0.3);
+  }
+  toGarage() {
+    this.state = 'garage';
+    this.ui.show('garage');
+    this.showPreview();
+  }
+  showPreview() {
+    this.clearPreview();
+    const type = this.settings.car;
+    this.preview = this.addCar(type, this.carColor(type));
+    this.preview.place(-30, 0, -Math.PI / 2 + 0.5);
+    this.orbit.set(-30, 1.0, 0, 8.2, 2.2, 0.22);
+    this.focus.set(-30, 0, 0);
+    this.ui.garage(type, this.carColor(type));
+  }
+  clearPreview() { if (this.preview) { this.removeCar(this.preview); this.preview = null; } }
+  cycleCar(d) {
+    const i = PLAYER_CARS.indexOf(this.settings.car);
+    this.settings.car = PLAYER_CARS[(i + d + PLAYER_CARS.length) % PLAYER_CARS.length];
+    this.saveSettings();
+    this.showPreview();
+    this.sfx.horn(this.settings.car);
+  }
+  pickColor(c) { this.settings.colors[this.settings.car] = c; this.saveSettings(); const a = this.orbit.a; this.showPreview(); this.orbit.a = a; }
+
+  launch() {
+    this.clearPreview();
+    const f = this.flow || { kind: 'joyride' };
+    this.startMode(f.kind, f.course);
+  }
+  startMode(kind, course) {
+    this.endMode();
+    this.props.reset(); this.fx.clear();
+    const type = this.settings.car;
+    this.player = this.addCar(type, this.carColor(type));
+    this.mode = kind === 'joyride' ? new JoyrideMode(this) : new RaceMode(this, course, kind);
+    this.mode.start();
+    this.focus.copy(this.player.pos);
+    this.traffic.reset(this.player.pos.x, this.player.pos.z, null);
+    this.peds.reset(this.player.pos.x, this.player.pos.z);
+    this.clearNearStart();
+    this.chase.reset(this.player);
+    this.state = 'play';
+    this.ui.show(null);
+    this.ui.hud(true);
+    this.sfx.musicVolume(kind === 'joyride' ? 0.22 : 0.16);
+  }
+  // no traffic parked on the starting grid
+  clearNearStart() {
+    const p = this.player.pos;
+    for (const c of this.traffic.cars) if (c.state !== 'off' && (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 < 40 * 40) c.state = 'off';
+  }
+  endMode() {
+    if (this.mode) { this.mode.cleanup(); this.mode = null; }
+    this.cops.clear(); this.cops.enabled = false;
+    if (this.player) { this.removeCar(this.player); this.player = null; }
+    for (const c of [...this.cars]) if (c !== this.preview) this.removeCar(c);
+    this.marks.hideAll();
+    this.sfx.sirenLevel(0);
+    this.input.enabled = true;
+  }
+  act(a) {
+    switch (a) {
+      case 'pause':
+        if (this.state === 'play') { this.state = 'pause'; this.ui.show('pause'); this.sfx.drive(null, false, 0); this.sfx.sirenLevel(0); }
+        else if (this.state === 'pause' && this.ui.cur === 'pause') this.act('resume');
+        break;
+      case 'resume': if (this.state === 'pause') { this.state = 'play'; this.ui.show(null); } break;
+      case 'camera': if (this.state === 'play') { const m = this.chase.cycle(); this.ui.toast(['Chase cam', 'Far cam', 'Bumper cam'][m], 1200); } break;
+      case 'horn': if (this.player && this.state === 'play') { this.sfx.horn(this.player.type); this.hornT = 0.6; } break;
+      case 'reset': if (this.player && (this.state === 'play' || this.state === 'pause')) { this.unstickPlayer(); this.act('resume'); } break;
+      case 'restart': { const k = this.mode ? this.mode.kind : 'joyride', c = this.mode ? this.mode.course : null; this.startMode(k, c); break; }
+      case 'again': { const k = this.mode ? this.mode.kind : 'joyride', c = this.mode ? this.mode.course : null; this.startMode(k, c); break; }
+      case 'settings': this.go('settings'); break;
+      case 'quit': this.toTitle(); break;
+    }
+  }
+  showResults(r) {
+    this.state = 'results';
+    this.ui.hud(false);
+    this.ui.results(r);
+  }
+  unstickPlayer() {
+    const P = this.player, n = this.town.nearestNode(P.pos.x, P.pos.z);
+    const nb = n.adj[0];
+    P.place(n.x, n.z, Math.atan2(nb.x - n.x, nb.z - n.z));
+    this.chase.reset(P);
+    this.fx.stuffing(n.x, 1, n.z, 12, 1);
+  }
+
+  setSetting(k, v) {
+    const s = this.settings; s[k] = v; this.saveSettings();
+    if (k === 'quality') { const q = v === 'auto' ? guessQuality() : v; if (q !== this.gfx.quality) { this.gfx.applyQuality(q); this.applyTod(); } this.perf.checked = v !== 'auto'; }
+    if (k === 'steering') this.input.mode = v;
+    if (k === 'sound') this.sfx.setEnabled(v);
+    if (k === 'music') this.sfx.setMusic(v);
+    if (k === 'tod') this.applyTod();
+    if (k === 'steering' && v === 'tilt' && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {});
+  }
+  saveSettings() { store.set('settings', this.settings); }
+  applyTod() {
+    this.gfx.setTimeOfDay(this.settings.tod);
+    PLUSH_UNIFORMS.uNight.value = this.gfx.night;
+    this.headlight.intensity = this.gfx.night > 0.5 ? 60 : this.gfx.night > 0.2 ? 15 : 0;
+  }
+
+  // ------------------------------------------------------------ simulation
+  update(dt) {
+    const playing = this.state === 'play' || this.state === 'results';
+    this.input.update(dt);
+    for (const a of this.input.take()) this.act(a);
+    const P = this.player;
+    // what AI drivers dodge
+    this.obstacles.length = 0;
+    for (const c of this.cars) this.obstacles.push(c);
+    for (const c of this.traffic.cars) if (c.state !== 'off') this.obstacles.push(c);
+    if (P && playing) {
+      const I = this.input, on = I.enabled && this.state === 'play';
+      if (this.autopilot && this.state === 'play') this.autopilot.update(dt, this.obstacles);
+      else {
+        P.steer = on ? -I.steer : 0;
+        P.throttle = on ? I.throttle : 0;
+        P.brake = on ? I.brake : (this.state === 'results' && P.speed > 0.5 ? 0.5 : 0);
+        P.handbrake = on && I.handbrake;
+      }
+    }
+    if (this.mode && playing) this.mode.update(dt);
+    if (playing) this.cops.update(dt);
+    // physics in small steps
+    const n = clamp(Math.ceil(dt * 60 - 0.01), 1, 4), h = dt / n;
+    for (let s = 0; s < n; s++) {
+      for (const c of this.cars) if (!c._sinkT && c !== this.preview) c.step(h);
+      this.collide();
+    }
+    this.time += dt;
+    if (P) this.focus.copy(P.pos);
+    const cam = this.gfx.camera;
+    const dyn = this.cars;
+    this.traffic.update(dt, this.time, this.focus.x, this.focus.z, cam, dyn);
+    const dangers = this._dangers || (this._dangers = []);
+    dangers.length = 0;
+    for (const c of dyn) dangers.push(c);
+    for (const c of this.traffic.cars) if (c.state === 'loose') dangers.push(c);
+    this.peds.update(dt, this.focus.x, this.focus.z, dangers);
+    this.props.update(dt, cam.position);
+    this.events(dt);
+    this.fx.update(dt);
+  }
+
+  collide() {
+    const cs = this.cars, T = this.traffic.cars;
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const J = collideCars(cs[i], cs[j]);
+      if (J > 2.5) this.crash(cs[i], cs[j], J);
+    }
+    for (const c of cs) {
+      if (c === this.preview) continue;
+      for (const t of T) {
+        if (t.state === 'off') continue;
+        const dx = t.pos.x - c.pos.x, dz = t.pos.z - c.pos.z;
+        if (dx * dx + dz * dz > 100) continue;
+        const J = collideCars(c, t);
+        if (J > 0) {
+          if (J / t.mass > 2.2 || t.state !== 'drive') { const was = t.state; this.traffic.knock(t); if (was === 'drive' && this.mode && this.mode.onKnock) this.mode.onKnock(t, c); }
+          if (J > 2.5) this.crash(c, t, J);
+        }
+      }
+      this.props.collide(c, (p, car, sp) => this.smash(p, car, sp));
+    }
+    // knocked-loose traffic bowls into other traffic and street furniture too
+    for (const t of T) {
+      if (t.state !== 'loose') continue;
+      for (const o of T) {
+        if (o === t || o.state === 'off') continue;
+        const dx = o.pos.x - t.pos.x, dz = o.pos.z - t.pos.z;
+        if (dx * dx + dz * dz > 100) continue;
+        const J = collideCars(t, o);
+        if (J / o.mass > 2.2) this.traffic.knock(o);
+        if (J > 3) this.crash(t, o, J);
+      }
+      this.props.collide(t, (p, car, sp) => this.smash(p, car, sp));
+    }
+  }
+
+  crash(a, b, J) {
+    const x = (a.pos.x + b.pos.x) / 2, z = (a.pos.z + b.pos.z) / 2, y = (a.pos.y + b.pos.y) / 2 + 1;
+    const me = a === this.player || b === this.player;
+    const d = Math.hypot(x - this.focus.x, z - this.focus.z);
+    if (d < 80) this.sfx.thump(J * (me ? 1 : 0.6) * clamp(1 - d / 80, 0.2, 1));
+    if (J > 5) this.fx.stuffing(x, y, z, Math.min(10, Math.round(J / 2)), 0.7);
+    if (me) this.chase.bump(clamp(J / 30, 0, 0.6));
+  }
+
+  smash(p, car, sp) {
+    const def = p.def;
+    this.fx.stuffing(p.x, p.y + 1, p.z, 8 + Math.round(def.mass * 8), 0.8 + sp / 40);
+    this.fx.scraps(p.x, p.y + 1, p.z, 5, p.type === 'lamp' ? '#3a3f55' : p.type === 'hydrant' ? '#e84a5f' : p.type === 'mailbox' ? '#3d7fd9' : '#fff3dc');
+    if (def.spray) this.sprays.push({ x: p.x, z: p.z, y: p.y, t: 5 });
+    const d = Math.hypot(p.x - this.focus.x, p.z - this.focus.z);
+    if (d < 70) this.sfx.smash(def.mass > 0.4);
+    if (this.mode && this.mode.onSmash) this.mode.onSmash(p, car);
+    if (car === this.player) this.chase.bump(0.12);
+  }
+
+  events(dt) {
+    const S = this.sfx, F = this.fx, fx = this.focus;
+    for (const c of this.cars) {
+      const me = c === this.player;
+      const d = Math.hypot(c.pos.x - fx.x, c.pos.z - fx.z), near = clamp(1 - d / 70, 0, 1);
+      for (const e of c.events) {
+        if (e.t === 'hit') {
+          if (me || near > 0) S.thump(e.s * (me ? 1 : near * 0.6));
+          if (e.s > 6) F.stuffing(e.x, c.pos.y + 1, e.z, Math.min(8, Math.round(e.s / 3)), 0.6);
+          if (me) this.chase.bump(clamp(e.s / 35, 0, 0.5));
+        } else if (e.t === 'land') {
+          if (e.s > 4 && (me || near > 0)) S.boing(e.s * (me ? 1 : near));
+          if (e.s > 6) F.stuffing(c.pos.x, c.pos.y + 0.3, c.pos.z, 6, 0.6, '#e8e4dc');
+          if (me) { this.chase.bump(clamp(e.s / 40, 0, 0.4)); if (this.mode && this.mode.onLand) this.mode.onLand(c, e); }
+        } else if (e.t === 'splash' && !c._sinkT) {
+          c._sinkT = 1.3;
+          F.splash(c.pos.x, -1.3, c.pos.z, 30, 1.2);
+          if (me || near > 0) S.splash();
+          if (me) this.ui.big('Splash!', 'bad');
+        }
+      }
+      c.events.length = 0;
+      if (c._sinkT) {
+        c._sinkT -= dt;
+        c.pos.y -= dt * 1.5; c.vel.set(0, 0, 0);
+        if (c._sinkT <= 0) {
+          c._sinkT = 0;
+          if (me) { c.respawn(); this.chase.reset(c); F.stuffing(c.pos.x, c.pos.y + 1, c.pos.z, 10, 0.6); }
+          else {
+            const cop = this.cops.list.find((k) => k.car === c);
+            const racer = this.mode && this.mode.racers ? this.mode.racers.find((r) => r.car === c) : null;
+            if (cop) { this.removeCar(c); this.cops.list.splice(this.cops.list.indexOf(cop), 1); }
+            else if (racer && racer.driver) racer.driver.unstick();
+            else c.respawn();
+          }
+        }
+      }
+      // tyre smoke when drifting hard
+      if (c.onGround && c.slip > 6 && Math.abs(c.speed) > 6 && Math.random() < 0.5) {
+        const bx = c.pos.x - Math.sin(c.heading) * c.L * 0.4, bz = c.pos.z - Math.cos(c.heading) * c.L * 0.4;
+        F.smoke(bx, c.pos.y + 0.3, bz);
+      }
+    }
+    for (const e of this.traffic.events) {
+      const d = Math.hypot(e.x - fx.x, e.z - fx.z);
+      if (e.t === 'honk') S.honk(d, e.kind);
+      else if (e.t === 'thud' && d < 60) S.thump(e.s * 0.5 * (1 - d / 60));
+      else if (e.t === 'splash') { F.splash(e.x, -1.3, e.z, 24, 1); if (d < 80) S.splash(); }
+    }
+    this.traffic.events.length = 0;
+    for (const e of this.peds.events) {
+      const d = Math.hypot(e.x - fx.x, e.z - fx.z);
+      if (d > 45) continue;
+      if (e.t === 'eek') S.eek(e.voice);
+      else if (e.t === 'bonk') { S.squeak(e.voice); F.stuffing(e.x, 1.2, e.z, 6, 0.5); if (this.mode && this.mode.onBonk) this.mode.onBonk(e, e.car); }
+      else if (e.t === 'flop') S.thump(3);
+    }
+    this.peds.events.length = 0;
+    // dizzy stars over bonked townsfolk and dazed cars
+    this.starT = (this.starT || 0) - dt;
+    if (this.starT <= 0) {
+      this.starT = 0.12;
+      for (const p of this.peds.list) if (p.state === 'dizzy' && (p.x - fx.x) ** 2 + (p.z - fx.z) ** 2 < 3600) { const a = this.time * 6; F.spawn('star', p.x + Math.cos(a) * 0.5, p.y + 1.1, p.z + Math.sin(a) * 0.5, 0, 0.5, 0, 0.28, '#ffd23f', 0.5, 2, 0); }
+      for (const c of this.traffic.cars) if (c.state === 'dazed' && c.t < 5 && (c.pos.x - fx.x) ** 2 + (c.pos.z - fx.z) ** 2 < 3600) { const a = this.time * 5; F.spawn('star', c.pos.x + Math.cos(a) * 1.2, c.pos.y + 2.8, c.pos.z + Math.sin(a) * 1.2, 0, 0.3, 0, 0.4, '#ffd23f', 0.6, 2, 0); }
+    }
+    // knocked-over hydrants spray for a while
+    for (let i = this.sprays.length - 1; i >= 0; i--) {
+      const s = this.sprays[i]; s.t -= dt;
+      if (s.t <= 0) { this.sprays.splice(i, 1); continue; }
+      if (Math.random() < 0.7) F.spawn('puff', s.x, s.y + 0.4, s.z, (Math.random() - 0.5) * 1.5, 8 + Math.random() * 3, (Math.random() - 0.5) * 1.5, 0.3 + Math.random() * 0.2, Math.random() < 0.5 ? '#9fd8f7' : '#ffffff', 1.2, 0.5, 12);
+    }
+  }
+
+  // ------------------------------------------------------------ rendering
+  render(dt, now) {
+    const G = this.gfx, cam = G.camera, P = this.player;
+    if (P && (this.state === 'play' || this.state === 'pause')) this.chase.update(this.state === 'pause' ? 0 : dt, P, G.baseFov);
+    else if (P && this.state === 'results') { this.orbit.set(P.pos.x, P.pos.y + 1, P.pos.z, 11, 4, 0.25); this.orbit.update(dt, G.baseFov); }
+    else this.orbit.update(dt, G.baseFov);
+    for (const c of this.cars) c.sync(dt);
+    if (this.preview) { this.preview.group.rotation.y = -Math.PI / 2 + 0.5 + Math.sin(this.time * 0.6) * 0.04; }
+    const cp = cam.position;
+    this.traffic.render(cp); this.peds.render(cp); this.props.render(cp);
+    this.town.update(dt, this.time);
+    PLUSH_UNIFORMS.uTime.value = this.time;
+    const f = this.focus;
+    G.followShadow(this._v.set(f.x, 0, f.z));
+    if (P && this.headlight.intensity > 0) {
+      const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
+      this.headlight.position.set(P.pos.x + fx * 1.5, P.pos.y + 1.6, P.pos.z + fz * 1.5);
+      this.headlight.target.position.set(P.pos.x + fx * 25, P.pos.y, P.pos.z + fz * 25);
+      this.headlight.target.updateMatrixWorld();
+    }
+    const wantOff = this.state === 'garage';
+    if (wantOff !== !!(cam.view && cam.view.enabled)) {
+      if (wantOff) { const w = innerWidth, h = innerHeight; cam.setViewOffset(w, h, -w * 0.2, 0, w, h); }
+      else cam.clearViewOffset();
+    }
+    // keep the car itself in the sharp band of the tilt-shift blur
+    let focusY = 0.36, blur = 0.75;
+    if (P && this.state !== 'menu') {
+      this._v.copy(P.pos).project(cam);
+      focusY = clamp((this._v.y + 1) / 2, 0.15, 0.7);
+      blur = this.state === 'play' ? 0.55 : 0.9;
+    } else if (this.state === 'garage') { focusY = 0.42; blur = 1.1; }
+    G.render(dt, focusY, blur);
+    // HUD, map and engine sound
+    if (this.state === 'play' && P) {
+      this.ui.updateHud(now, this.mode ? this.mode.hud() : null, P.speed, this.cops.enabled ? this.cops : null);
+      this.mapT = (this.mapT || 0) + dt;
+      if (this.mapT > 1 / 30) { this.mapT = 0; this.minimap.draw(P, this.mode ? this.mode.mapMarks() : [], this.time); }
+    }
+    this.sfx.drive(P, this.state === 'play' || this.state === 'results', dt);
+    this.sfx.sirenLevel(this.state === 'play' ? this.cops.siren() : 0);
+    this.watchPerf(dt);
+  }
+
+  // fast-forward without drawing (used by the automated play-tests)
+  sim(sec, step = 1 / 30) {
+    const n = Math.round(sec / step);
+    for (let i = 0; i < n; i++) {
+      if (this.state !== 'pause') this.update(step);
+      if (this.player && this.state === 'play') this.chase.update(step, this.player, this.gfx.baseFov);
+    }
+  }
+
+  // Auto quality: if HIGH can't hold a decent frame rate in play, step down once.
+  watchPerf(dt) {
+    const p = this.perf;
+    if (p.checked || this.settings.quality !== 'auto' || this.state !== 'play' || this.gfx.quality !== 'high') return;
+    p.t += dt;
+    if (p.t < 4) return;
+    p.frames++; p.acc += dt;
+    if (p.acc > 6) {
+      const fps = p.frames / p.acc;
+      p.checked = true;
+      if (fps < 30) { this.gfx.applyQuality('low'); this.applyTod(); this.ui.toast('Switched graphics to LOW for a smoother ride (change it in Settings).'); }
+    }
+  }
+}
+
+// ------------------------------------------------------------ boot
+async function boot() {
+  const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
+  settings.colors = settings.colors || {};
+  const ui = new UI({ sfx: { init() {}, click() {} }, go() {}, act() {} });
+  ui.loading(0.05, 'Threading needles...');
+  try { await Promise.all([document.fonts.load('40px "Luckiest Guy"'), document.fonts.load('600 20px "Fredoka"')]); } catch (e) { /* fonts are optional */ }
+  const quality = QS.get('q') || (settings.quality === 'auto' ? guessQuality() : settings.quality);
+  const gfx = new Gfx($('c'), quality);
+  ui.loading(0.15, 'Weaving the fabrics...'); await nextFrame();
+  PLUSH_UNIFORMS.uFabTex.value = makeFabricTexture(gfx.r);
+  PLUSH_UNIFORMS.uSignTex.value = makeSignAtlas();
+  const mats = { plain: createPlushMaterial(), tint: createPlushMaterial({ tint: true }) };
+  mats.plain.userData.tinted = mats.tint;
+  ui.loading(0.3, 'Stitching Fluffington together...'); await nextFrame();
+  const town = new Town(7);
+  town.build(gfx.scene, mats.plain, quality);
+  const ao = town.makeAOMap();
+  PLUSH_UNIFORMS.uAOMap.value = ao.tex; PLUSH_UNIFORMS.uAOXform.value.copy(ao.xform);
+  ui.loading(0.6, 'Stuffing the townsfolk with cotton...'); await nextFrame();
+  const game = new Game(gfx, mats, town, settings, ui);
+  window.__wtr = game;
+  game.traffic.reset(-30, -30, null);
+  game.peds.reset(-30, -30);
+  game.orbitTitle();
+  ui.loading(0.8, 'Warming up the engines...'); await nextFrame();
+  try { await gfx.r.compileAsync(gfx.scene, gfx.camera); } catch (e) { /* older browsers: compile on first draw */ }
+  ui.loading(1, 'Ready!');
+  ui.syncSettings();
+  // unlock audio on the first touch anywhere
+  const unlock = () => { game.sfx.init(); removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); };
+  addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (game.state === 'play') game.act('pause'); game.sfx.suspend(true); } else game.sfx.suspend(false);
+  });
+  addEventListener('resize', () => game.minimap.resize());
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+    if (game.state !== 'pause') game.update(dt);
+    game.render(dt, now);
+    requestAnimationFrame(loop);
+  };
+  game.state = 'menu';
+  // deep links for testing: ?play=joyride|race|clock&course=0&car=zippy
+  if (QS.get('play')) {
+    const kind = QS.get('play');
+    if (QS.get('car')) settings.car = QS.get('car');
+    const { COURSES } = await import('./modes.js');
+    game.flow = { kind, course: COURSES[+(QS.get('course') || 0)] };
+    game.startMode(kind, game.flow.course);
+  } else game.toTitle();
+  requestAnimationFrame(loop);
+  window.__ready = true;
+}
+
+boot().catch((e) => {
+  console.error(e);
+  const m = document.getElementById('loadMsg');
+  if (m) m.textContent = 'Oops, something came unstitched: ' + (e && e.message ? e.message : e);
+});

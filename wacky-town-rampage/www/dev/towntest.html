@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><title>town test</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block}</style>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/addons/"}}</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { Gfx } from '../js/render.js';
+import { PlushBuilder } from '../js/plushgeo.js';
+import { makeFabricTexture, makeSignAtlas, createPlushMaterial, PLUSH_UNIFORMS } from '../js/fabric.js';
+import { Town, LX } from '../js/town.js';
+await document.fonts.load('40px "Luckiest Guy"');
+const q = new URLSearchParams(location.search);
+const gfx = new Gfx(document.getElementById('c'), q.get('q') || 'high');
+PLUSH_UNIFORMS.uFabTex.value = makeFabricTexture(gfx.r);
+PLUSH_UNIFORMS.uSignTex.value = makeSignAtlas();
+const mat = createPlushMaterial(); mat.userData.tinted = createPlushMaterial({ tint: true });
+let t0 = performance.now();
+const town = new Town(7);
+town.build(gfx.scene, mat, 'high');
+const ao = town.makeAOMap(); PLUSH_UNIFORMS.uAOMap.value = ao.tex; PLUSH_UNIFORMS.uAOXform.value.copy(ao.xform);
+const buildMs = performance.now() - t0;
+let verts = 0, tris = 0; for (const m of town.meshes) { verts += m.geometry.attributes.position.count; tris += m.geometry.index.count / 3; }
+const cam = (q.get('cam') || '0,40,120,0,0,0').split(',').map(Number);
+gfx.camera.position.set(cam[0], cam[1], cam[2]); gfx.camera.lookAt(cam[3], cam[4], cam[5]);
+gfx.setTimeOfDay(q.get('tod') || 'day'); PLUSH_UNIFORMS.uNight.value = gfx.night; PLUSH_UNIFORMS.uTime.value = 600;
+town.update(0, 10);
+gfx.followShadow(new THREE.Vector3(cam[3], 0, cam[5]));
+gfx.render(0.016, 0.36, +(q.get('blur') ?? 1));
+gfx.r.info.reset();
+gfx.render(0.016, 0.36, +(q.get('blur') ?? 1));
+console.warn('STATS', JSON.stringify(PlushBuilder.stats), JSON.stringify({ buildMs: Math.round(buildMs), meshes: town.meshes.length, verts, tris, props: town.props.length, calls: gfx.r.info.render.calls, frameTris: gfx.r.info.render.triangles }));
+window.__ready = true;
+</script></body></html>

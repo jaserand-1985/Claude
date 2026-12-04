@@ -1,0 +1,402 @@
+// Plush cars: their stitched-together models and the arcade driving physics shared by the player,
+// rival racers, cops and (once bumped) traffic.
+import * as THREE from 'three';
+import { PlushBuilder, style, TRS, col } from './plushgeo.js';
+import { FAB, PAT, SEAM } from './fabric.js';
+import { clamp, damp, wrapAngle, lerp } from './util.js';
+import { WATER_Y } from './town.js';
+
+export const GRAV = 15;
+
+// Driving specs. accel m/s^2, top m/s, grip = lateral grip (g), steer = yaw rate at full lock (rad/s)
+export const CARS = {
+  jumper: { name: 'Puddle Jumper', blurb: 'Bouncy little all-rounder', color: '#3fb8af', accel: 15, top: 37, reverse: 9, brake: 30, grip: 1.6, steer: 2.25, steerFall: 0.012, drag: 0.012, roll: 0.6, mass: 1.0, length: 4.2, width: 2.1, bounce: 0.45, model: 'jumper' },
+  zippy: { name: 'Zippity', blurb: 'Fast and slippery', color: '#e84a5f', accel: 18, top: 44, reverse: 9, brake: 32, grip: 1.45, steer: 2.15, steerFall: 0.014, drag: 0.01, roll: 0.5, mass: 0.85, length: 4.4, width: 2.2, bounce: 0.4, model: 'zippy' },
+  sundae: { name: 'Sundae Supreme', blurb: 'Heavy ice-cream truck: shoves everything', color: '#f7a1c4', accel: 11.5, top: 33, reverse: 8, brake: 26, grip: 1.5, steer: 1.85, steerFall: 0.01, drag: 0.014, roll: 0.7, mass: 2.0, length: 5.4, width: 2.4, bounce: 0.35, model: 'sundae' },
+  hotdog: { name: 'Hot Dogger', blurb: 'A sausage on wheels. Drifts like a dream', color: '#f2a541', accel: 16, top: 40, reverse: 9, brake: 28, grip: 1.25, steer: 2.4, steerFall: 0.012, drag: 0.011, roll: 0.55, mass: 1.1, length: 4.8, width: 2.1, bounce: 0.5, model: 'hotdog' },
+  police: { name: 'Fuzz Cruiser', color: '#ffffff', accel: 15.5, top: 39, reverse: 9, brake: 30, grip: 1.6, steer: 2.2, steerFall: 0.012, drag: 0.012, roll: 0.6, mass: 1.3, length: 4.5, width: 2.15, bounce: 0.4, model: 'police' },
+  sedan: { name: 'Sedan', color: '#7fc8f0', accel: 9, top: 26, reverse: 7, brake: 22, grip: 1.4, steer: 1.9, steerFall: 0.01, drag: 0.015, roll: 0.7, mass: 1.1, length: 4.4, width: 2.1, bounce: 0.4, model: 'sedan' },
+  van: { name: 'Van', color: '#f2c14e', accel: 8, top: 24, reverse: 7, brake: 20, grip: 1.3, steer: 1.7, steerFall: 0.01, drag: 0.016, roll: 0.8, mass: 1.5, length: 4.8, width: 2.2, bounce: 0.35, model: 'van' },
+  bus: { name: 'Bus', color: '#f2a541', accel: 6, top: 21, reverse: 6, brake: 18, grip: 1.3, steer: 1.4, steerFall: 0.01, drag: 0.018, roll: 0.9, mass: 3.2, length: 8.4, width: 2.5, bounce: 0.3, model: 'bus' }
+};
+export const PLAYER_CARS = ['jumper', 'zippy', 'sundae', 'hotdog'];
+
+// ---------------------------------------------------------------- models
+const WHEEL_R = 0.46;
+const fleece = (c, extra = {}) => style({ color: c, fab: FAB.FLEECE, seam: SEAM.STITCHED, ...extra });
+const tintFleece = (extra = {}) => style({ color: '#ffffff', fab: FAB.FLEECE, seam: SEAM.STITCHED, tint: 1, ...extra });
+const winSide = (tint, c = '#ffffff', mx = 0.24) => style({ color: c, fab: FAB.FLEECE, pat: PAT.CARWIN, pp: [mx, 0.14, 0.12, 0.22], seam: SEAM.STITCHED, tint });
+const lamp = (c, glow, night) => style({ color: c, fab: FAB.VINYL, pat: PAT.LAMP, pp: [glow, night, 0, 0], seam: SEAM.NONE });
+
+function cabin(b, w, h, d, y, z, tint, c) {
+  const W = winSide(tint, c);
+  b.box({ w, h, d, r: Math.min(0.4, h * 0.45), puff: 0.08, seg: 0.8, style: W, faces: { py: tint ? tintFleece() : fleece(c) }, m: TRS(0, y, z) });
+}
+function lightsAndBumpers(b, L, W, y, tintBody) {
+  for (const sx of [-1, 1]) {
+    b.sphere({ r: 0.23, sz: 0.62, w: 12, h: 8, style: lamp('#fff8dc', 0.35, 2.5), m: TRS(sx * (W / 2 - 0.45), y + 0.12, L / 2 + 0.03) });
+    b.geometry(new THREE.TorusGeometry(0.235, 0.055, 6, 18), style({ color: '#cfd2dc', fab: FAB.VINYL, seam: SEAM.NONE }), TRS(sx * (W / 2 - 0.45), y + 0.12, L / 2 + 0.03), 1);
+    b.sphere({ r: 0.15, sz: 0.6, w: 8, h: 6, style: lamp('#ff4a3a', 0.6, 1.2), m: TRS(sx * (W / 2 - 0.35), y + 0.12, -L / 2 + 0.05) });
+  }
+  const bump = style({ color: '#f4efe6', fab: FAB.CORD, seam: SEAM.CREASE });
+  for (const sz of [-1, 1]) b.cyl({ r: 0.2, h: W - 0.2, rr: 0.1, n: 8, style: bump, capBottom: bump, m: TRS(0, y - 0.22, sz * (L / 2 + 0.02), 0, 0, Math.PI / 2) });
+}
+
+export function buildCarGeometry(model, color, opts = {}) {
+  const b = new PlushBuilder();
+  const tint = opts.tint ? 1 : 0;
+  const body = tint ? tintFleece() : fleece(color);
+  const wheels = opts.wheels !== false; // merged (non-turning) wheels for traffic
+  let L = 4.2, W = 2.1, wheelZ = 1.35, wheelX = 0.98, wr = WHEEL_R;
+  switch (model) {
+    case 'jumper': {
+      b.box({ w: W, h: 0.78, d: L, r: 0.36, puff: 0.14, seg: 0.8, style: body, m: TRS(0, 0.82, 0) });
+      cabin(b, 1.84, 0.86, 2.3, 1.62, -0.25, tint, color);
+      b.cyl({ r: 0.035, h: 1.1, rr: 0, n: 5, style: style({ color: '#2a2d43', fab: FAB.VINYL, seam: SEAM.NONE }), m: TRS(-0.6, 2.4, -1.1) });
+      b.sphere({ r: 0.22, w: 8, h: 6, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(-0.6, 2.98, -1.1) });
+      lightsAndBumpers(b, L, W, 0.82, body);
+      break;
+    }
+    case 'zippy': {
+      L = 4.4; W = 2.2; wheelZ = 1.42; wheelX = 1.02;
+      b.box({ w: W, h: 0.62, d: L, r: 0.3, puff: 0.1, seg: 0.8, style: body, faces: { py: tint ? tintFleece({ pat: PAT.STRIPES, pp: [0.32, ...col('#fff6e0')] }) : fleece(color, { pat: PAT.STRIPES, pp: [0.32, ...col('#fff6e0')] }) }, m: TRS(0, 0.72, 0) });
+      cabin(b, 1.7, 0.62, 1.7, 1.33, -0.35, tint, color);
+      b.box({ w: 2.1, h: 0.14, d: 0.55, r: 0.06, puff: 0.03, seg: 1, style: style({ color: '#2a2d43', fab: FAB.FELT, seam: SEAM.STITCHED }), m: TRS(0, 1.55, -2.0) });
+      for (const sx of [-0.6, 0.6]) b.box({ w: 0.12, h: 0.5, d: 0.2, r: 0.05, puff: 0, seg: 1, style: style({ color: '#2a2d43', fab: FAB.FELT, seam: SEAM.NONE }), m: TRS(sx, 1.25, -2.0) });
+      lightsAndBumpers(b, L, W, 0.72, body);
+      wr = 0.48;
+      break;
+    }
+    case 'police': case 'sedan': {
+      L = model === 'police' ? 4.5 : 4.4; W = 2.15;
+      const lowerC = model === 'police' ? '#2a2d43' : null;
+      b.box({ w: W, h: 0.8, d: L, r: 0.34, puff: 0.12, seg: 0.8, style: lowerC ? fleece('#ffffff') : body, faces: lowerC ? { px: fleece(lowerC), nx: fleece(lowerC) } : undefined, m: TRS(0, 0.82, 0) });
+      cabin(b, 1.86, 0.8, 2.2, 1.62, -0.2, model === 'police' ? 0 : tint, model === 'police' ? '#ffffff' : color);
+      if (model === 'police') {
+        b.box({ w: 1.5, h: 0.3, d: 0.5, r: 0.12, puff: 0.05, seg: 1, style: style({ color: '#2a2d43', fab: FAB.FELT, seam: SEAM.NONE }), m: TRS(0, 2.15, -0.2) });
+        b.sphere({ r: 0.28, w: 8, h: 6, style: style({ color: '#ff3020', fab: FAB.VINYL, pat: PAT.SIREN, pp: [0, 1, 0, 0], seam: SEAM.NONE }), m: TRS(-0.45, 2.4, -0.2) });
+        b.sphere({ r: 0.28, w: 8, h: 6, style: style({ color: '#3050ff', fab: FAB.VINYL, pat: PAT.SIREN, pp: [1, 1, 0, 0], seam: SEAM.NONE }), m: TRS(0.45, 2.4, -0.2) });
+        // a felt star badge on each door
+        for (const sx of [-1, 1]) b.cyl({ r: 0.34, h: 0.06, rr: 0, n: 5, style: style({ color: '#f2c14e', fab: FAB.FELT, seam: SEAM.STITCH_ONLY }), m: TRS(sx * (W / 2 + 0.02), 0.95, 0.2, 0, 0, sx * Math.PI / 2) });
+      }
+      if (model === 'sedan' && opts.taxi) {
+        b.box({ w: 0.9, h: 0.38, d: 0.5, r: 0.12, puff: 0.04, seg: 1, style: lamp('#fff1a0', 0.4, 1.5), m: TRS(0, 2.2, -0.2) });
+      }
+      lightsAndBumpers(b, L, W, 0.82, body);
+      break;
+    }
+    case 'van': {
+      L = 4.8; W = 2.2; wheelZ = 1.6;
+      b.box({ w: W, h: 1.9, d: L, r: 0.45, puff: 0.14, seg: 0.9, style: body, faces: { px: winSide(tint, color, 0.3), nx: winSide(tint, color, 0.3) }, m: TRS(0, 1.45, 0) });
+      b.box({ w: W - 0.1, h: 0.9, d: 0.5, r: 0.2, puff: 0.05, seg: 1, style: winSide(tint, color, 0.15), m: TRS(0, 1.9, L / 2 - 0.2) });
+      lightsAndBumpers(b, L, W, 0.82, body);
+      break;
+    }
+    case 'bus': {
+      L = 8.4; W = 2.5; wheelZ = 2.9; wheelX = 1.15;
+      b.box({ w: W, h: 2.6, d: L, r: 0.5, puff: 0.18, seg: 1.2, style: body, faces: { px: style({ color: '#ffffff', fab: FAB.FLEECE, pat: PAT.WINDOWS, pp: [1.6, 1.3, 0.72, 0.6], seam: SEAM.STITCHED, tint }), nx: style({ color: '#ffffff', fab: FAB.FLEECE, pat: PAT.WINDOWS, pp: [1.6, 1.3, 0.72, 0.6], seam: SEAM.STITCHED, tint }), pz: winSide(tint, color, 0.2) }, m: TRS(0, 1.8, 0) });
+      lightsAndBumpers(b, L, W, 0.82, body);
+      break;
+    }
+    case 'sundae': {
+      L = 5.4; W = 2.4; wheelZ = 1.8; wheelX = 1.1;
+      b.box({ w: W, h: 0.8, d: L, r: 0.34, puff: 0.12, seg: 0.9, style: fleece('#fff3dc'), m: TRS(0, 0.82, 0) });
+      cabin(b, 2.2, 1.0, 1.5, 1.7, 1.6, 0, '#fff3dc');
+      b.box({ w: W, h: 2.0, d: 3.4, r: 0.4, puff: 0.15, seg: 0.9, style: style({ color: color, fab: FAB.FLEECE, pat: PAT.DOTS, pp: [0.7, 0.12, 0, 0], seam: SEAM.STITCHED, tint }), faces: { px: style({ color, fab: FAB.FLEECE, pat: PAT.CARWIN, pp: [0.5, 0.4, 0.5, 0.2], seam: SEAM.STITCHED, tint }) }, m: TRS(0, 2.1, -0.8) });
+      // the giant cone on the roof: knit waffle cone, three scoops and a cherry
+      b.geometry(new THREE.ConeGeometry(0.75, 1.9, 12, 1, true), style({ color: '#d9a066', fab: FAB.KNIT, seam: SEAM.NONE, scale: 0.5 }), TRS(0, 3.75, -0.8, 0, Math.PI), 1.5);
+      b.sphere({ r: 0.72, w: 10, h: 7, style: style({ color: '#f7a1c4', fab: FAB.TERRY, seam: SEAM.NONE, scale: 0.5 }), m: TRS(0, 4.85, -0.8) });
+      b.sphere({ r: 0.6, w: 10, h: 7, style: style({ color: '#a8e6cf', fab: FAB.TERRY, seam: SEAM.NONE, scale: 0.5 }), m: TRS(0, 5.6, -0.8) });
+      b.sphere({ r: 0.48, w: 10, h: 7, style: style({ color: '#8a5a3c', fab: FAB.TERRY, seam: SEAM.NONE, scale: 0.5 }), m: TRS(0, 6.22, -0.8) });
+      b.sphere({ r: 0.2, w: 8, h: 6, style: style({ color: '#e0202f', fab: FAB.VINYL, seam: SEAM.NONE }), m: TRS(0, 6.75, -0.8) });
+      lightsAndBumpers(b, L, W, 0.82, body);
+      break;
+    }
+    case 'hotdog': {
+      L = 4.8; W = 2.1; wheelZ = 1.55;
+      // bun (two long puffy halves) and the sausage
+      for (const sx of [-1, 1]) b.box({ w: 0.95, h: 0.95, d: L, r: 0.44, puff: 0.12, seg: 0.9, style: style({ color: '#e8b673', fab: FAB.FLEECE, seam: SEAM.STITCHED }), m: TRS(sx * 0.55, 0.9, 0) });
+      b.sphere({ r: 0.62, sz: 4.0, w: 12, h: 8, style: style({ color: color, fab: FAB.FLEECE, seam: SEAM.STITCHED, tint }), m: TRS(0, 1.35, 0) });
+      // a mustard zigzag of yarn
+      for (let k = 0; k < 7; k++) b.box({ w: 0.7, h: 0.1, d: 0.12, r: 0.04, puff: 0, seg: 1, style: style({ color: '#ffd23f', fab: FAB.KNIT, seam: SEAM.NONE }), m: TRS(0, 1.94, -1.6 + k * 0.53, k % 2 ? 0.6 : -0.6) });
+      cabin(b, 1.4, 0.6, 0.9, 1.85, -1.35, 0, '#fff3dc');
+      lightsAndBumpers(b, L, W, 0.82, body);
+      break;
+    }
+  }
+  if (wheels) for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) addWheel(b, TRS(sx * wheelX, wr, sz * wheelZ, 0, 0, sx * Math.PI / 2), wr);
+  const g = b.build(true);
+  return { geo: g, L, W, wheelZ, wheelX, wr };
+}
+
+function addWheel(b, m, r = WHEEL_R) {
+  // a corduroy tyre with a big sewing button for a hubcap; local axis = Y (outward)
+  b.cyl({ r, h: 0.4, rr: 0.14, n: 14, style: style({ color: '#2f3040', fab: FAB.CORD, seam: SEAM.CREASE, scale: 0.35 }), cap: style({ color: '#f2c14e', fab: FAB.VINYL, pat: PAT.BUTTON, pp: [0.1, 0.055, r - 0.14, 0], seam: SEAM.NONE }), capBottom: style({ color: '#2f3040', fab: FAB.CORD, seam: SEAM.NONE }), m });
+}
+let _wheelGeo = null;
+export function wheelGeometry() {
+  if (_wheelGeo) return _wheelGeo;
+  const b = new PlushBuilder();
+  addWheel(b, TRS(0, 0, 0, 0, 0, -Math.PI / 2)); // axis along +x (outward for the right side)
+  return (_wheelGeo = b.build(true));
+}
+
+// A drivable car: model group + physics state.
+export class Car {
+  constructor(type, town, mats, color) {
+    this.type = type;
+    this.spec = CARS[type];
+    this.town = town;
+    this.color = new THREE.Color(color || this.spec.color);
+    const built = buildCarGeometry(this.spec.model, color || this.spec.color, { tint: true, wheels: false, taxi: false });
+    this.L = built.L; this.W = built.W;
+    this.group = new THREE.Group();
+    this.body = new THREE.Group();
+    // per-car colour: a one-instance instanced mesh so the tint attribute applies
+    const im = new THREE.InstancedMesh(built.geo, mats.tint, 1);
+    im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, this.color);
+    im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+    this.body.add(im);
+    this.group.add(this.body);
+    this.wheels = [];
+    const wg = wheelGeometry();
+    for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const w = new THREE.Mesh(wg, mats.plain);
+      w.position.set(sx * built.wheelX, built.wr, sz * built.wheelZ);
+      w.rotation.order = 'YXZ';
+      if (sx < 0) w.scale.x = -1;
+      w.castShadow = true;
+      w.userData = { sx, sz, front: sz > 0 };
+      this.group.add(w); this.wheels.push(w);
+    }
+    // a soft blob shadow helps it sit on the felt even where the shadow map is coarse
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.heading = 0; this.yawRate = 0;
+    this.vy = 0; this.onGround = true; this.air = 0; this.slopeVy = 0;
+    this.steer = 0; this.throttle = 0; this.brake = 0; this.handbrake = false;
+    this.speed = 0; this.slip = 0; this.boost = 1; this.topMul = 1; this.accMul = 1;
+    this.pitch = 0; this.pitchV = 0; this.roll = 0; this.rollV = 0; this.squash = 0; this.squashV = 0;
+    this.spin = 0; this.steerVis = 0;
+    this.r = this.W * 0.5;
+    this.half = Math.max(0.2, this.L * 0.5 - this.r * 0.9);
+    this.mass = this.spec.mass;
+    this.surface = 'road';
+    this.events = [];          // collision / landing / splash events for sound and effects
+    this.safe = { x: 0, z: 0, h: 0, t: 0 };
+    this._g = { h: 0, type: 'road' };
+  }
+
+  place(x, z, heading) {
+    this.pos.set(x, this.town.groundAt(x, z).h, z);
+    this.heading = heading; this.vel.set(0, 0, 0); this.yawRate = 0; this.vy = 0; this.onGround = true; this.air = 0;
+    this.safe = { x, z, h: heading, t: 0 };
+    this.sync(0);
+  }
+
+  get fwd() { return { x: Math.sin(this.heading), z: Math.cos(this.heading) }; }
+
+  // fixed-step physics
+  step(dt) {
+    const s = this.spec, T = this.town;
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading), rx = -fz, rz = fx;
+    let vf = this.vel.x * fx + this.vel.z * fz;
+    let vl = this.vel.x * rx + this.vel.z * rz;
+    const g = T.groundAt(this.pos.x, this.pos.z, this._g);
+    this.surface = g.type;
+    if (this.onGround) {
+      let a = 0;
+      const top = s.top * this.boost * this.topMul;
+      if (this.throttle > 0) {
+        if (vf < -0.5) a += s.brake * this.throttle;
+        else a += s.accel * this.accMul * this.throttle * clamp(1 - Math.pow(Math.max(vf, 0) / top, 3), 0, 1) * (this.boost > 1 ? 1.4 : 1);
+      }
+      if (this.brake > 0) {
+        if (vf > 0.6) a -= s.brake * this.brake;
+        else a -= s.accel * 0.7 * this.brake * clamp(1 + vf / s.reverse, 0, 1);
+      }
+      a -= vf * Math.abs(vf) * s.drag * 0.08 + vf * s.drag;
+      if (this.throttle === 0 && this.brake === 0) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, s.roll * 3);
+      let gripMul = 1;
+      if (g.type === 'grass') { a -= vf * 0.35; gripMul = 0.85; }
+      else if (g.type === 'pond') { a -= vf * 1.6; gripMul = 0.6; if (Math.abs(vf) > 4 && Math.random() < 0.5) this.events.push({ t: 'splash', s: Math.abs(vf), small: true }); }
+      vf += a * dt;
+      if (this.handbrake) { vf -= vf * 0.9 * dt; gripMul *= 0.28; }
+      const maxLat = s.grip * gripMul * 9.8 * dt * (1 + Math.max(0, 6 - Math.abs(vf)) * 0.3);
+      const dl = clamp(-vl, -maxLat, maxLat);
+      vl += dl;
+      this.slip = Math.abs(vl);
+      const spd = Math.abs(vf);
+      const steerScale = clamp(spd / 4, 0, 1) / (1 + spd * s.steerFall);
+      let target = this.steer * s.steer * steerScale * (vf < -0.3 ? -1 : 1);
+      if (this.handbrake && spd > 5) target *= 1.55;
+      this.yawRate = damp(this.yawRate, target, this.handbrake ? 6 : 11, dt);
+    } else {
+      this.vy -= GRAV * dt;
+      this.yawRate *= 1 - 0.6 * dt;
+      vf *= 1 - 0.02 * dt;
+      this.slip = 0;
+    }
+    this.vel.x = fx * vf + rx * vl;
+    this.vel.z = fz * vf + rz * vl;
+    this.heading = wrapAngle(this.heading + this.yawRate * dt);
+    this.speed = vf;
+
+    // move and follow the ground
+    const px = this.pos.x, pz = this.pos.z;
+    let nx = px + this.vel.x * dt, nz = pz + this.vel.z * dt;
+    const gN = T.groundAt(nx, nz, this._g);
+    if (this.onGround) {
+      if (gN.h > this.pos.y + 0.75) {
+        // a wall-like step (the back of a ramp, a hedge): bounce off it
+        const d = Math.hypot(this.vel.x, this.vel.z) || 1;
+        this.hitStatic(-this.vel.x / d, -this.vel.z / d, 0.01, nx, nz);
+        nx = px; nz = pz;
+      } else {
+        const ballistic = this.pos.y + this.slopeVy * dt - 0.5 * GRAV * dt * dt;
+        if (gN.h < ballistic - 0.08 && (this.slopeVy > 1.5 || gN.h < this.pos.y - 0.6)) {
+          this.onGround = false; this.vy = this.slopeVy; this.air = 0;
+        } else {
+          const dy = gN.h - this.pos.y;
+          if (Math.abs(dy) < 0.2) this.slopeVy = damp(this.slopeVy, dy / dt, 20, dt);
+          else if (dy > 0) { this.squashV -= dy * 6; this.pitchV -= dy * 4; } // curb bump
+          this.pos.y = gN.h;
+        }
+      }
+    }
+    if (!this.onGround) {
+      this.air += dt;
+      this.pos.y += this.vy * dt;
+      if (this.pos.y <= gN.h) {
+        const impact = -this.vy;
+        this.pos.y = gN.h;
+        if (gN.type === 'water') { /* sinking: handled below */ }
+        else {
+          this.onGround = true; this.slopeVy = 0;
+          this.squashV -= impact * 0.55; this.pitchV += impact * 0.15;
+          if (impact > 7) { this.vy = impact * 0.22; this.onGround = false; } // plush bounce
+          this.events.push({ t: 'land', s: impact, air: this.air });
+          this.air = 0;
+        }
+      }
+    }
+    this.pos.x = nx; this.pos.z = nz;
+    if (this._g.type === 'water' || this.pos.y < WATER_Y + 0.2) {
+      if (this.pos.y < WATER_Y + 0.4) { this.events.push({ t: 'splash', s: 10 }); this.sunk = true; }
+    }
+    // static colliders
+    this.collideStatic();
+    // remember a safe spot on the road to come back to after a dunk
+    this.safe.t += dt;
+    if (this.onGround && this.surface === 'road' && this.safe.t > 1) this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading, t: 0 };
+    // body springs (visual squash, pitch and roll)
+    const accelVis = (vf - (this._lvf ?? vf)) / dt; this._lvf = vf;
+    this.pitchV += (-this.pitch * 90 - this.pitchV * 9 - accelVis * 0.06) * dt;
+    this.rollV += (-this.roll * 90 - this.rollV * 9 + this.yawRate * vf * 0.012) * dt;
+    this.squashV += (-this.squash * 140 - this.squashV * 10) * dt;
+    this.pitch += this.pitchV * dt; this.roll += this.rollV * dt; this.squash += this.squashV * dt;
+    this.pitch = clamp(this.pitch, -0.3, 0.3); this.roll = clamp(this.roll, -0.25, 0.25); this.squash = clamp(this.squash, -0.4, 0.4);
+    this.spin += vf * dt / WHEEL_R;
+    this.steerVis = damp(this.steerVis, this.steer * 0.5, 14, dt);
+  }
+
+  circles() {
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    return [[this.pos.x + fx * this.half, this.pos.z + fz * this.half], [this.pos.x - fx * this.half, this.pos.z - fz * this.half]];
+  }
+
+  collideStatic() {
+    const T = this.town, r = this.r;
+    const cs = this.circles();
+    const q = this._q || (this._q = []);
+    for (const [cx, cz] of cs) {
+      q.length = 0;
+      T.solid.query(cx - r, cz - r, cx + r, cz + r, q);
+      for (const o of q) {
+        if (o.top < this.pos.y - 0.2) continue; // flying over it
+        let nx, nz, pen;
+        if (o.shape === 'box') {
+          const qx = clamp(cx, o.minX, o.maxX), qz = clamp(cz, o.minZ, o.maxZ);
+          let dx = cx - qx, dz = cz - qz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > r * r) continue;
+          if (d2 < 1e-6) { // centre inside the box: push out the shortest way
+            const l = cx - o.minX, rr = o.maxX - cx, t = cz - o.minZ, bb = o.maxZ - cz;
+            const m = Math.min(l, rr, t, bb);
+            if (m === l) { nx = -1; nz = 0; pen = l + r; } else if (m === rr) { nx = 1; nz = 0; pen = rr + r; } else if (m === t) { nx = 0; nz = -1; pen = t + r; } else { nx = 0; nz = 1; pen = bb + r; }
+          } else { const d = Math.sqrt(d2); nx = dx / d; nz = dz / d; pen = r - d; }
+          this.hitStatic(nx, nz, pen, cx - nx * r, cz - nz * r, o);
+        } else {
+          const dx = cx - o.x, dz = cz - o.z, d2 = dx * dx + dz * dz, rs = r + o.r;
+          if (d2 > rs * rs || d2 < 1e-8) continue;
+          const d = Math.sqrt(d2);
+          this.hitStatic(dx / d, dz / d, rs - d, o.x + (dx / d) * o.r, o.z + (dz / d) * o.r, o);
+        }
+      }
+    }
+  }
+
+  hitStatic(nx, nz, pen, cpx, cpz, o) {
+    this.pos.x += nx * pen; this.pos.z += nz * pen;
+    const vn = this.vel.x * nx + this.vel.z * nz;
+    if (vn >= 0) return;
+    const e = this.spec.bounce;
+    const J = -(1 + e) * vn;
+    this.vel.x += nx * J; this.vel.z += nz * J;
+    const tx = -nz, tz = nx, vt = this.vel.x * tx + this.vel.z * tz;
+    this.vel.x -= tx * vt * 0.12; this.vel.z -= tz * vt * 0.12;
+    const rx = cpx - this.pos.x, rz = cpz - this.pos.z;
+    this.yawRate += (rz * nx - rx * nz) * J * 0.05;
+    this.squashV -= J * 0.25; this.rollV += (rx * nz - rz * nx) * J * 0.02;
+    if (J > 2) this.events.push({ t: 'hit', s: J, x: cpx, z: cpz, kind: o ? o.kind : 'wall' });
+  }
+
+  // after a dunk in the river: back to the last safe road spot
+  respawn() {
+    this.place(this.safe.x, this.safe.z, this.safe.h);
+    this.sunk = false;
+  }
+
+  sync(dt) {
+    const g = this.group;
+    g.position.copy(this.pos);
+    g.rotation.set(0, this.heading, 0);
+    const b = this.body;
+    b.rotation.set(this.pitch + (this.onGround ? 0 : clamp(-this.vy * 0.015, -0.25, 0.25)), 0, this.roll, 'YXZ');
+    const sq = this.squash;
+    b.scale.set(1 - sq * 0.25, 1 + sq, 1 - sq * 0.25);
+    b.position.y = Math.min(0, sq * 0.4);
+    for (const w of this.wheels) {
+      w.rotation.set(this.spin, w.userData.front ? this.steerVis : 0, 0, 'YXZ');
+    }
+  }
+}
+
+// Shared collision response between two cars (each approximated by two circles).
+export function collideCars(a, b) {
+  const ca = a.circles(), cb = b.circles();
+  let best = null;
+  const rs = a.r + b.r;
+  for (const p of ca) for (const q of cb) {
+    const dx = p[0] - q[0], dz = p[1] - q[1], d2 = dx * dx + dz * dz;
+    if (d2 < rs * rs && (!best || d2 < best.d2)) best = { d2, dx, dz, p, q };
+  }
+  if (!best) return 0;
+  if (Math.abs(a.pos.y - b.pos.y) > 1.6) return 0;
+  const d = Math.sqrt(best.d2) || 0.01, nx = best.dx / d, nz = best.dz / d, pen = rs - d;
+  const ia = 1 / a.mass, ib = 1 / b.mass, it = ia + ib;
+  a.pos.x += nx * pen * (ia / it); a.pos.z += nz * pen * (ia / it);
+  b.pos.x -= nx * pen * (ib / it); b.pos.z -= nz * pen * (ib / it);
+  const rvx = a.vel.x - b.vel.x, rvz = a.vel.z - b.vel.z;
+  const vn = rvx * nx + rvz * nz;
+  if (vn >= 0) return 0;
+  const e = 0.45;
+  const J = (-(1 + e) * vn) / it;
+  a.vel.x += nx * J * ia; a.vel.z += nz * J * ia;
+  b.vel.x -= nx * J * ib; b.vel.z -= nz * J * ib;
+  const cpx = (best.p[0] + best.q[0]) / 2, cpz = (best.p[1] + best.q[1]) / 2;
+  a.yawRate += ((cpz - a.pos.z) * nx - (cpx - a.pos.x) * nz) * J * ia * 0.05;
+  b.yawRate -= ((cpz - b.pos.z) * nx - (cpx - b.pos.x) * nz) * J * ib * 0.05;
+  a.squashV -= J * ia * 0.2; b.squashV -= J * ib * 0.2;
+  return J;
+}

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7fc8f0">
+<title>Wacky Town Rampage</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- loading -->
+<div id="loading" class="screen show felt-sky">
+  <div class="logo"><span class="l1">Wacky Town</span><span class="l2">Rampage</span></div>
+  <div class="bar stitch"><div id="loadFill"></div></div>
+  <div id="loadMsg">Threading needles...</div>
+</div>
+
+<!-- title -->
+<div id="title" class="screen">
+  <div class="titleWrap">
+    <div class="logo big"><span class="l1">Wacky Town</span><span class="l2">Rampage</span><span class="tag">Welcome to Fluffington!</span></div>
+    <div class="menu">
+      <button class="btn red stitch" data-go="joyride">Joyride<small>Free roam, chaos and golden buttons</small></button>
+      <button class="btn blue stitch" data-go="race">Checkpoint Race<small>You against three rivals</small></button>
+      <button class="btn yellow stitch" data-go="clock">Beat the Clock<small>Every checkpoint before time runs out</small></button>
+      <button class="btn green stitch slim" data-go="settings">Settings</button>
+    </div>
+  </div>
+  <div class="foot">No townsfolk are harmed: everyone in Fluffington is stuffed with cotton.</div>
+</div>
+
+<!-- course select -->
+<div id="courses" class="screen">
+  <h2 class="heading" id="courseTitle">Pick a course</h2>
+  <div id="courseList" class="cards"></div>
+  <button class="btn cream stitch back" data-go="title">Back</button>
+</div>
+
+<!-- garage -->
+<div id="garage" class="screen">
+  <div class="panel cream stitch garagePanel">
+    <h2 id="carName">Car</h2>
+    <p id="carBlurb"></p>
+    <div id="carStats"></div>
+    <div id="carColors"></div>
+    <div class="carNav">
+      <button class="btn round red stitch" id="carPrev" aria-label="Previous car"><i class="tri l"></i></button>
+      <span id="carIdx">1 / 4</span>
+      <button class="btn round red stitch" id="carNext" aria-label="Next car"><i class="tri r"></i></button>
+    </div>
+  </div>
+  <div class="garageGo">
+    <button class="btn cream stitch" data-go="back">Back</button>
+    <button class="btn red stitch go" id="carGo">Let's go!</button>
+  </div>
+</div>
+
+<!-- settings -->
+<div id="settings" class="screen dim">
+  <div class="panel cream stitch">
+    <h2>Settings</h2>
+    <div class="opts">
+      <div class="opt"><span>Graphics</span><div class="seg" data-key="quality"><b data-v="auto">Auto</b><b data-v="high">High</b><b data-v="low">Low</b></div></div>
+      <div class="opt"><span>Steering</span><div class="seg" data-key="steering"><b data-v="buttons">Buttons</b><b data-v="tilt">Tilt phone</b></div></div>
+      <div class="opt"><span>Time of day</span><div class="seg" data-key="tod"><b data-v="day">Day</b><b data-v="sunset">Sunset</b><b data-v="night">Night</b></div></div>
+      <div class="opt"><span>Sound</span><div class="seg" data-key="sound"><b data-v="true">On</b><b data-v="false">Off</b></div></div>
+      <div class="opt"><span>Music</span><div class="seg" data-key="music"><b data-v="true">On</b><b data-v="false">Off</b></div></div>
+      <div class="opt"><span>Speed in</span><div class="seg" data-key="units"><b data-v="mph">MPH</b><b data-v="kmh">KM/H</b></div></div>
+    </div>
+    <p class="note" id="qualNote"></p>
+    <button class="btn red stitch" data-go="back">Done</button>
+  </div>
+</div>
+
+<!-- in-game HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTL" class="chip"></div>
+  <div id="hudTR">
+    <canvas id="map"></canvas>
+    <div class="hudBtns">
+      <button id="bPause" class="mini stitch" aria-label="Pause"><i class="pz"></i></button>
+      <button id="bCam" class="mini stitch" aria-label="Camera">CAM</button>
+    </div>
+  </div>
+  <div id="speedo"><span id="spd">0</span><small id="spdU">MPH</small></div>
+  <div id="heat"></div>
+  <div id="big"></div>
+  <div id="popups"></div>
+  <div id="bust"><span>Busted in...</span><div><i id="bustFill"></i></div></div>
+</div>
+<div id="toast"></div>
+
+<!-- touch controls -->
+<div id="touch" class="hidden">
+  <div class="pad sl" data-ctl="left"><i class="tri l"></i></div>
+  <div class="pad sr" data-ctl="right"><i class="tri r"></i></div>
+  <div class="pedal brake" data-ctl="brake"><span>Brake</span></div>
+  <div class="pedal gas" data-ctl="gas"><span>Gas</span></div>
+  <div class="pad drift" data-ctl="drift"><span>Drift</span></div>
+  <div class="pad horn" data-ctl="horn"><span>Honk</span></div>
+</div>
+
+<!-- pause -->
+<div id="pause" class="screen dim">
+  <div class="panel cream stitch">
+    <h2>Paused</h2>
+    <div class="col">
+      <button class="btn red stitch" data-act="resume">Keep driving</button>
+      <button class="btn cream stitch" data-act="reset">Unstick my car</button>
+      <button class="btn cream stitch" data-act="restart">Start over</button>
+      <button class="btn cream stitch" data-act="settings">Settings</button>
+      <button class="btn cream stitch" data-act="quit">Quit to menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- results -->
+<div id="results" class="screen dim">
+  <div class="panel cream stitch">
+    <h2 id="resTitle"></h2>
+    <div id="resSub"></div>
+    <div id="resBody"></div>
+    <div class="row">
+      <button class="btn red stitch" data-act="again">Go again</button>
+      <button class="btn cream stitch" data-act="quit">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

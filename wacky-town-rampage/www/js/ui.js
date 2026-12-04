@@ -1,0 +1,153 @@
+// Menus and HUD: felt-and-stitches DOM screens on top of the 3D view.
+import { feltSwatchURL } from './fabric.js';
+import { CARS, PLAYER_CARS } from './vehicles.js';
+import { COURSES } from './modes.js';
+import { $, store, fmtTime, clamp } from './util.js';
+
+export const CAR_COLORS = {
+  jumper: ['#3fb8af', '#f2c14e', '#e84a5f', '#7fc8f0', '#c3aed6'],
+  zippy: ['#e84a5f', '#3d7fd9', '#2a2d43', '#90be6d', '#ff8a3d'],
+  sundae: ['#f7a1c4', '#a8e6cf', '#fff3dc', '#7fc8f0', '#ffd166'],
+  hotdog: ['#f2a541', '#e84a5f', '#8a5a3c', '#90be6d', '#6a4c93']
+};
+
+export class UI {
+  constructor(game) {
+    this.g = game;
+    this.cur = null; this.stack = [];
+    const felts = { red: '#e84a5f', blue: '#3d7fd9', yellow: '#f2c14e', green: '#2a9d8f', cream: '#fff3dc', ink: '#2a2d43', sky: '#7fc8f0' };
+    for (const [k, c] of Object.entries(felts)) document.documentElement.style.setProperty(`--felt-${k}`, `url(${feltSwatchURL(c, 128)})`);
+    document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { this.g.sfx.init(); this.g.sfx.click(); this.g.go(b.dataset.go); }));
+    document.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => { this.g.sfx.click(); this.g.act(b.dataset.act); }));
+    $('carPrev').addEventListener('click', () => { this.g.sfx.click(); this.g.cycleCar(-1); });
+    $('carNext').addEventListener('click', () => { this.g.sfx.click(); this.g.cycleCar(1); });
+    $('carGo').addEventListener('click', () => { this.g.sfx.init(); this.g.sfx.click(); this.g.launch(); });
+    $('bPause').addEventListener('click', () => this.g.act('pause'));
+    $('bCam').addEventListener('click', () => this.g.act('camera'));
+    // settings segments
+    document.querySelectorAll('.seg').forEach((seg) => {
+      seg.querySelectorAll('b').forEach((b) => b.addEventListener('click', () => {
+        const key = seg.dataset.key; let v = b.dataset.v;
+        if (v === 'true') v = true; else if (v === 'false') v = false;
+        this.g.sfx.click();
+        this.g.setSetting(key, v);
+        this.syncSettings();
+      }));
+    });
+    this.lastHud = 0; this.popN = 0;
+    this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  }
+
+  show(id) {
+    for (const el of document.querySelectorAll('.screen')) el.classList.toggle('show', el.id === id);
+    this.cur = id;
+  }
+  hud(on) {
+    $('hud').classList.toggle('hidden', !on);
+    $('touch').classList.toggle('hidden', !(on && this.touch));
+  }
+  loading(p, msg) { $('loadFill').style.width = `${Math.round(p * 100)}%`; if (msg) $('loadMsg').textContent = msg; }
+
+  syncSettings() {
+    const s = this.g.settings;
+    document.querySelectorAll('.seg').forEach((seg) => {
+      const v = String(s[seg.dataset.key]);
+      seg.querySelectorAll('b').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    });
+    $('qualNote').textContent = s.quality === 'auto' ? `Auto picked ${this.g.gfx.quality.toUpperCase()} for this device.` : s.quality === 'low' ? 'Low: smoother on older phones.' : 'High: soft shadows, glow and tilt-shift blur.';
+    $('spdU').textContent = s.units === 'kmh' ? 'KM/H' : 'MPH';
+  }
+
+  // ---- course list
+  courses(kind) {
+    $('courseTitle').textContent = kind === 'race' ? 'Checkpoint Race' : 'Beat the Clock';
+    const list = $('courseList'); list.innerHTML = '';
+    COURSES.forEach((c) => {
+      const best = store.get(`best.${c.id}.${kind}`, null);
+      const won = store.get(`win.${c.id}`, false);
+      const el = document.createElement('button');
+      el.className = 'card stitch';
+      el.innerHTML = `<h3>${c.name}</h3><p>${c.blurb}</p><div class="meta">${c.cps.length} checkpoints${kind === 'clock' ? ` &middot; ${c.clock}s on the clock` : ''}</div>` +
+        `<div class="medal">${best != null ? `Best ${fmtTime(best)}` : 'Not driven yet'}${kind === 'race' && won ? ' &middot; Won!' : ''}</div>`;
+      el.addEventListener('click', () => { this.g.sfx.init(); this.g.sfx.click(); this.g.pickCourse(c); });
+      list.appendChild(el);
+    });
+  }
+
+  // ---- garage
+  garage(type, color) {
+    const s = CARS[type];
+    $('carName').textContent = s.name;
+    $('carIdx').textContent = `${PLAYER_CARS.indexOf(type) + 1} / ${PLAYER_CARS.length}`;
+    $('carBlurb').textContent = s.blurb;
+    const stats = [['Speed', s.top / 46], ['Pickup', s.accel / 19], ['Handling', (s.grip * 0.55 + s.steer * 0.2) / 1.4], ['Heft', s.mass / 2.1]];
+    $('carStats').innerHTML = stats.map(([k, v]) => `<div class="stat"><span>${k}</span><div class="meter"><i style="width:${Math.round(clamp(v, 0.12, 1) * 100)}%"></i></div></div>`).join('');
+    const cols = $('carColors'); cols.innerHTML = '';
+    CAR_COLORS[type].forEach((c) => {
+      const b = document.createElement('b');
+      b.style.background = `url(${feltSwatchURL(c, 64)}) center/64px, ${c}`;
+      b.classList.toggle('on', c.toLowerCase() === color.toLowerCase());
+      b.addEventListener('click', () => { this.g.sfx.click(); this.g.pickColor(c); });
+      cols.appendChild(b);
+    });
+  }
+
+  // ---- in-game messages
+  big(text, kind = '') {
+    const el = $('big');
+    el.className = ''; void el.offsetWidth;
+    el.textContent = text; el.className = `on ${kind}`;
+  }
+  popup(text, color = '#ffd23f') {
+    const box = $('popups');
+    const d = document.createElement('div');
+    d.textContent = text; d.style.color = color;
+    box.appendChild(d);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => d.remove(), 1500);
+  }
+  toast(text, ms = 3200) {
+    const el = $('toast'); el.textContent = text; el.classList.add('on');
+    clearTimeout(this._tt); this._tt = setTimeout(() => el.classList.remove('on'), ms);
+  }
+
+  // ---- HUD numbers (DOM writes throttled)
+  updateHud(now, data, speed, cops) {
+    const units = this.g.settings.units;
+    const sp = Math.round(Math.abs(speed) * (units === 'kmh' ? 3.6 : 2.237));
+    if (this._sp !== sp) { $('spd').textContent = sp; this._sp = sp; }
+    if (now - this.lastHud < 100) return;
+    this.lastHud = now;
+    let html = '';
+    if (!data) html = '';
+    else if (data.kind === 'joyride') {
+      html = `<div><span class="k">Score</span><span class="v">${data.score}${data.combo > 1.01 ? ` <small class="red">x${data.combo.toFixed(1)}</small>` : ''}</span></div>` +
+        `<div><span class="k">Buttons</span><span class="v">${data.buttons}<small>/${data.of}</small></span></div>` +
+        `<div><span class="k">Best</span><span class="v"><small>${data.best}</small></span></div>`;
+    } else {
+      const t = data.kind === 'clock' ? fmtTime(data.left) : fmtTime(data.t);
+      html = (data.kind === 'race' ? `<div><span class="k">Place</span><span class="v red">${data.pos}<small>/${data.of}</small></span></div>` : '') +
+        `<div><span class="k">Checkpoint</span><span class="v">${data.cp}<small>/${data.cps}</small></span></div>` +
+        `<div><span class="k">${data.kind === 'clock' ? 'Time left' : 'Time'}</span><span class="v ${data.kind === 'clock' && data.left < 10 ? 'red' : ''}">${t}</span></div>`;
+    }
+    if (html !== this._hh) { $('hudTL').innerHTML = html; this._hh = html; }
+    $('hudTL').style.display = html ? '' : 'none';
+    const heat = data && data.kind === 'joyride' ? data.heat : 0;
+    const hs = cops && cops.chasing ? '&#9733;'.repeat(Math.max(1, cops.peak)) : '';
+    if (hs !== this._heat) { $('heat').innerHTML = hs ? `<span style="color:#e84a5f">FUZZ</span> ${hs}` : ''; this._heat = hs; }
+    const bp = cops ? cops.bustProgress : 0;
+    $('bust').classList.toggle('on', bp > 0.05);
+    $('bustFill').style.width = `${Math.round(bp * 100)}%`;
+  }
+
+  results(r) {
+    $('resTitle').textContent = r.title;
+    $('resSub').textContent = r.sub;
+    let html = `<div class="bigt">${r.time}</div>`;
+    if (r.left) html += `<div>${r.left} to spare</div>`;
+    html += `<div class="${r.isBest ? 'best' : ''}">${r.isBest ? 'New best time!' : `Best: ${r.best}`}</div>`;
+    if (r.rows) html += '<table>' + r.rows.map((x) => `<tr class="${x.me ? 'me' : ''}"><td>${x.pos}.</td><td>${x.name}</td><td>${x.time}</td></tr>`).join('') + '</table>';
+    $('resBody').innerHTML = html;
+    this.show('results');
+  }
+}

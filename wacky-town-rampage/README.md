@@ -1,0 +1,53 @@
+# Wacky Town Rampage
+
+An open-town driving game set in **Fluffington**, a town where everything is sewn from felt,
+knit, corduroy and fleece. Drive plush cars anywhere you like, race rivals through traffic,
+smash the street furniture into clouds of stuffing and keep away from the plush cops.
+
+Everything (town, cars, townsfolk, textures, sound and music) is generated in code at start-up;
+the only assets are three.js and two open-licence fonts.
+
+## Modes
+
+- **Joyride**: free roam. Smashing things, big air, drifts and bumping traffic score points, with
+  a combo multiplier. Find the 20 golden buttons hidden around town. Cause too much chaos and the
+  Fuzz come after you: shake them off to score, or get busted and pay a fine.
+- **Checkpoint Race**: you against three rivals on three courses. Any route between checkpoints
+  is allowed, including the river jump and cutting through the park.
+- **Beat the Clock**: the same courses, solo, against a time limit.
+
+## Controls
+
+| | Phone (landscape) | Keyboard | Gamepad |
+|---|---|---|---|
+| Steer | left / right pads (or tilt the phone, in Settings) | arrows or A / D | left stick |
+| Gas / brake + reverse | GAS / BRAKE pedals | up / down or W / S | RT / LT |
+| Drift | DRIFT | space | X or RB |
+| Honk | HONK | H | Y |
+| Camera | CAM | C | |
+| Pause | II | Esc or P | Start |
+
+## Running it
+
+Serve `www/` with any static web server and open `index.html`, for example
+`cd www && python3 -m http.server 8791`. Useful URL options: `?q=low` forces low graphics,
+`?play=joyride|race|clock&course=0..2&car=jumper|zippy|sundae|hotdog` jumps straight in.
+
+The Android app is a Capacitor wrapper around `www/`. Pushing changes under
+`wacky-town-rampage/` runs `.github/workflows/wacky-town-rampage.yml`, which builds a debug APK
+and attaches it to a pre-release named after the branch.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `js/fabric.js` | procedural fabric textures, sign atlas and the plush shader (seams, stitches, patterns, sheen) |
+| `js/plushgeo.js` | puffy rounded boxes, gored spheres, cylinders and roofs with fabric panel coordinates |
+| `js/town.js` | Fluffington's layout, merged geometry per chunk, ground height and colliders |
+| `js/render.js` | renderer, sky, image lighting, tilt-shift, bloom and grading |
+| `js/vehicles.js` | plush car models and the arcade driving physics |
+| `js/traffic.js`, `js/peds.js`, `js/props.js` | traffic, plush-animal townsfolk, breakable props and particle effects |
+| `js/nav.js`, `js/cops.js`, `js/modes.js` | road routing and AI drivers, the police, race / clock / joyride rules |
+| `js/main.js`, `js/ui.js`, `js/input.js`, `js/camera.js`, `js/audio.js`, `js/minimap.js` | game loop, menus and HUD, controls, cameras, synthesised sound, minimap |
+| `dev/` | test pages: fabric samples, the bare town, and the icon renderer |
+| `tools/` | headless screenshot and play-test scripts, icon and splash generator |

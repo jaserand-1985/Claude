@@ -1,0 +1,369 @@
+// Game modes: Checkpoint Race (you vs three rivals), Beat the Clock, and Joyride (free roam with a
+// chaos score, golden buttons to find and the plush cops to shake off). Plus the things the modes
+// put in the world: checkpoint gates with balloons, the pointer arrow and the golden buttons.
+import * as THREE from 'three';
+import { PlushBuilder, style, TRS, col } from './plushgeo.js';
+import { FAB, PAT, SEAM, SHOP_NAMES } from './fabric.js';
+import { LX } from './town.js';
+import { PLAYER_CARS, CARS, collideCars } from './vehicles.js';
+import { Driver } from './nav.js';
+import { clamp, wrapAngle, store, fmtTime } from './util.js';
+
+// Courses: checkpoints are mid-road points given in junction-grid units (one of i/j is x.5).
+export const COURSES = [
+  { id: 'dash', name: 'Button Dash', blurb: 'A quick loop round downtown and the park.', start: { i: 5.35, j: 5, h: Math.PI / 2 }, clock: 52,
+    cps: [[7.5, 5], [8, 3.5], [5.5, 2], [3, 3.5], [4.5, 5]] },
+  { id: 'river', name: 'Riverside Rumble', blurb: 'Over the bridges and back. Brave drivers take the river jump.', start: { i: 2.6, j: 5, h: Math.PI / 2 }, clock: 95,
+    cps: [[2.5, 6], [2, 7.5], [5.5, 9], [9, 7.5], [8, 5.5], [4.5, 6], [4, 8.5]] },
+  { id: 'tour', name: 'Grand Fluff Tour', blurb: 'The whole town, edge to edge. Bring snacks.', start: { i: 0.6, j: 0, h: Math.PI / 2 }, clock: 150,
+    cps: [[5.5, 0], [9, 1.5], [10, 4.5], [8, 7.5], [9.5, 10], [5.5, 9], [1, 8.5], [2, 5.5], [0, 3.5], [3.5, 4]] }
+];
+export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };
+const CP_R = 10.5;
+
+// ---------------------------------------------------------------- world bits
+function buildGate(signName, finish) {
+  const b = new PlushBuilder();
+  const cane = style({ color: finish ? '#2a2d43' : '#e84a5f', fab: FAB.FELT, pat: PAT.STRIPES, pp: [0.5, ...col('#fff6e0')], seam: SEAM.NONE });
+  for (const sx of [-1, 1]) {
+    b.cyl({ r: 0.32, h: 8.2, rr: 0.1, n: 10, style: cane, m: TRS(sx * 7.1, 4.1, 0) });
+    b.sphere({ r: 0.62, w: 10, h: 7, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(sx * 7.1, 8.45, 0) });
+  }
+  const idx = SHOP_NAMES.indexOf(signName);
+  const face = finish
+    ? style({ color: '#ffffff', fab: FAB.FELT, pat: PAT.CHECKER, pp: [0.7, 0, 0, 0], seam: SEAM.STITCHED })
+    : style({ color: '#3d7fd9', fab: FAB.FELT, pat: PAT.SIGN, pp: [idx, 0, 0, 0], seam: SEAM.NONE });
+  const sign = style({ color: '#3d7fd9', fab: FAB.FELT, pat: PAT.SIGN, pp: [idx, 0, 0, 0], seam: SEAM.NONE });
+  b.box({ w: 13.4, h: 1.7, d: 0.4, r: 0.3, puff: 0.12, seg: 2, style: style({ color: finish ? '#2a2d43' : '#3d7fd9', fab: FAB.FELT, seam: SEAM.STITCHED }), faces: { pz: finish ? face : sign, nz: finish ? face : sign }, m: TRS(0, 7.4, 0) });
+  if (finish) b.box({ w: 6, h: 1.3, d: 0.5, r: 0.25, puff: 0.1, seg: 2, style: style({ color: '#e84a5f', fab: FAB.FELT, seam: SEAM.STITCHED }), faces: { pz: sign, nz: sign }, m: TRS(0, 8.9, 0) });
+  // bunting
+  const cols = ['#e84a5f', '#f2c14e', '#2a9d8f', '#7fc8f0', '#f7a1c4', '#90be6d'];
+  for (let k = 0; k < 13; k++) {
+    const x = -6.3 + k * 1.05, sag = 0.45 * (1 - ((x / 6.6) ** 2));
+    b.geometry(new THREE.ConeGeometry(0.34, 0.75, 3, 1), style({ color: cols[k % cols.length], fab: FAB.FELT, seam: SEAM.NONE }), TRS(x, 6.05 - sag, 0, 0, Math.PI), 1);
+  }
+  b.cyl({ r: 0.03, h: 13.4, rr: 0, n: 4, style: style({ color: '#fff6e0', fab: FAB.KNIT, seam: SEAM.NONE }), m: TRS(0, 6.45, 0, 0, 0, Math.PI / 2) });
+  return b.build(true);
+}
+function buildBalloon() {
+  const b = new PlushBuilder();
+  b.sphere({ r: 2.4, sy: 1.15, w: 16, h: 12, gores: 8, style: style({ color: '#ffffff', fab: FAB.SATIN, seam: SEAM.STITCHED, tint: 1 }), m: TRS(0, 0, 0) });
+  b.geometry(new THREE.ConeGeometry(0.4, 0.7, 8, 1), style({ color: '#ffffff', fab: FAB.SATIN, seam: SEAM.NONE, tint: 1 }), TRS(0, -2.85, 0, 0, Math.PI), 1);
+  b.cyl({ r: 0.04, h: 17, rr: 0, n: 4, style: style({ color: '#fff6e0', fab: FAB.KNIT, seam: SEAM.NONE }), m: TRS(0, -11.7, 0) });
+  return b.build(true);
+}
+function buildArrow() {
+  const b = new PlushBuilder();
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.34, -0.9); sh.lineTo(0.34, -0.9); sh.lineTo(0.34, 0.15); sh.lineTo(0.85, 0.15); sh.lineTo(0, 1.1); sh.lineTo(-0.85, 0.15); sh.lineTo(-0.34, 0.15); sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2, curveSegments: 1 });
+  g.translate(0, 0, -0.16);
+  // lie flat, pointing along +z
+  b.geometry(g, style({ color: '#ffd23f', fab: FAB.FELT, seam: SEAM.NONE, scale: 0.6 }), TRS(0, 0, 0, 0, Math.PI / 2), 1);
+  return b.build(true);
+}
+function buildButton() {
+  const b = new PlushBuilder();
+  const face = style({ color: '#ffc928', fab: FAB.VINYL, pat: PAT.BUTTON, pp: [0.26, 0.13, 0.95, 0], seam: SEAM.NONE });
+  b.cyl({ r: 1.25, h: 0.34, rr: 0.15, n: 20, style: style({ color: '#ffc928', fab: FAB.VINYL, seam: SEAM.NONE }), cap: face, capBottom: face, m: TRS(0, 0, 0, 0, Math.PI / 2) });
+  return b.build(true);
+}
+
+export class WorldMarks {
+  constructor(scene, mats) {
+    this.scene = scene;
+    const mk = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.visible = false; m.castShadow = true; scene.add(m); return m; };
+    this.gate = mk(buildGate('CHECKPOINT'), mats.plain);
+    this.gate2 = mk(buildGate('CHECKPOINT'), mats.plain);
+    this.finish = mk(buildGate('FINISH', true), mats.plain);
+    this.start = mk(buildGate('START', true), mats.plain);
+    const bal = buildBalloon();
+    this.balloons = new THREE.InstancedMesh(bal, mats.tint, 2);
+    this.balloons.count = 0; this.balloons.frustumCulled = false; this.balloons.castShadow = false;
+    this.balloons.setColorAt(0, new THREE.Color('#ffd23f')); this.balloons.setColorAt(1, new THREE.Color('#ffffff'));
+    scene.add(this.balloons);
+    this.arrow = mk(buildArrow(), mats.plain); this.arrow.castShadow = false;
+    this.arrowYaw = 0;
+    this.buttons = new THREE.InstancedMesh(buildButton(), mats.plain, 32);
+    this.buttons.count = 0; this.buttons.castShadow = true; this.buttons.frustumCulled = false;
+    scene.add(this.buttons);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1);
+  }
+  hideAll() { this.gate.visible = this.gate2.visible = this.finish.visible = this.start.visible = this.arrow.visible = false; this.balloons.count = 0; this.buttons.count = 0; }
+  placeGate(mesh, cp) { mesh.visible = true; mesh.position.set(cp.x, cp.y, cp.z); mesh.rotation.set(0, cp.yaw, 0); }
+  setBalloons(list, t) {
+    this.balloons.count = list.length;
+    list.forEach((cp, k) => {
+      const s = k === 0 ? 1 : 0.6;
+      this._v.set(cp.x, cp.y + 24 * (k === 0 ? 1 : 0.8) + Math.sin(t * 1.3 + k) * 0.6, cp.z);
+      this._e.set(Math.sin(t * 0.9 + k) * 0.06, t * 0.2, Math.cos(t * 1.1) * 0.06); this._q.setFromEuler(this._e);
+      this._m.compose(this._v, this._q, this._s.set(s, s, s));
+      this.balloons.setMatrixAt(k, this._m);
+    });
+    this.balloons.instanceMatrix.needsUpdate = true;
+  }
+  updateArrow(dt, car, tx, tz, t) {
+    const a = this.arrow; a.visible = true;
+    const want = Math.atan2(tx - car.pos.x, tz - car.pos.z);
+    this.arrowYaw = wrapAngle(this.arrowYaw + wrapAngle(want - this.arrowYaw) * Math.min(1, dt * 8));
+    a.position.set(car.pos.x, car.pos.y + 4.1 + Math.sin(t * 3) * 0.15, car.pos.z);
+    a.rotation.set(0, this.arrowYaw, 0, 'YXZ');
+    a.rotateX(0.38);
+    a.scale.setScalar(1.25);
+  }
+  setButtons(list, t) {
+    let n = 0;
+    for (const b of list) {
+      if (b.got) continue;
+      this._v.set(b.x, b.y + Math.sin(t * 2 + b.x) * 0.25, b.z);
+      this._e.set(0, t * 1.6 + b.z, 0); this._q.setFromEuler(this._e);
+      this._m.compose(this._v, this._q, this._s.set(1, 1, 1));
+      this.buttons.setMatrixAt(n++, this._m);
+    }
+    this.buttons.count = n; this.buttons.instanceMatrix.needsUpdate = true;
+  }
+}
+
+function cpFrom(town, [i, j]) {
+  const x = LX(i), z = LX(j);
+  const alongX = !Number.isInteger(i); // the road runs along x here
+  return { x, z, y: town.groundAt(x, z).h, yaw: alongX ? Math.PI / 2 : 0 };
+}
+
+// ---------------------------------------------------------------- races
+export class RaceMode {
+  constructor(game, course, kind) {
+    this.g = game; this.course = course; this.kind = kind; // 'race' | 'clock'
+    const T = game.town;
+    this.cps = course.cps.map((c) => cpFrom(T, c));
+    this.F = this.cps.map((c) => game.nav.field(c.x, c.z));
+    const s0 = { x: LX(course.start.i), z: LX(course.start.j) };
+    // course length along the roads, leg by leg (for positions and rubber-banding)
+    this.cum = [0]; let acc = 0, px = s0.x, pz = s0.z;
+    this.cps.forEach((c, k) => { acc += game.nav.dist(this.F[k], px, pz); this.cum.push(acc); px = c.x; pz = c.z; });
+    this.length = acc;
+    this.racers = [];
+    this.t = 0; this.count = 3.6; this.started = false; this.finished = 0; this.over = false; this.lastCount = 4;
+    this.endT = 0;
+  }
+  get title() { return this.kind === 'race' ? 'Checkpoint Race' : 'Beat the Clock'; }
+
+  start() {
+    const g = this.g, c = this.course;
+    const h = c.start.h, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
+    const x0 = LX(c.start.i), z0 = LX(c.start.j);
+    const slots = [[0, -2.9], [0, 2.9], [-9, -2.9], [-9, 2.9]];
+    const player = g.player;
+    const pSlot = this.kind === 'race' ? 2 : 0;
+    const put = (car, k) => { const [a, l] = slots[k]; car.place(x0 + fx * a + rx * l, z0 + fz * a + rz * l, h); };
+    put(player, this.kind === 'race' ? pSlot : 0);
+    if (this.kind === 'clock') player.place(x0 - fx * 4, z0 - fz * 4, h);
+    this.racers.push({ car: player, name: 'You', cp: 0, done: false, time: 0, prog: 0, me: true });
+    if (this.kind === 'race') {
+      const types = PLAYER_CARS.filter((t) => t !== player.type);
+      const skills = [0.93, 0.97, 0.9], bases = [0.92, 0.95, 0.9];
+      types.forEach((type, k) => {
+        const car = g.addCar(type, CARS[type].color);
+        put(car, [0, 1, 3][k]);
+        const d = new Driver(car, g.nav, { skill: skills[k] });
+        this.racers.push({ car, driver: d, name: RIVAL_NAMES[type], cp: 0, done: false, time: 0, prog: 0, base: bases[k] });
+      });
+    }
+    // start gate just ahead of the grid
+    const sg = { x: x0 + fx * 7, z: z0 + fz * 7, y: g.town.groundAt(x0 + fx * 7, z0 + fz * 7).h, yaw: Math.abs(fx) > 0.5 ? Math.PI / 2 : 0 };
+    g.marks.placeGate(g.marks.start, sg);
+    this.updateMarks(0);
+    g.input.enabled = false;
+    g.chase.reset(player);
+  }
+
+  myRacer() { return this.racers[0]; }
+
+  update(dt) {
+    const g = this.g, me = this.myRacer();
+    if (!this.started) {
+      this.count -= dt;
+      const n = Math.ceil(this.count);
+      if (n !== this.lastCount && n <= 3 && n >= 1) { g.ui.big(String(n), 'count'); g.sfx.beep(false); }
+      this.lastCount = n;
+      for (const r of this.racers) if (r.driver) { r.car.throttle = 0; r.car.brake = 0; r.car.steer = 0; }
+      if (this.count <= 0) {
+        this.started = true; g.input.enabled = true;
+        g.ui.big('GO!', 'go'); g.sfx.beep(true);
+        this.racers.forEach((r) => { if (r.driver) r.driver.setField(this.F[0]); });
+      }
+      return;
+    }
+    if (!this.over) this.t += dt;
+    if (this.t > 4) this.g.marks.start.visible = false;
+    for (const r of this.racers) {
+      if (r.done) continue;
+      const cp = this.cps[r.cp], c = r.car;
+      if ((c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2 < CP_R * CP_R && Math.abs(c.pos.y - cp.y) < 7) {
+        r.cp++;
+        if (r.cp >= this.cps.length) {
+          r.done = true; r.time = this.t; r.place = ++this.finished;
+          if (r.me) this.finishMe();
+          else if (r.driver) r.driver.F = null;
+        } else {
+          if (r.driver) r.driver.setField(this.F[r.cp]);
+          if (r.me) {
+            g.sfx.chime();
+            const left = this.cps.length - r.cp;
+            g.ui.big(left === 1 ? 'Last one!' : `Checkpoint ${r.cp}/${this.cps.length}`, 'cp');
+          }
+        }
+      }
+      r.prog = r.done ? 1e6 - r.time : this.cum[r.cp] + (this.cum[r.cp + 1] - this.cum[r.cp]) - g.nav.dist(this.F[r.cp], c.pos.x, c.pos.z);
+    }
+    // rubber band the rivals a little so races stay close
+    for (const r of this.racers) {
+      if (!r.driver) continue;
+      if (r.done) { r.car.throttle = 0; r.car.brake = r.car.speed > 0.5 ? 0.6 : 0; r.car.steer = 0; continue; }
+      const diff = r.prog - me.prog;
+      r.car.topMul = clamp(r.base - diff * 0.0011, 0.7, 1.06);
+      r.driver.update(dt, g.obstacles);
+      if (r.driver.hopeless) r.driver.unstick();
+    }
+    const order = [...this.racers].sort((a, b) => (a.done && b.done ? a.time - b.time : b.prog - a.prog));
+    order.forEach((r, k) => { r.pos = k + 1; });
+    if (this.kind === 'clock' && !this.over && this.course.clock - this.t <= 0) {
+      this.over = true; this.failed = true;
+      g.ui.big("Time's up!", 'bad'); g.sfx.fail();
+      this.endT = 2.2;
+    }
+    if (this.over) { this.endT -= dt; if (this.endT <= 0 && !this.shown) { this.shown = true; g.showResults(this.results()); } }
+    this.updateMarks(dt);
+  }
+
+  finishMe() {
+    const g = this.g, me = this.myRacer();
+    this.over = true; this.endT = 2.6;
+    g.input.enabled = false;
+    const won = this.kind === 'clock' || me.place === 1;
+    g.ui.big(this.kind === 'race' ? ['1st!', '2nd!', '3rd!', '4th'][me.place - 1] : 'Made it!', won ? 'go' : 'cp');
+    g.sfx.fanfare(won);
+    g.fx.sparkle(me.car.pos.x, me.car.pos.y + 2, me.car.pos.z, 24, '#ffd23f');
+  }
+
+  results() {
+    const me = this.myRacer(), key = `best.${this.course.id}.${this.kind}`;
+    const prev = store.get(key, null);
+    let isBest = false;
+    if (!this.failed && me.done && (prev == null || me.time < prev)) { store.set(key, me.time); isBest = true; }
+    const rows = this.kind === 'race' ? [...this.racers].sort((a, b) => (a.done && b.done ? a.time - b.time : a.done ? -1 : b.done ? 1 : b.prog - a.prog)).map((r, k) => ({ pos: k + 1, name: r.name, time: r.done ? fmtTime(r.time) : '--', me: !!r.me })) : null;
+    if (this.kind === 'race' && me.done && me.place === 1) store.set(`win.${this.course.id}`, true);
+    return {
+      title: this.failed ? "Time's up!" : this.kind === 'race' ? (me.place === 1 ? 'You won!' : `You came ${['1st', '2nd', '3rd', '4th'][me.place - 1]}`) : 'Beat the clock!',
+      sub: this.course.name,
+      time: me.done ? fmtTime(me.time) : '--', best: fmtTime(store.get(key, Infinity)), isBest, rows,
+      left: this.kind === 'clock' && !this.failed ? fmtTime(this.course.clock - me.time) : null
+    };
+  }
+
+  updateMarks(dt) {
+    const g = this.g, m = g.marks, me = this.myRacer();
+    const i = Math.min(me.cp, this.cps.length - 1);
+    const cur = this.cps[i], nxt = this.cps[i + 1];
+    const last = i === this.cps.length - 1;
+    m.gate.visible = false; m.gate2.visible = false; m.finish.visible = false;
+    if (!me.done) {
+      m.placeGate(last ? m.finish : m.gate, cur);
+      if (nxt) m.placeGate(nxt === this.cps[this.cps.length - 1] ? m.finish : m.gate2, nxt);
+      m.setBalloons(nxt ? [cur, nxt] : [cur], g.time);
+      m.updateArrow(dt, me.car, cur.x, cur.z, g.time);
+    } else { m.arrow.visible = false; m.balloons.count = 0; }
+  }
+
+  hud() {
+    const me = this.myRacer();
+    const left = this.kind === 'clock' ? Math.max(0, this.course.clock - this.t) : null;
+    return { kind: this.kind, pos: me.pos || this.racers.length, of: this.racers.length, cp: Math.min(me.cp + (me.done ? 0 : 1), this.cps.length), cps: this.cps.length, t: this.t, left, counting: !this.started };
+  }
+
+  mapMarks() {
+    const me = this.myRacer(), out = [];
+    if (!me.done) { const c = this.cps[me.cp]; out.push({ x: c.x, z: c.z, kind: 'cp' }); const n = this.cps[me.cp + 1]; if (n) out.push({ x: n.x, z: n.z, kind: 'cp2' }); }
+    for (const r of this.racers) if (!r.me) out.push({ x: r.car.pos.x, z: r.car.pos.z, kind: 'rival', color: '#' + r.car.color.getHexString() });
+    return out;
+  }
+
+  cleanup() {
+    for (const r of this.racers) if (!r.me) this.g.removeCar(r.car);
+    this.g.marks.hideAll();
+  }
+}
+
+// ---------------------------------------------------------------- joyride
+const BUTTON_SPOTS = [
+  [0, 90], [-60, 96, 6.2], [120, -120], [-240, 212], [240, 150], [300, -300], [-300, 300], [-300, -300], [300, 300],
+  [0, -326], [328, 0], [-303, -138, 5.2], [303, 132, 5.2], [60, -60], [-120, -90], [-150, -60], [90, 240], [180, 90], [-180, 90], [0, 0]
+];
+export class JoyrideMode {
+  constructor(game) {
+    this.g = game; this.kind = 'joyride';
+    this.score = 0; this.best = store.get('best.joyride', 0);
+    this.combo = 1; this.comboT = 0; this.driftT = 0; this.driftPts = 0;
+    this.smashed = 0;
+    const got = new Set(store.get('buttons', []));
+    this.buttons = BUTTON_SPOTS.map(([x, z, y], i) => ({ i, x, z, y: y ?? game.town.groundAt(x, z).h + 1.4, got: got.has(i) }));
+    this.t = 0;
+  }
+  get title() { return 'Joyride'; }
+  start() {
+    const g = this.g;
+    g.player.place(-30, 3, Math.PI / 2);
+    g.chase.reset(g.player);
+    g.input.enabled = true;
+    g.cops.enabled = true;
+    g.ui.big('Joyride!', 'go');
+    setTimeout(() => g.ui.toast('Smash stuff for points, find the golden buttons, and keep away from the Fuzz!'), 1600);
+  }
+  add(pts, label, color = '#ffd23f') {
+    const p = Math.round(pts * this.combo);
+    this.score += p;
+    this.g.ui.popup(`+${p} ${label}`, color);
+    this.comboT = 3.2; this.combo = Math.min(5, this.combo + 0.25);
+    if (this.score > this.best) { this.best = this.score; store.set('best.joyride', this.best); }
+  }
+  onSmash(prop, car) { if (car !== this.g.player) return; this.smashed++; this.add(prop.def.pts, prop.type === 'lamp' ? 'LAMP' : prop.type.toUpperCase()); this.g.cops.addHeat(3); }
+  onKnock(tc, car) { if (car !== this.g.player) return; this.add(20, 'BUMP!', '#7fc8f0'); this.g.cops.addHeat(8); }
+  onBonk(p, car) { if (car !== this.g.player) return; this.g.ui.popup('Oops! Sorry!', '#f7a1c4'); this.g.cops.addHeat(14); }
+  onLand(car, e) { if (car !== this.g.player || e.air < 0.9) return; this.add(Math.round(e.air * 45), e.air > 2 ? 'HUGE AIR!' : 'BIG AIR', '#8fd6b4'); }
+  onBusted() {
+    const lose = Math.max(50, Math.round(this.score * 0.2));
+    this.score = Math.max(0, this.score - lose); this.combo = 1;
+    this.g.ui.big('BUSTED!', 'bad'); this.g.ui.popup(`-${lose} fine`, '#e84a5f');
+  }
+  onEscaped(level) { this.g.ui.big('Got away!', 'go'); this.add(150 * level, 'ESCAPE', '#8fd6b4'); }
+  update(dt) {
+    const g = this.g, P = g.player;
+    this.t += dt;
+    if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 1; }
+    // drifting
+    if (P.onGround && P.slip > 4.5 && Math.abs(P.speed) > 9) { this.driftT += dt; this.driftPts += dt * Math.abs(P.speed) * 1.2; }
+    else { if (this.driftT > 0.9) this.add(Math.round(this.driftPts), 'DRIFT', '#c3aed6'); this.driftT = 0; this.driftPts = 0; }
+    // golden buttons
+    for (const b of this.buttons) {
+      if (b.got) continue;
+      if ((P.pos.x - b.x) ** 2 + (P.pos.z - b.z) ** 2 < 3.6 * 3.6 && Math.abs(P.pos.y + 1 - b.y) < 3.2) {
+        b.got = true;
+        store.set('buttons', this.buttons.filter((x) => x.got).map((x) => x.i));
+        g.fx.sparkle(b.x, b.y, b.z, 30, '#ffd23f');
+        g.sfx.coin();
+        const n = this.buttons.filter((x) => x.got).length;
+        g.ui.big(n === this.buttons.length ? 'All the buttons!' : `Golden button ${n}/${this.buttons.length}`, 'cp');
+        this.add(n === this.buttons.length ? 2000 : 100, 'BUTTON', '#ffd23f');
+      }
+    }
+    g.marks.setButtons(this.buttons, g.time);
+  }
+  hud() { return { kind: 'joyride', score: this.score, best: this.best, combo: this.combo, buttons: this.buttons.filter((b) => b.got).length, of: this.buttons.length, heat: this.g.cops.level() }; }
+  mapMarks() {
+    const out = [];
+    for (const b of this.buttons) if (!b.got) out.push({ x: b.x, z: b.z, kind: 'button' });
+    for (const c of this.g.cops.list) out.push({ x: c.car.pos.x, z: c.car.pos.z, kind: 'cop' });
+    return out;
+  }
+  cleanup() { this.g.cops.clear(); this.g.cops.enabled = false; this.g.marks.hideAll(); }
+}
