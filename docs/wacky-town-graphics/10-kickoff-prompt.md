@@ -33,7 +33,8 @@ props.js, main.js.
 
 MILESTONE 1 SCOPE (batch A0, in this order)
 1. Perf overlay (?perf=1).
-2. Bench drive (?bench=1, plus five taps on the version label in Settings).
+2. Bench drive (?bench=1, plus five taps on the version label in Settings) and the 20-minute
+   long run (?bench=long).
 3. Shot harness: deterministic scenes for the bookmarks that exist today, tools/shots.js
    contact sheets for all tiers, the shimmer score baseline at B03, the silhouette sheet.
 4. Asset registry (js/assets/registry.js) with today's assets, and dev/assets.html.
@@ -54,6 +55,8 @@ ACCEPTANCE (all must hold)
   which you list.
 - The play-test scenarios still pass and driving feels identical (same physics constants).
 - Load time recorded cold and warm.
+- The owner's Galaxy S25 Ultra lands on High. Once the owner sends the result cards: bench
+  median at most 16.7 ms and 99th percentile at most 25 ms; long-run baseline recorded.
 
 RULES
 - Plan first: post a short plan of your changes before editing code.
@@ -61,6 +64,7 @@ RULES
 - No new image or model files. No new libraries. Stay on three.js r170.
 - Everything original: no names, characters or designs from other games, toys or brands.
 - Work on a new branch from claude/project-thread-i9qonq and open a pull request into it.
+- Keep the browser copy built by tools/make_web.py loading (08-milestones.md, section 8.0).
 - Commit in small steps with clear messages. Push often so the APK builds.
 
 DELIVER
@@ -68,8 +72,8 @@ DELIVER
   and B13, the asset viewer summary, load times, the shimmer and shader baselines, and a
   "later" list of ideas outside milestone 1.
 - A short message to the owner, in plain words: what changed, the APK link, and the owner
-  review steps from 08-milestones.md (drive five minutes; run the bench drive and send the
-  result screenshot).
+  review steps from 08-milestones.md (drive five minutes; run the bench drive and the long
+  run, and send the result screenshots).
 - If a target cannot be met, say so with the numbers and propose a fix or a cut from
   07-risks-and-cuts.md. Do not hide misses.
 ```
@@ -79,5 +83,5 @@ DELIVER
 ## Notes for whoever starts the session
 
 - Attach the repository and give the session push access to a new branch.
-- The owner's phone is the real-device check; ask the owner to run the bench drive when the APK is ready.
+- The owner's Galaxy S25 Ultra is the real-device check; ask the owner to run the bench drive and the long run when the APK is ready.
 - For milestone 2, swap the scope and acceptance for M2 from 08-milestones.md and batch A1 from 09-asset-schedule.md, and add 02-hard-problems.md and 03-art-bible.md to the reading list.

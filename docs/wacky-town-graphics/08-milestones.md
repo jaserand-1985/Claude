@@ -15,7 +15,9 @@ Five milestones, each ending in a pull request, a downloadable APK and an owner 
 5. The play-test scenarios in `tools/play.js` still pass, and gameplay is unchanged: same speeds, handling, collisions and mode rules.
 6. A "later" list for good ideas that are out of the milestone's scope.
 
-**Real phones.** The engineer works in a cloud container without phones. Headless Chromium gives exact counts and images but not speed. Speed is measured by the bench drive inside the APK on real phones: the owner's phone at every milestone (two taps in Settings, then a screenshot of the result card), plus any reference phones available. If the owner wants wider coverage, a device farm (for example Firebase Test Lab) can run the bench on the three reference phones; that needs the owner's account and is optional.
+**Real phones.** The engineer works in a cloud container without phones. Headless Chromium gives exact counts and images but not speed. Speed is measured by the bench drive inside the APK on real phones: the owner's Galaxy S25 Ultra at every milestone (tap the version label in Settings five times, then send a screenshot of the result card), plus any reference phones available. The S25 Ultra lands on High and slows to about half its starting GPU speed after 3 to 4 minutes, so High is judged on the last 5 minutes of the 20-minute long run (D23), never on a cool phone. At each review the owner also plays a minute on Medium, which is what most phones will show. If the owner wants wider coverage, a device farm (for example Firebase Test Lab) can run the bench on the three reference phones; that needs the owner's account and is optional.
+
+**The browser copy.** `tools/make_web.py` builds the copy of the game that is hosted as a claude.ai Artifact. It must keep loading after every milestone: new modules ship beside `js/*.js`, the bake falls back to today's occlusion if a worker cannot start (05, section 5.6), and the bake cache is skipped if IndexedDB is unavailable.
 
 **Never:** new image or model files (fonts excepted), changes to gameplay feel, or content that resembles an existing game, toy or brand.
 
@@ -27,7 +29,7 @@ The town should look the same and run much lighter, and every later step gets me
 
 ### Scope
 
-- Perf overlay, bench drive (with the hidden Settings entry), shot harness with deterministic scenes and contact sheets, shimmer score baseline, silhouette sheet.
+- Perf overlay, bench drive and 20-minute long run (with the hidden Settings entry), shot harness with deterministic scenes and contact sheets, shimmer score baseline, silhouette sheet.
 - Asset registry with today's assets moved into it, and the asset viewer.
 - Three tiers, boot-time tier choice by GPU, dynamic resolution, 60 fps cap.
 - Vertex format v2, chunk merge, 16-bit indices, CPU array release.
@@ -45,7 +47,8 @@ The town should look the same and run much lighter, and every later step gets me
 | Largest chunk | under 65,536 vertices |
 | Draw calls and triangles at B03 and B05 | within each tier's budget (05, section 5.2) |
 | Look unchanged | Every before/after bookmark pair within a mean color difference of 3 (CIE76), except listed intended changes |
-| Owner's phone, bench drive | Median frame at most 16.7 ms on the auto-chosen tier; 99th percentile at most 25 ms |
+| Owner's S25 Ultra, bench drive | Lands on High; median frame at most 16.7 ms; 99th percentile at most 25 ms |
+| Owner's S25 Ultra, long run | Recorded for each 5-minute window: median and 99th percentile frame time, average pixel ratio, tier changes. This is today's look, the baseline M4 is judged against |
 | Load time | Recorded for cold and warm start |
 
 ### Verification
@@ -57,6 +60,7 @@ Automated: `tools/shots.js` before/after with the color-difference report; asset
 1. Install the M1 APK.
 2. Drive for five minutes in Joyride. Does it feel smoother than before? Did anything vanish or look broken?
 3. In Settings, tap the version label five times to run the bench drive, and send a screenshot of the result card.
+4. Once, do the same and pick the long run: leave the phone unplugged on a table for 20 minutes, then send its result card.
 
 ---
 
@@ -70,7 +74,7 @@ One district, one hero car and three townsfolk at final quality, by day and by n
 - The bake (worker, cache, fallback), static shadow map, near map casters per tier, Poisson filter, fog v2, cloud shadows, one grade on every tier.
 - Patchwork Row complete: district palette, building upgrades, window boxes, awnings, laundry lines, rooftop clutter, Giant Yarn Ball, new street props on its streets.
 - Instanced pompom trees v2 with sway and shake.
-- Puddle Jumper v2 with the bunny driver: piping, appliqué, buttons, antenna wobble, horn bulb, dents, wheel squash, idle breathing.
+- Puddle Jumper v2 with its closed bubble cabin and quilted soft-top: piping, appliqué windows, buttons, antenna and streamer, horn bulb, dents, wheel squash, idle breathing.
 - Bunny, bear and cat v2: proportions, faces with EYE modes, outfits, LOD1, part animation with idle, walk, run, dive, tumble, dizzy, get up, wave, grumble and cheer; heads that follow the car.
 - Blob shadows; night light pools, glows, fixture light, siren light, window modes.
 - Effects: stuffing tufts, confetti, dust, skid stitches, exhaust, landing ring, hit pause, car and wall dents.
@@ -108,8 +112,8 @@ Everything else, to the standard the slice set.
 
 - All districts: Bobbin Heights (with the Spool Tower), Cotton Hollow, Button Square, the civic buildings, Pompom Park, Satin Bank, Fluff Fair, Quilt Hills.
 - Landmark upgrades: hall, fountain water, ferris wheel bulbs, water tower lettering.
-- All cars: Zippity, Sundae Supreme and Hot Dogger with drivers; rivals with random drivers; the Fuzz Cruiser; sedan, taxi, van, bus, mini and pickup with LOD1.
-- All nine species with outfits and LOD1; drivers for all species; ducks, pigeons and butterflies.
+- All cars: Zippity, Sundae Supreme and Hot Dogger with their closed cabins and streamers; rival colorways and numbers; car hops and dizzy stars; the Fuzz Cruiser; sedan, taxi, van, bus, mini and pickup with LOD1.
+- All nine species with outfits and LOD1; ducks, pigeons and butterflies.
 - All prop upgrades and the seven new props.
 - Nature: pines, blossom trees, hedges, water v2 with lily pads and foam, clouds, mountains.
 - Sunset rig; title shots; garage presentation; race start camera; checkpoint gates and banners.
@@ -143,7 +147,8 @@ Make it hold up on real phones for a long session.
 
 - Tune on the owner's phone and any reference phones; fix device-specific bugs.
 - Check the boot tier table against real results.
-- 20-minute thermal runs; memory checks; load time.
+- Long runs (20 minutes) on the owner's S25 Ultra at High and on any other phones; memory checks; load time.
+- On Android 15 and later, ask for 60 Hz on the WebView (05, section 5.12).
 - A Low charm-floor review; apply the cut list if any tier misses its target.
 
 ### Acceptance
@@ -152,7 +157,8 @@ Make it hold up on real phones for a long session.
 |---|---|
 | High and Medium bench | Median at most 16.7 ms; 99th percentile at most 25 ms |
 | Low bench | Median at most 16.7 ms, or a steady 30 fps cap with 99th percentile at most 40 ms |
-| 20-minute run | Median of the last 5 minutes at most 1.1 times the first 5 minutes |
+| 20-minute long run | Median of the last 5 minutes at most 1.1 times the first 5 minutes |
+| Owner's S25 Ultra, last 5 minutes of the long run at High | Median at most 16.7 ms, 99th percentile at most 25 ms, average pixel ratio 1.5 or more, no tier step-down |
 | Loading on the Medium reference or owner's phone | Cold at most 6 s, warm at most 4.5 s to the title |
 | Stability | No crash or reload in 30 minutes on the Low setting |
 

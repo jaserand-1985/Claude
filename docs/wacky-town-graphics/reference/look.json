@@ -41,7 +41,9 @@
       "carBody": [0.025, 0.96]
     },
     "furOutfitMinDeltaE": 18,
-    "carRoadMinDeltaE": 15
+    "carRoadMinDeltaE": 15,
+    "streamerColors": ["#fffaf0", "#f2c14e", "#e84a5f"],
+    "streamerMinDeltaE": 25
   },
   "districts": {
     "bobbinHeights": {
@@ -127,7 +129,8 @@
       "width": 2.1,
       "wheelRadius": 0.55,
       "wheelbase": 2.7,
-      "driver": "bunny",
+      "cabin": "bubble with a quilted soft-top",
+      "streamer": "ribbon under the antenna pompom",
       "budget": 6500
     },
     "zippy": {
@@ -138,7 +141,8 @@
       "wheelRadius": 0.55,
       "wheelRadiusRear": 0.58,
       "wheelbase": 2.84,
-      "driver": "cat",
+      "cabin": "low canopy, wraparound window",
+      "streamer": "twin ribbons from the wing tips",
       "budget": 6500
     },
     "sundae": {
@@ -148,7 +152,8 @@
       "width": 2.4,
       "wheelRadius": 0.58,
       "wheelbase": 3.6,
-      "driver": "bear",
+      "cabin": "closed cab, serving window with awning",
+      "streamer": "pennant beside the cone",
       "budget": 7100
     },
     "hotdog": {
@@ -158,7 +163,8 @@
       "width": 2.1,
       "wheelRadius": 0.55,
       "wheelbase": 3.1,
-      "driver": "dog",
+      "cabin": "dome at the back of the bun",
+      "streamer": "toothpick flag in the sausage",
       "budget": 6500
     },
     "fuzz": {
@@ -537,6 +543,27 @@
       "bloom": {"strength": 0.45, "radius": 0.6, "threshold": 0.85},
       "night": 1
     }
+  },
+  "devices": {
+    "ownerPhone": {
+      "name": "Galaxy S25 Ultra",
+      "gpu": "Adreno 830",
+      "memoryGB": 12,
+      "panel": [3120, 1440],
+      "shipsAt": [2340, 1080],
+      "cssViewportLandscape": [891, 412],
+      "devicePixelRatio": {"fhdPlus": 2.625, "qhdPlus": 3.5},
+      "refreshHz": [1, 120],
+      "tier": "high",
+      "harnessSize": [1782, 824],
+      "wildLifeExtreme": {"cool": [5900, 6200], "sustained": 3000, "throttleAfterMin": [3, 4]}
+    },
+    "examplePhones": {
+      "high": ["Galaxy S25 Ultra", "Galaxy S23", "Pixel 8"],
+      "medium": ["Galaxy A54", "Pixel 7a", "Pixel 6a"],
+      "low": ["Galaxy A15", "Galaxy A14", "Snapdragon 680 phones"]
+    },
+    "longRun": {"minutes": 20, "windowMinutes": 5, "medianMs": 16.7, "p99Ms": 25, "minAvgPixelRatio": 1.5, "maxLastToFirstRatio": 1.1}
   },
   "tiers": {
     "high": {

@@ -12,7 +12,7 @@
 
 | | High | Medium | Low |
 |---|---|---|---|
-| Example phones | Galaxy S23 (Adreno 740), Pixel 8 (Mali-G715) | Galaxy A54 (Mali-G68), Pixel 7a (Mali-G710), Pixel 6a | Galaxy A15 (Mali-G57), Galaxy A14 (Mali-G52), Snapdragon 680 phones (Adreno 610) |
+| Example phones | Galaxy S25 Ultra (Adreno 830; the owner's phone and the main test phone), Galaxy S23 (Adreno 740), Pixel 8 (Mali-G715) | Galaxy A54 (Mali-G68), Pixel 7a (Mali-G710), Pixel 6a | Galaxy A15 (Mali-G57), Galaxy A14 (Mali-G52), Snapdragon 680 phones (Adreno 610) |
 | Pixel ratio range (dynamic) | 1.3 to 2.0 | 1.0 to 1.5 | 0.75 to 1.0 |
 | Frame target | 60 | 60 | 60, falling back to a steady 30 |
 | Canvas antialias flag (fixed at boot) | off (MSAA in the composer target) | on | on |
@@ -45,6 +45,19 @@ Today the game has two tiers. Today's "high" maps to High and today's "low" to L
 | Canvas with MSAA 4x color and depth | 27 |
 | Sky reflection map and small targets | 8 |
 | **Total** | **about 90** |
+
+### The owner's phone: Galaxy S25 Ultra
+
+| | Value | What it means for the plan |
+|---|---|---|
+| Chip and GPU | Snapdragon 8 Elite for Galaxy, Adreno 830; 12 GB of memory | The boot table picks High (Adreno 8xx). Memory never binds: High's estimate is 350 MB |
+| Screen | 6.9 inches and 3120 x 1440, but it ships set to 2340 x 1080 (FHD+). The WebView sees 891 x 412 CSS pixels in landscape at a device pixel ratio of 2.625 (3.5 if the owner picks QHD+) | High renders at a pixel ratio of 1.3 to 2.0 and scales up to the screen. At 2.0 that is 1782 x 824, about three quarters of the default resolution in each direction, which the soft fabric look hides well |
+| Refresh | Adaptive, up to 120 Hz | The 60 fps cap (D21) and the 60 Hz request (5.12) |
+| Speed over time | 3DMark Wild Life Extreme scores about 5,900 to 6,200 on a cool phone. In a 20-minute stress test it throttles after 3 to 4 minutes and settles near 3,000, about 48 percent, the biggest drop among the phones in that test | Judge High after the phone has slowed (D23). Its sustained level is about 84 percent of a cool Galaxy S23 (3,566), the phone High's budgets were drawn for, so the budgets stay and the resolution controller covers the gap |
+| Camera hole | A punch-hole at the middle of the left or right edge in landscape | Today's safe-area insets already keep the HUD clear of it |
+| Viewport shape | 891 x 412 is 3 percent narrower than the harness's 915 x 412 | The shot harness also renders 1782 x 824 for framing and HUD checks |
+
+Do not raise the pixel ratio cap for this phone: the extra pixels would only bring the slowdown sooner. The values are in `reference/look.json` under `devices`.
 
 ## 5.3 What happens each frame
 
@@ -242,6 +255,8 @@ From the GPU name (`WEBGL_debug_renderer_info`), with device memory as a tie-bre
 | Adreno 7xx and 8xx; Immortalis; Mali-G710, G715, G720, G610, G615 with 8 GB or more | High |
 | Adreno 640 to 699; Mali-G68, G76, G77, G78; Mali-G710 class under 8 GB | Medium |
 | Adreno 5xx and 600 to 630; Mali-G57, G52, G51, G31 | Low |
+| Desktop GPUs in the browser copy (names with NVIDIA, AMD, Radeon, Intel Arc or Apple M) | High |
+| Apple GPU (Safari on iPhone, iPad and Mac) and Intel integrated graphics | Medium |
 | Unknown, masked or other | Medium with 6 GB or more, otherwise Low |
 
 The player can always override in Settings (Auto, High, Medium, Low), as today.
@@ -254,13 +269,16 @@ Exponential average of frame intervals (factor 0.1). Above 17.5 ms for 0.5 s: pi
 
 Frames render only when at least 16.2 ms (or 32.5 ms at the 30 cap) have passed since the last rendered frame, so 90 and 120 Hz phones do not double their heat (D21).
 
+On Android 15 and later, `MainActivity` also asks for 60 Hz on the WebView with `View.setRequestedFrameRate(60)`, so phones with adaptive refresh support can drop the screen to 60 Hz while the game runs. It is a hint the system may ignore; the cap above is the guarantee. The perf overlay shows the interval between animation frames, so the engineer can see whether the S25 Ultra honors it.
+
 ## 5.13 Measuring tools
 
 | Tool | What it does |
 |---|---|
 | Perf overlay `?perf=1` | Frame time average and 95th percentile, fps, draw calls and triangles (with `info.autoReset` off across all passes), current pixel ratio and tier, main-thread time for update and render, live particle and instance counts |
 | Bench drive `?bench=1` | The existing autopilot drives a fixed 60 s route (Patchwork Row, Bobbin Heights, Cotton Hollow, the bridge, the park) by day and again by night, then shows and logs JSON: median, 95th and 99th percentile frame time, hitches over 50 ms, average pixel ratio, tier changes. In the APK it is reachable by tapping the version label five times in Settings |
-| Shot harness `?shot=B03&tier=medium` | Deterministic scenes (fixed seed, fixed time, seeded random) for each bookmark in 03, section 3.16; `tools/shots.js` (new, built on `tools/play.js`) renders all bookmarks for all tiers at 1830 x 824 and writes a contact sheet HTML |
+| Long run `?bench=long` | The same route on a loop for 20 minutes, reporting each 5-minute window on its own. Run it unplugged, on a table, at the usual brightness. In the APK it is the second button on the bench card |
+| Shot harness `?shot=B03&tier=medium` | Deterministic scenes (fixed seed, fixed time, seeded random) for each bookmark in 03, section 3.16; `tools/shots.js` (new, built on `tools/play.js`) renders all bookmarks for all tiers at 1830 x 824, plus 1782 x 824 (the S25 Ultra's shape) for framing checks, and writes a contact sheet HTML |
 | Shimmer score | In the harness: 30-frame slow dolly at B03, temporal Laplacian energy beyond 40 m (02, section 2.1) |
 | Asset viewer `dev/assets.html` | Every registry asset at every LOD on a turntable, vertex counts against budgets |
 | Shader cost | Mali Offline Compiler on dumped sources (5.4) |

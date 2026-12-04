@@ -17,7 +17,7 @@ Out of scope: game rules, modes, controls, sound and the menu screens. They stay
 ## Assumptions
 
 1. **The baseline is the code as it stands** at `7131ccb`: modes, physics, AI, UI and sound are kept. Visual systems are upgraded in place, module by module.
-2. **Android phones are the target**, in landscape, through Capacitor's system WebView with WebGL2. Desktop browsers are for development only.
+2. **Android phones are the target**, in landscape, through Capacitor's system WebView with WebGL2. The owner plays on a Galaxy S25 Ultra, which is the main test phone. The browser copy of the game (`tools/make_web.py`, hosted as a claude.ai Artifact) must keep loading and gets a sensible tier, but it is not tuned for.
 3. **The stack stays:** three.js r170 `WebGLRenderer`, plain ES modules, no build step, and procedural art. The only binary assets remain the two fonts.
 4. **"Unreal 5 graphics" means the look, not the engine.** Candidly, a phone WebView cannot run real-time global illumination or film-density geometry. We get the look (soft light, deep shadows, rich fabric, atmosphere, depth of field) by baking what does not move, faking what is expensive, and spending real-time effort only near the camera.
 5. **One engineer builds it**, milestone by milestone, with an owner review at the end of each milestone (plain-language checklists in [08-milestones.md](08-milestones.md)).
@@ -26,10 +26,17 @@ Out of scope: game rules, modes, controls, sound and the menu screens. They stay
 
 ## Questions for the owner
 
-Work starts on the recommended answer without waiting. Each answer can change the plan later at little cost.
+Each answer can change the plan later at little cost.
 
-1. **Which phone do you play on?** It becomes the main test phone, and its graphics level (Medium unless it is a recent flagship) is the one we tune hardest.
-2. **Should the player cars show their plush drivers?** Recommended: yes. The Puddle Jumper, Hot Dogger and Zippity become open-top cars with a bunny, a dog and a cat at the wheel, and the Sundae Supreme gets open cab windows with a bear inside. Drivers steer, lean, flap their ears and cheer.
+### Answered on 4 December 2026
+
+1. **Which phone do you play on?** A Galaxy S25 Ultra. It lands on High, so High is the tier tuned hardest, and it is tuned for the phone as it runs after 15 minutes of play, when it has slowed to about half its starting GPU speed, not for the first few minutes ([05, section 5.2](05-rendering-pipeline.md#the-owners-phone-galaxy-s25-ultra), D23).
+2. **Should the cars show drivers?** No. Cabins stay closed with felt appliqué windows, as today. Each player car gets a felt streamer that shows speed and turns from behind, and cars hop to cheer and see dizzy stars after big crashes (D22). If a driver is ever shown, it is a plush animal built with the townsfolk builder.
+
+### Still open
+
+Work continues on the recommended answer without waiting.
+
 3. **Can the roads change from corduroy to dark tweed felt with sewn-on lane markings?** Recommended: yes. Corduroy roads shimmer at a distance and read as a rubber mat. Corduroy stays on tyres, bumpers and the bridge deck.
 4. **Are these the right four new townsfolk: dog, duck, sheep and mouse?** They join today's bear, bunny, cat, frog and pig. Swap any for an animal you prefer.
 5. **Keep three fixed times of day, or add a slow day-to-night cycle in Joyride?** Recommended: keep the three presets now. A cycle can come after milestone 5, because the baked shadows would need refreshing every couple of minutes.
@@ -102,7 +109,8 @@ One choice everywhere. Rejected alternatives get one line each.
 | D19 | Fabric textures stay procedural, generated in a worker and cached. | Shipping PNG or KTX2 textures: app size, and the procedural pipeline already works. |
 | D20 | Particles stay instanced meshes with new shapes. | GPU particles by transform feedback: not exposed by three.js r170. |
 | D21 | Frame rate capped at 60 on every phone, with dynamic resolution. | Running at 90 or 120 Hz: double the heat for little gain in a chase-camera game. |
-| D22 | Cars have no faces; character comes from drivers and accessories. | Eyes on cars: too close to well-known film designs. |
+| D22 | Cars have no faces and no visible drivers (the owner's answer to question 2); character comes from shape, accessories, felt streamers and motion. | Eyes on cars: too close to well-known film designs. Visible drivers: the owner sees no need, and they cost about 1,200 vertices and a draw call per car. |
+| D23 | Tune High on the owner's Galaxy S25 Ultra at its sustained speed (the last 5 minutes of a 20-minute run), with the pixel ratio cap kept at 2.0. | Tuning on the first minutes: the phone halves its GPU speed after 3 to 4 minutes, so the look would not hold. A higher pixel ratio cap for this phone: more heat, so the slowdown comes sooner. A fourth tier for flagships: one more look to maintain for one phone. |
 
 ## Glossary
 

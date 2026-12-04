@@ -15,14 +15,14 @@ Juice is the feedback that makes every action feel soft, bouncy and satisfying. 
 
 | Event | What you see | Numbers | Tier | Status |
 |---|---|---|---|---|
-| Parked | Car breathes; driver looks around | Body scale y plus or minus 1.5 percent at 1.1 Hz; driver head turn every 3 to 5 s | all | new |
+| Parked | Car breathes; the streamer hangs and stirs | Body scale y plus or minus 1.5 percent at 1.1 Hz; streamer sways plus or minus 8 degrees at 0.4 Hz | all | new |
 | Throttle from rest | Rear squats, exhaust puffs | Existing pitch spring; 3 puffs per second while throttle over 0.5 and speed under 12 m/s, size 0.2 to 0.35, life 0.7 s, `#e8e4dc` | all (L: 1.5 per s) | tune, new |
-| Cornering | Body rolls, driver leans the other way | Existing roll; driver roll 1.5 times the car's, opposite | all | keep, new |
+| Cornering | Body rolls; antenna, streamer and scoops swing out | Existing roll; accessories lag on the wobble spring (03, section 3.10) | all | keep, new |
 | Drift | Cotton tyre smoke and dashed stitch skid marks | Smoke as today; skid segments 0.25 wide, stitch dash pattern, `#2a2d43` at 45 percent, fading over 12 s | all, caps by tier | keep, new |
 | High speed | Yarn speed streaks at the screen edges; field of view widens | 6 to 14 streaks above 28 m/s, 2 to 4 m long, opacity 0.25; FOV as today (+9) | H, M | new, keep |
 | Boost | Rainbow yarn trails from both taillights; body stretches | 40-segment ribbons lasting 0.6 s; body scale z 1.06 for 0.3 s; FOV +6 (existing) | all (L: one trail) | new |
 | Honk | Horn bulb squeezes, car squashes, felt music notes pop out; nearby townsfolk react | Bulb scale 0.6 for 0.12 s; body squash 6 percent; 2 or 3 notes rising 1 m over 0.8 s; wave (60 percent) within 15 m, grumble if you are on the sidewalk | all | new |
-| Ears and scarves | Driver's ears, scarf ends, paper hat stream back | Spring lag; ears back up to 70 degrees at top speed | all | new |
+| Streamers | Each player car's streamer bends back and flutters with speed | Up to 70 degrees back at top speed; a wave runs to the tail at 2 + 0.15 x speed (m/s) Hz, amplitude 0.04 m | all | new |
 | Take-off from a ramp | Wheels droop, camera hangs back | Wheels drop 0.12 m; camera distance +2 m over 0.4 s | all | new |
 | Landing | Body squash (existing), wheels squish, cotton dust ring, camera dips | Wheel scale y 0.8 for 0.12 s; 10 puffs in a ring (today 6); camera dips 0.25 m, back in 0.3 s | all | tune, new |
 | Big air in Joyride | Short slow motion at the top of the arc with an "AIR!" pop | Air time 1.2 s or more: time scale 0.6 for 0.25 s at the apex; never in races | all | new (cuttable) |
@@ -40,7 +40,7 @@ Juice is the feedback that makes every action feel soft, bouncy and satisfying. 
 | Very big hit | A loose thread dangles from the dent | Impulse over 18: a 0.5 m, 6-segment thread swinging for 6 s | H, M | new |
 | Car against car | Both bodies squash and dent; felt stars burst | Existing squash; 4 to 6 stars over impulse 10 | all | tune, new |
 | Car against a building | The wall pushes in and springs back | World dent radius 1.2 to 2.5 m, depth up to 0.35 m, back over 1.5 s; at most 4 at once | all | new |
-| Driver after a big crash | Spiral eyes, head circles | 1.5 s after impacts over 14 | all | new |
+| Car after a big crash | Three felt stars circle the roof; the antenna or streamer droops, then springs back | 1.5 s after impacts over 14; `fx.star` orbit 0.6 m above the roof, one turn per second | all | new |
 | Traffic knocked loose | Spins (existing), dazed stars (existing), steam puffs | 3 grey puffs from the hood | all | keep, new |
 
 ## 6.3 Props
@@ -85,9 +85,9 @@ Juice is the feedback that makes every action feel soft, bouncy and satisfying. 
 | Golden button collected | Pop, 12 gold felt stars, gold thread ring, rising score number | Scale 1 to 1.4 to 0 over 0.18 s; ring 0 to 3 m over 0.3 s; number rises 1.2 m and fades over 0.6 s | all | new |
 | Combo up | HUD multiplier bounces | Scale 1.25 back to 1 over 0.25 s | all | new |
 | Race countdown | Felt numbers 3, 2, 1 drop onto the road ahead and squash | One per second, squash 0.6 on landing | all | new |
-| Checkpoint gate | Felt banner arch with pompom pillars; wobbles and fires confetti when passed | 40 confetti; arch spring 0.6 s | all | new |
-| Finish | Bigger burst, pillars jiggle, banner flaps; driver cheers | 120 confetti | all | new |
-| Rival overtakes you | Rival driver cheers | 0.8 s | all | new |
+| Checkpoint gate | Felt banner arch with pompom pillars; wobbles and fires confetti when passed; your car hops | 40 confetti; arch spring 0.6 s; hop 0.25 m | all | new |
+| Finish | Bigger burst, pillars jiggle, banner flaps; your car hops | 120 confetti; hop 0.25 m | all | new |
+| Rival overtakes you | The rival hops and squeezes its horn bulb | Hop 0.25 m; bulb squeeze 0.12 s | all | new |
 | Fuzz chase starts | "Uh oh, the Fuzz!" (existing), siren light sweeps the street | Siren pools and the shader siren light at 3 Hz | all | keep, new |
 | Fuzz stars in the HUD | Each star stitches in with a needle | 0.4 s per star | all | new |
 | Busted | Cruisers squash-bounce; "BUSTED!" felt banner stitches in from the top | Banner 0.6 s | all | new |

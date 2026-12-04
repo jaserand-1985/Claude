@@ -4,22 +4,22 @@
 
 Fluffington is a toy town sewn from felt, fleece, corduroy, knit and tweed, and the game shows it the way a macro photograph shows a handmade model on a table: a warm key light, deep soft contact shadows, a cool sky fill, a fuzzy bright rim on every edge, a slightly blurred far distance, and colors a touch richer than life. Everything looks touchable. You can see the nap of felt, the ridges of corduroy, the dimple where a seam pulls the stuffing in, the stitches holding it together, and the piping cord running along the edges. Nothing is hard or glossy except buttons, vinyl lamps and the satin river.
 
-The cars are stuffed toys first and cars second: chunky, rounded, with button wheels and piped seams, and plush animal drivers whose ears flap in the wind. The townsfolk are plush animals with big heads, button eyes and little outfits, who waddle, wave, grumble and dive out of the way. The town is a quilt of districts, each with its own colors and its own landmark you can steer by.
+The cars are stuffed toys first and cars second: chunky, rounded, with button wheels, piped seams, closed bubble cabins with felt windows, and a felt streamer that flutters behind them at speed. The townsfolk are plush animals with big heads, button eyes and little outfits, who waddle, wave, grumble and dive out of the way. The town is a quilt of districts, each with its own colors and its own landmark you can steer by.
 
 ## What the player sees and feels
 
-- **Day, Patchwork Row.** You pull away from the curb in the Puddle Jumper. The bunny driver's ears stream back. Awnings with pompom fringes line the street, and the felt walls have piped corners, curtained windows and a few hand-sewn patches. Townsfolk in scarves and beanies wander the pavement. Far down the street the Spool Tower rises out of a soft blue haze.
+- **Day, Patchwork Row.** You pull away from the curb in the Puddle Jumper. The yellow ribbon under its antenna pompom streams back and flutters. Awnings with pompom fringes line the street, and the felt walls have piped corners, curtained windows and a few hand-sewn patches. Townsfolk in scarves and beanies wander the pavement. Far down the street the Spool Tower rises out of a soft blue haze.
 - **Sunset, the river jump.** Long warm shadows stretch across the tweed road. You hit the striped ramp, the camera drops back, and the car hangs over the satin river with sun glinting off the ripples. You land with a squash, the wheels squish, and a ring of cotton puffs blows out.
 - **Night, a Fuzz chase.** Shop windows glow behind curtains. Street lamps throw warm pools on the road. Red and blue siren light sweeps across walls and townsfolk as the cruisers close in. A hard turn leaves dashed stitch marks on the road.
-- **A crash.** You clip a lamp post. The game freezes for a heartbeat, the post spins away trailing stuffing, the lamp pops with a spark, and your car's side dents in, then springs back out with a wobble. A loose thread dangles from the dent for a few seconds.
+- **A crash.** You clip a lamp post. The game freezes for a heartbeat, the post spins away trailing stuffing, the lamp pops with a spark, and your car's side dents in, then springs back out with a wobble while three felt stars circle its roof. A loose thread dangles from the dent for a few seconds.
 
 ## What changes from today
 
 | Area | Today | After this plan |
 |---|---|---|
 | Car bodies | Rounded fleece shapes that read a little like plastic; flat window patches | Minky fabric with a velvety rim, piped seams on every body edge, appliqué windows with stitched borders and a felt shine, button headlights with thread crosses, decal patches |
-| Drivers | None visible | Plush animal drivers in the player cars and rivals, animated: steering, leaning, ears and scarves flapping, cheering, dizzy after big crashes |
-| Car life | Squash, pitch and roll on springs | Plus idle breathing, wobbling antennas and ice-cream scoops, a squeezable horn bulb, dents that spring back, exhaust puffs, stitch skid marks |
+| Drivers | None visible | Still none, by the owner's choice: cabins stay closed, with appliqué windows. Each player car carries a felt streamer that shows speed and turns from behind; cars hop to cheer and see dizzy stars after big crashes |
+| Car life | Squash, pitch and roll on springs | Plus idle breathing, wobbling antennas and ice-cream scoops, fluttering streamers, a squeezable horn bulb, dents that spring back, exhaust puffs, stitch skid marks |
 | Townsfolk | 5 species of simple dolls, rigid, a body roll while walking | 9 species with chibi proportions, button eyes with highlights, muzzles and cheeks, 8 outfit pieces, and a full set of body-part animations (walk, run, wave, grumble, cheer, dive, tumble, dizzy, get up, sit) |
 | Critters | None (the pond ducks are declared in code but never built) | Pond ducks, rooftop pigeons that scatter, park butterflies |
 | Buildings | Boxes with large quilting and flat window rectangles | Piped corners, inset windows with curtains and sills, window boxes, patches, kick plates, rooftop clutter, chimney smoke, laundry lines, district color schemes |
@@ -36,7 +36,7 @@ The cars are stuffed toys first and cars second: chunky, rounded, with button wh
 
 1. **Touchable.** Every surface reads as a specific fabric at arm's length: you could name it. Test: in the 6 m close-up shot, a viewer can tell felt from fleece from knit from tweed.
 2. **Soft light, crisp shapes.** Light and shadow are soft; silhouettes, roads and hazards are crisp. Test: shadows have visible penumbras, but road edges, cars and townsfolk stay sharp at 60 m.
-3. **Alive.** Nothing is ever completely still: trees sway, townsfolk blink, drivers bob, smoke curls, clouds drift. Test: in a 10 s shot with the car parked, at least 8 things move.
+3. **Alive.** Nothing is ever completely still: trees sway, townsfolk blink, streamers flutter, smoke curls, clouds drift. Test: in a 10 s shot with the car parked, at least 8 things move.
 4. **Readable at full speed.** The look never costs the game. Test: at top speed, a new player can always see the road ahead, oncoming traffic, golden buttons and the Fuzz.
 
 ## What "Unreal 5 graphics" means here

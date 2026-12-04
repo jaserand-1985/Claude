@@ -193,25 +193,29 @@ Sky additions: a felt sun disc with stitched rays (day and sunset), a felt cresc
 | Tyre outer face past body side | 0.13 |
 | Body bottom height | 0.50 to 0.55 |
 | Body corner radius | at least 40 percent of body height |
-| Cabin or cockpit width | 0.86 of body width |
+| Cabin width | 0.86 of body width |
 | Cabin corner radius | at least 45 percent of cabin height |
 | Overall height | 2.0 to 2.4 (Sundae to the cherry: 7.0) |
 
 ### Player cars
 
-| Car | Length x width | Wheelbase | Cockpit | Driver | Signature pieces |
+No car shows a driver (question 2, D22). Cabins stay closed, as today, with appliqué windows on every side, so windows read as part of the toy rather than as glass to look through.
+
+| Car | Length x width | Wheelbase | Cabin | Streamer | Signature pieces |
 |---|---|---|---|---|---|
-| Puddle Jumper | 4.2 x 2.1 | 2.70 | Open tub with a rolled cord rim and a felt-framed windshield | Bunny; ears stream back with speed | Whip antenna with a yellow pompom (wobbles), daisy appliqué on doors, horn bulb |
-| Zippity | 4.4 x 2.2 | 2.84 | Low open roadster cockpit | Cat in felt goggles with a scarf whose ends trail | White racing stripes with stitched edges, lightning-bolt appliqué, felt rear wing, horn bulb |
-| Sundae Supreme | 5.4 x 2.4 | 3.60 | Cab built as an open frame (four pillars and a roof) | Bear in a paper hat | Knit cone with three terry scoops and a vinyl cherry (scoops jiggle), sprinkle dots, horn bulb |
-| Hot Dogger | 4.8 x 2.1 | 3.10 | Open seat at the back of the bun | Dog; floppy ears flap | Fleece sausage, yarn mustard zigzag (puffier), horn bulb |
+| Puddle Jumper | 4.2 x 2.1 | 2.70 | Bubble cabin with a quilted soft-top held down by 4 buttons | Ribbon tied under the antenna pompom | Whip antenna with a yellow pompom (wobbles), daisy appliqué on doors, horn bulb |
+| Zippity | 4.4 x 2.2 | 2.84 | Low canopy set back, one wraparound window with a piped frame | Twin ribbons from the wing tips | White racing stripes with stitched edges, lightning-bolt appliqué, felt rear wing, horn bulb |
+| Sundae Supreme | 5.4 x 2.4 | 3.60 | Closed cab at the front with a big windshield; the side serving window gets a striped felt awning | Pennant on a short pole beside the cone | Knit cone with three terry scoops and a vinyl cherry (scoops jiggle), sprinkle dots, horn bulb |
+| Hot Dogger | 4.8 x 2.1 | 3.10 | Small dome cabin at the back of the bun (today's position) | Toothpick flag stuck in the sausage | Fleece sausage, yarn mustard zigzag (puffier), horn bulb |
+
+Streamers do the job drivers' ears would have done: they show speed and turns from behind. Ribbons are 0.6 m long and 0.08 m wide with a pinked tail; pennants and flags are 0.45 m triangles. A streamer's color is whichever of cream `#fffaf0`, gold `#f2c14e` and red `#e84a5f` differs most from the body color, so it never disappears into its own car (`reference/check_look.mjs` checks every body color).
 
 ### The Fuzz and traffic
 
 | Car | Length x width | Wheel radius | Cabin | Details |
 |---|---|---|---|---|
-| Fuzz Cruiser | 4.5 x 2.15 | 0.50 | Closed, felt windows with a driver silhouette | Siren domes, star door badges, "FUZZ" door patches, blue piping |
-| Sedan | 4.4 x 2.1 | 0.46 | Closed, silhouettes in 70 percent | |
+| Fuzz Cruiser | 4.5 x 2.15 | 0.50 | Closed, felt windows | Siren domes, star door badges, "FUZZ" door patches, blue piping |
+| Sedan | 4.4 x 2.1 | 0.46 | Closed | |
 | Taxi | 4.4 x 2.1 | 0.46 | Closed | Roof sign "TAXI" from the sign atlas, checker band |
 | Van | 4.8 x 2.2 | 0.48 | Closed, tall | Side patch with a shop name from the sign atlas (delivery van) |
 | Bus | 8.4 x 2.5 | 0.52 | Window band | Destination sign "LOOP" |
@@ -225,6 +229,8 @@ Sky additions: a felt sun disc with stitched rays (day and sunset), a felt cresc
 | Body | FLEECE, body color | Piping on beltline, wheel arches and cabin base; stitched elsewhere |
 | Lower sides and under-tray | FELT `#2a2d43` | stitched |
 | Windows | FELT appliqué `#cfe9f5`, two shine stripes in `#fffaf0` (8 and 4 cm, tilted 12 degrees) | stitched border |
+| Soft-top roofs (player cars) | Quilted FLEECE in the body color, 4 VINYL tufting buttons in the hubcap color | piped edge |
+| Streamers | FELT, color by the streamer rule above, pinked tail | stitched edge |
 | Headlights | VINYL button `#fff8dc`, 4 holes, red thread cross, silver felt ring `#cfd2dc` | none |
 | Taillights | VINYL `#ff4a3a`, 2 holes | none |
 | Bumpers | CORD `#f4efe6` rolls | crease |
@@ -237,8 +243,8 @@ Sky additions: a felt sun disc with stitched rays (day and sunset), a felt cresc
 
 | Car | LOD0 | LOD1 (beyond) |
 |---|---|---|
-| Player car (body + 4 wheels + driver) | 6,500 vertices (Sundae Supreme 7,100, for the cone) | none, always near |
-| Rivals and Fuzz | 6,500 | 1,600 beyond 45 m (no driver detail, no piping) |
+| Player car (body, cabin, streamer, 4 wheels) | 6,500 vertices (Sundae Supreme 7,100, for the cone) | none, always near |
+| Rivals and Fuzz | 6,500 | 1,600 beyond 45 m (no streamer, no piping) |
 | Traffic | 2,600 | 900 beyond 40 m |
 
 ## 3.7 Townsfolk
@@ -306,7 +312,7 @@ At most one hat (bits 2 to 4) and one bag (bits 5 and 6). The shirt is always th
 - Per instance: fur hue plus or minus 4 degrees and value plus or minus 5 percent, height scale 0.9 to 1.1, walk speed 1.05 to 1.65 m/s (as today), head tilt plus or minus 6 degrees.
 - LOD0 at most 1,400 vertices with every outfit piece; LOD1 at most 350 (body, head, species hook, eyes as pattern) beyond 45 m.
 - Drawn within 130 m (High), 110 m (Medium), 90 m (Low).
-- Drivers reuse the head, torso, arms and ears at 0.85 scale, seated with the torso tilted back 10 degrees and paws on a felt steering wheel (a navy torus of radius 0.18).
+- No townsperson is shown driving (question 2). If a driver is ever needed, for example in a later garage or podium shot, build it from these species at 0.85 scale, seated: plush, like everyone else.
 
 ## 3.8 Critters
 
@@ -390,23 +396,14 @@ Today's props stay (lamp, hydrant, mailbox, bin, news box, bench, fence, rail, p
 | Wheel spin and steer | Existing | Keep |
 | Idle breathing | Body scale y plus or minus 1.5 percent at 1.1 Hz below 0.5 m/s | New |
 | Wheel squash on landing | Wheel scale y 0.8 for 0.12 s on landings above 6 m/s | New |
-| Accessory wobble | Antennas, scoops, wings, scarf ends: a spring (stiffness 60, damping 6) driven by car acceleration, applied in the vertex shader by a per-vertex weight | New |
+| Accessory wobble | Antennas, scoops, wings, streamers: a spring (stiffness 60, damping 6) driven by car acceleration, applied in the vertex shader by a per-vertex weight | New |
+| Streamer flutter | Bends back with speed, up to 70 degrees at top speed; a wave runs to the tail at 2 + 0.15 x speed (m/s) Hz with amplitude 0.04 m; when parked it hangs and stirs plus or minus 8 degrees at 0.4 Hz | New |
 | Dents | Up to 4 per player, rival and Fuzz car (1 on traffic): depth clamp(impulse x 0.012, 0.04, 0.22) m, radius 0.6 to 1.0; spring back with overshoot to 20 percent outward at 0.25 s, settled by 1.2 s (spring at 14 radians per second, damping ratio 0.35) | New |
 | Horn squeeze | Horn bulb scale 0.6 for 0.12 s; body squash 6 percent | New |
+| Hop | A 0.25 m bounce of the body mesh (visual only, physics unchanged), squash 10 percent on landing; your car at checkpoints and the finish, a rival when it overtakes you | New |
+| Dizzy | Three `fx.star` circle 0.6 m above the roof, one turn per second, for 1.5 s after impacts above 14; the antenna or streamer droops, then springs back | New |
 | Boost stretch | Body scale z 1.06 for 0.3 s | New |
 | Wheel speed blur | Above 18 radians per second, hubcap holes blend into a radial blur pattern | New |
-
-### Drivers
-
-| Animation | Spec |
-|---|---|
-| Steer | Arms rotate with steering, up to 35 degrees |
-| Lean | Torso rolls opposite to car roll, 1.5 times as much |
-| Bounce | Follows body squash with a 60 ms lag |
-| Ears, scarf, paper hat | Spring lag behind car motion; ears stream back by up to 70 degrees at top speed |
-| Look back | When the Fuzz is within 25 m behind, the head turns back every 3 s for 0.6 s |
-| Cheer | Both arms up for 0.8 s at a checkpoint, golden button or overtake |
-| Dizzy | Head circles and spiral eyes for 1.5 s after impacts above 14 |
 
 ### Townsfolk clips
 
@@ -476,7 +473,7 @@ Special cameras:
 | Camera | Spec |
 |---|---|
 | Title | A slow orbit (today) becomes four 8 s shots of landmarks with depth blur on High: Spool Tower, Button Square, the River Jump, Fluff Fair |
-| Garage | Today's turntable with the off-center view; the car breathes, the driver waves when you change color |
+| Garage | Today's turntable with the off-center view; the car breathes, and shakes itself like a wet dog for 0.4 s when you change its color |
 | Race start | Starts low beside the car, swings to the chase position during the 2.5 s countdown |
 | Jump | On air time above 0.6 s, distance grows 2 m over 0.4 s, then returns |
 | Results | Today's orbit around the car |

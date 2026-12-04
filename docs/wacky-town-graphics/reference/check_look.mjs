@@ -1,6 +1,7 @@
 // Checks look.json against the plan's color and budget rules and lists color pairs to avoid.
 // Usage: node docs/wacky-town-graphics/reference/check_look.mjs [path/to/look.json]
-// Exit code 1 if a hard rule fails (bad hex, a color outside its luminance band, inconsistent tiers).
+// Exit code 1 if a hard rule fails (bad hex, a color outside its luminance band, a streamer that would
+// vanish into its car, inconsistent tiers or device settings).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -69,11 +70,23 @@ for (const sp of Object.keys(look.townsfolk.species)) {
   if (usable < 6) errors.push(`townsfolk.${sp}: only ${usable} outfit colors differ enough from the fur`);
 }
 
-// ---- 5. car bodies against the road (warning only: piping, lights and the driver also separate them)
+// ---- 5. car bodies against the road (warning only: piping, lights and the streamer also separate them)
 for (const [name, c] of Object.entries(look.cars)) for (const h of c.colors) {
   const dE = deltaE(h, look.road.base);
   if (dE < look.rules.carRoadMinDeltaE) warnings.push(`cars.${name} ${h} is close to the road (deltaE ${dE.toFixed(1)}): keep its piping cream and its lights bright`);
 }
+
+// ---- 5b. streamers: the best of the streamer colors must stand out from every body color of its car
+let weakest = null;
+for (const [name, c] of Object.entries(look.cars)) {
+  if (!c.streamer) continue;
+  for (const h of c.colors) {
+    const best = Math.max(...look.rules.streamerColors.map((s) => deltaE(h, s)));
+    if (best < look.rules.streamerMinDeltaE) errors.push(`cars.${name} ${h}: no streamer color differs enough (best deltaE ${best.toFixed(1)})`);
+    if (!weakest || best < weakest[2]) weakest = [name, h, best];
+  }
+}
+if (weakest) info.push(`streamers: weakest contrast is ${weakest[0]} ${weakest[1]} at deltaE ${weakest[2].toFixed(1)} (minimum ${look.rules.streamerMinDeltaE})`);
 
 // ---- 6. light rigs: report sun elevation
 for (const [name, r] of Object.entries(look.lightRigs)) {
@@ -88,6 +101,15 @@ for (const key of ['drawCalls', 'triangles', 'gpuMB']) {
 }
 for (const key of ['townsfolk', 'traffic', 'lod0Radius', 'far']) {
   for (let i = 1; i < order.length; i++) if (T[order[i]][key] > T[order[i - 1]][key]) errors.push(`tiers.${order[i]}.${key} is larger than ${order[i - 1]}'s`);
+}
+
+// ---- 7b. the owner's phone: its tier exists and the long-run pixel ratio floor fits that tier
+const own = look.devices && look.devices.ownerPhone;
+if (own) {
+  const t = look.tiers[own.tier], run = look.devices.longRun;
+  if (!t) errors.push(`devices.ownerPhone.tier "${own.tier}" is not a tier`);
+  else if (run.minAvgPixelRatio < t.dpr[0] || run.minAvgPixelRatio > t.dpr[1]) errors.push(`devices.longRun.minAvgPixelRatio ${run.minAvgPixelRatio} is outside ${own.tier}'s pixel ratio range`);
+  else info.push(`owner's phone: ${own.name} on ${own.tier}, judged on minutes ${run.minutes - run.windowMinutes} to ${run.minutes} of the long run`);
 }
 
 // ---- 8. fabrics: ids 0..n-1 in order

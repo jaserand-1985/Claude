@@ -155,15 +155,15 @@ A toy that is too soft stops reading as a car; a car that is too clean reads as 
 1. **Toy proportions:** wheels 0.55 m radius on player cars (today 0.46), short overhangs, bubble cabins with corner radii at least 45 percent of their height, tyres sticking out 0.13 m past the body.
 2. **Plush material:** minky fleece with a tight, bright velvet rim (sheen roughness 0.38) and full fuzz.
 3. **Piping on every body edge** in a trim color: the line that says "sewn" from any angle, especially from behind.
-4. **Car cues kept high-contrast:** pale appliqué windows with a white felt shine stripe, big button lights, dark tyres, cream bumper rolls. The rear view always shows taillights, bumper and the driver.
-5. **Drivers:** visible plush animals in player and rival cars (question 2).
+4. **Car cues kept high-contrast:** pale appliqué windows with a white felt shine stripe, big button lights, dark tyres, cream bumper rolls. The rear view always shows taillights, bumper, the rear window and the streamer.
+5. **Character without drivers:** the owner chose closed cabins (question 2), so each player car carries a felt streamer that shows speed and turns from behind, cars hop to cheer, and dizzy stars circle the roof after big crashes.
 6. **Alive while still:** idle breathing, wobbling antennas and scoops, horn-bulb squeeze.
 7. **Soft body:** dents pushed into the body on impact that overshoot outward and spring back (up to 4 at once on player, rival and Fuzz cars; 1 on traffic), alongside today's squash, pitch and roll springs.
 8. **Shell fuzz on High:** the player car gets one extra shell 8 mm out with noise-cut alpha to coverage, softening its silhouette.
 
 ### Cost
 
-Player car at most 6,500 vertices including driver and wheels (7,100 for the Sundae Supreme's cone), in 3 draws: body, wheels, driver; traffic models at most 2,600. Dents add about 20 vertex-shader instructions.
+Player car at most 6,500 vertices including cabin, streamer and wheels (7,100 for the Sundae Supreme's cone), in 2 draws: body and wheels; traffic models at most 2,600. Leaving out drivers saves about 1,200 vertices and one draw per player and rival car. Dents add about 20 vertex-shader instructions.
 
 ### Proof
 

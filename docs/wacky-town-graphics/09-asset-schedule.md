@@ -27,34 +27,32 @@ Assets are built in six batches, in this order. Effort is in work days for one e
 | 3 | Bake worker and cache; static shadow map; near map casters; Poisson filter; fog v2; cloud shadows; one grade on every tier | 3.0 | 1 |
 | 4 | Patchwork Row: district palette, `bld.shop`, `bld.tower`, `bld.house` upgrades, `det.windowbox`, `det.awning`, `det.laundry`, `det.sign`, `det.signlamp`, rooftop clutter, `lm.yarnball`, `prop.busstop`, `prop.streetsign`, `prop.meter` | 2.5 | 2, 3 |
 | 5 | `nat.tree.pom.a`, `.b`, `.c` with sway and shake | 0.5 | 1 |
-| 6 | `car.jumper` v2, `car.wheel.player`, `car.hornbulb`, `driver.bunny`, dents, wobble | 2.0 | 1, 8 |
+| 6 | `car.jumper` v2 with cabin and soft-top, `car.wheel.player`, `car.hornbulb`, `car.streamer`, dents, wobble | 2.0 | 1, 8 |
 | 7 | Part animation system; `ped.bunny`, `ped.bear`, `ped.cat` v2 with outfits and LOD1; head tracking | 2.5 | 1 |
 | 8 | Night: `fx.pool`, `fx.glow`, fixture light, siren light, window modes | 0.5 | 3 |
 | 9 | Effects: `fx.stuffing`, `fx.dust`, `fx.confetti`, `fx.skid`, `fx.exhaust`, landing ring, hit pause, wall dents, `fx.blob` | 0.5 | 6, 7 |
 
-Item 7 comes before item 6 in practice, because drivers reuse the townsfolk rig.
-
-### A2: cars (M3, 5 days)
+### A2: cars (M3, 5.25 days)
 
 | Order | Item | Days |
 |---|---|---|
-| 1 | `car.zippy` with `driver.cat` (goggles, trailing scarf) | 1.0 |
-| 2 | `car.sundae` with `driver.bear` (paper hat), jiggling scoops | 1.0 |
-| 3 | `car.hotdog` with `driver.dog` | 0.75 |
-| 4 | `car.fuzz` with FUZZ decals and silhouettes | 0.5 |
+| 1 | `car.zippy` with its canopy and twin ribbons | 1.0 |
+| 2 | `car.sundae` with its closed cab, serving awning, jiggling scoops and pennant | 1.0 |
+| 3 | `car.hotdog` with its dome cabin and toothpick flag | 0.75 |
+| 4 | `car.fuzz` with FUZZ decals | 0.5 |
 | 5 | `car.sedan`, `car.taxi`, `car.van`, `car.bus` upgrades with LOD1 | 0.75 |
 | 6 | `car.mini`, `car.pickup` with cargo variants | 0.75 |
-| 7 | Rival drivers (random species) and number decals | 0.25 |
+| 7 | Rival colorways and number decals | 0.25 |
+| 8 | Car reactions: hops, dizzy stars, the garage shake | 0.25 |
 
-### A3: townsfolk and critters (M3, 4 days)
+### A3: townsfolk and critters (M3, 3.75 days)
 
 | Order | Item | Days |
 |---|---|---|
 | 1 | `ped.frog`, `ped.pig` upgrades | 0.75 |
 | 2 | `ped.dog`, `ped.duck`, `ped.sheep`, `ped.mouse` | 2.0 |
 | 3 | All outfit pieces fitted to every species | 0.25 |
-| 4 | Drivers for every species | 0.25 |
-| 5 | `critter.duck`, `critter.pigeon`, `critter.butterfly` with their behaviors | 0.75 |
+| 4 | `critter.duck`, `critter.pigeon`, `critter.butterfly` with their behaviors | 0.75 |
 
 ### A4: the rest of the town (M3, 9 days)
 

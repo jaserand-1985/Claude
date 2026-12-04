@@ -17,7 +17,7 @@ Every asset is built in code from `PlushBuilder` calls and the plush shader, as 
 | Field | Meaning |
 |---|---|
 | `id` | Dotted ID, as in the tables below |
-| `kind` | `merged` (built into town chunks), `instanced` (one model, many copies), `actor` (cars, drivers, townsfolk, critters) or `fx` |
+| `kind` | `merged` (built into town chunks), `instanced` (one model, many copies), `actor` (cars, townsfolk, critters) or `fx` |
 | `lods` | A list of `{ maxDist, build(b, rng, opts) }`, nearest first |
 | `budget` | Maximum vertices per LOD |
 | `shadow` | `static` (whole-town map), `near` (near map), `both`, `blob` or `none` |
@@ -54,7 +54,7 @@ Same vertex layout as chunks, plus per-instance attributes:
 
 ### Actors: part animation
 
-Each vertex of a townsperson, driver or critter carries a part ID in `aBake.a` (0 to 15). Each species has a pivot table of 16 entries (`uPivots[16]`, part origin in model space). The vertex shader rotates each vertex about its part's pivot by angles computed from the instance's clip and time.
+Each vertex of a townsperson or critter carries a part ID in `aBake.a` (0 to 15). Each species has a pivot table of 16 entries (`uPivots[16]`, part origin in model space). The vertex shader rotates each vertex about its part's pivot by angles computed from the instance's clip and time.
 
 | Part ID | Townsfolk | Pigeon and duck |
 |---|---|---|
@@ -83,9 +83,9 @@ Outfit pieces whose bit is off collapse to a point at their pivot in the vertex 
 
 | Rule | Value |
 |---|---|
-| Draws | Body (instanced, one instance for the player as today), wheels (one instanced mesh of 4), driver (actor) |
+| Draws | Body (instanced, one instance for the player as today) and wheels (one instanced mesh of 4); no driver |
 | Dents | Player, rivals and Fuzz: `uDents[4]` (vec4 position and radius, vec4 depth and age); traffic: one dent in `aInst` |
-| Wobble | Per-vertex weight in `aBake.b`; per-car spring offset uniform (2 floats) |
+| Wobble | Per-vertex weight in `aBake.b`; per-car spring offset uniform (2 floats); streamer vertices are flagged in `aBake.a` and also bend back and flutter with a speed uniform (03, section 3.10) |
 | Lights | Headlight and taillight positions exported by the builder so pools and glows attach to them |
 
 ### Shadows
@@ -103,12 +103,12 @@ Status: **keep** (as today), **upgrade** (change in place), **new**. Budgets are
 
 | ID | Description | Recipe | Budget | Status |
 |---|---|---|---|---|
-| `car.jumper` | Puddle Jumper: open-top bubble car, bunny driver | Body box 2.1 x 0.85 x 4.2 (r 0.38, puff 0.16, FLEECE, tint); tub rim as a tube along the cockpit edge (cord, cream); windshield box 1.6 x 0.5 x 0.12 with window appliqué; antenna tube with pompom (weight 1); piping tubes on beltline and arches; daisy decals; horn bulb; lights and bumpers (today's helper, buttons upgraded) | 4,200 + wheels + driver | upgrade |
-| `car.zippy` | Zippity: low roadster with stripes, cat driver | Body box 2.2 x 0.66 x 4.4 with STRIPES top; cockpit rim tube; low windshield; felt wing on two struts (weight 0.6); lightning decals | 4,200 + | upgrade |
-| `car.sundae` | Sundae Supreme: ice-cream truck, bear driver | Lower box; open cab frame (4 box pillars 0.14 and a roof box); dotted box body; cone, 3 terry scoops and cherry (weights 0.3, 0.6, 0.9, 1.0) | 4,800 + | upgrade |
-| `car.hotdog` | Hot Dogger: bun and sausage, dog driver | Today's bun halves and sausage; open seat at the rear; mustard as a puffy yarn tube zigzag | 4,200 + | upgrade |
-| `car.fuzz` | Fuzz Cruiser | Today's police model; FUZZ door decals; blue piping; silhouette windows | 2,800 / 1,200 | upgrade |
-| `car.sedan` | Traffic sedan | Today's model with piping, silhouette windows | 2,600 / 900 | upgrade |
+| `car.jumper` | Puddle Jumper: bubble car with a quilted soft-top | Body box 2.1 x 0.85 x 4.2 (r 0.38, puff 0.16, FLEECE, tint); today's cabin raised with the body, CARWIN v2 on every side, quilted top with 4 tufting buttons, piped window frames; antenna tube with pompom (weight 1) and a `car.streamer` ribbon; piping tubes on beltline and arches; daisy decals; horn bulb; lights and bumpers (today's helper, buttons upgraded) | 4,800 + wheels | upgrade |
+| `car.zippy` | Zippity: low roadster with stripes | Body box 2.2 x 0.66 x 4.4 with STRIPES top; low canopy set back (today's cabin) with one wraparound CARWIN v2 window and a piped frame; felt wing on two struts (weight 0.6) with a ribbon at each tip; lightning decals | 4,800 + wheels | upgrade |
+| `car.sundae` | Sundae Supreme: ice-cream truck | Lower box; today's closed cab with a big CARWIN v2 windshield; dotted box body; side serving window with a striped felt awning (weight 0.3); cone, 3 terry scoops and cherry (weights 0.3, 0.6, 0.9, 1.0); pennant on a short pole beside the cone | 5,600 + wheels | upgrade |
+| `car.hotdog` | Hot Dogger: bun and sausage | Today's bun halves and sausage; today's small cabin at the rear, rounded into a dome with CARWIN v2 windows; mustard as a puffy yarn tube zigzag; toothpick flag in the sausage | 4,600 + wheels | upgrade |
+| `car.fuzz` | Fuzz Cruiser | Today's police model; FUZZ door decals; blue piping; CARWIN v2 windows | 2,800 / 1,200 | upgrade |
+| `car.sedan` | Traffic sedan | Today's model with piping and CARWIN v2 windows | 2,600 / 900 | upgrade |
 | `car.taxi` | Taxi | Sedan with checker band (pattern) and atlas roof sign | 2,600 / 900 | upgrade |
 | `car.van` | Delivery van | Today's van with a shop-name side patch from the atlas | 2,600 / 900 | upgrade |
 | `car.bus` | Town bus | Today's bus with destination sign | 2,600 / 900 | upgrade |
@@ -117,13 +117,11 @@ Status: **keep** (as today), **upgrade** (change in place), **new**. Budgets are
 | `car.wheel.player` | Wheel, radius 0.55 | Cord tyre (cyl, n 16, rr 0.16) + sidewall stitch ring + gold button hubcap with 4 holes, thread cross | 300 | upgrade |
 | `car.wheel.traffic` | Wheel, radius 0.46 | Same with grey button, n 12 | 220 | upgrade |
 | `car.hornbulb` | Squeeze horn | Vinyl sphere (sy 1.2) on a felt collar cyl | 120 | new |
+| `car.streamer` | Felt streamer | Ribbon: strip 0.6 x 0.08 in 8 segments with a pinked tail, weight rising from 0 at the knot to 1 at the tail, streamer flag set; pennant or flag: a 0.45 m triangle in 6 segments on a cord pole | 80 | new |
 
 ### Drivers
 
-| ID | Description | Recipe | Budget | Status |
-|---|---|---|---|---|
-| `driver.bunny`, `.cat`, `.bear`, `.dog`, plus all 9 species for rivals | Seated plush driver | Townsperson head, ears, torso and arms at 0.85 scale (shared builder, no legs); the car's signature item (goggles and scarf for the cat, paper hat for the bear) | 1,100 | new |
-| `driver.wheel` | Steering wheel | Navy felt torus, radius 0.18 | 120 | new |
+None (question 2, D22). If a driver is ever needed, build it from the `ped.*` species at 0.85 scale, seated and without legs, at about 1,100 vertices.
 
 ### Townsfolk
 
@@ -276,7 +274,7 @@ Placement: bus stops every second block on Patchwork Row and Bobbin Heights, str
 | 1 | WINDOWS v2: inset parallax, frame band, sill, curtains, blinds, night modes | upgrade |
 | 3 | QUILT: pillows 1.2 m (today 2.2) with tack buttons at crossings | upgrade |
 | 5 | SHINGLES v2: scalloped edges | upgrade |
-| 7 | CARWIN v2: appliqué window, shine stripes, optional passenger silhouette | upgrade |
+| 7 | CARWIN v2: appliqué window, shine stripes, piped frame | upgrade |
 | 8 | ROAD v2: felt markings with stitched borders, zigzag crosswalks | upgrade |
 | 14 | WATER v2: two ripple layers and sun glint | upgrade |
 | 15 | SIGNAL v2: all bulbs drawn on box faces | upgrade |
@@ -293,18 +291,18 @@ Placement: bus stops every second block on Patchwork Row and Bobbin Heights, str
 
 1. Body: `box` 2.1 wide, 0.85 tall, 4.2 long, corner radius 0.38, puff 0.16, centered at y 0.95, FLEECE tinted, seams STITCHED.
 2. Under-tray: `box` 1.9 x 0.12 x 3.8 in navy felt at y 0.55.
-3. Cockpit rim: `tube` radius 0.09 along a rounded rectangle 1.7 x 2.0 at y 1.38, cord cream.
-4. Seat back: `box` 1.5 x 0.6 x 0.25 (radius 0.12) in felt cream behind the driver.
-5. Windshield: `box` 1.6 x 0.5 x 0.12 at y 1.62, z 0.75, tilted back 20 degrees, CARWIN v2 on the front face, piped frame.
+3. Cabin: `box` 1.84 x 0.86 x 2.3 at y 1.79, z -0.25 (today's cabin, raised with the taller body), corner radius 0.39, puff 0.08, FLEECE tinted, CARWIN v2 on the sides, front and back.
+4. Soft-top: the cabin's top face in quilted FLEECE (`PAT.QUILT`, 2 x 2 cells) with 4 VINYL tufting buttons of radius 0.05 at the inner cell corners, in the hubcap color.
+5. Window frames: `tube` radius 0.025 around each window, cream, as piping.
 6. Piping: `tube` radius 0.028 along the beltline at y 1.36 and around each wheel arch (semicircle of radius 0.66), navy or cream by the body rule.
 7. Lights and bumpers: today's helper with buttons upgraded (4 holes, thread cross) and radius 0.26.
-8. Antenna: `tube` radius 0.035 from (-0.6, 1.4, -1.1) to 1.2 m up with `weight` rising from 0 to 1; yellow terry pompom radius 0.22 at the tip with weight 1.
+8. Antenna: `tube` radius 0.035 from the rear corner of the roof at (-0.6, 2.2, -1.1), 1.1 m up, with `weight` rising from 0 to 1; yellow terry pompom radius 0.22 at the tip with weight 1.
 9. Decals: two daisy DECAL patches on the doors.
-10. Horn bulb on the right of the windshield.
+10. Horn bulb on the right front fender, beside the cabin.
 11. Wheels: `car.wheel.player` at x plus or minus 1.0, z plus or minus 1.35, axle height 0.55.
-12. Driver: `driver.bunny` at (0, 1.05, -0.3); steering wheel at (0, 1.45, 0.25).
+12. Streamer: a `car.streamer` ribbon tied 0.15 m below the pompom, colored by the streamer rule (03, section 3.6).
 
-Budget check: body about 3,000, piping 500, extras 700, total 4,200 before wheels and driver.
+Budget check: body about 3,000, cabin and soft-top 700, piping 500, extras (lights, bumpers, antenna, horn, decals, streamer) 600, total 4,800 before wheels.
 
 ### Bunny townsperson (`ped.bunny`)
 
