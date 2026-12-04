@@ -11,6 +11,21 @@ export const CAR_COLORS = {
   hotdog: ['#f2a541', '#e84a5f', '#8a5a3c', '#90be6d', '#6a4c93']
 };
 
+// Is this some app's built-in browser (Messenger, Instagram, an Android web view)? Returns what to tell the player.
+function inAppBrowser() {
+  const ua = navigator.userAgent || '';
+  const apps = [[/Orca-Android|Messenger/, 'Messenger'], [/Instagram/, 'Instagram'], [/FBAN|FBAV|FB_IAB|FB4A|FBIOS/, 'Facebook'],
+    [/Snapchat/, 'Snapchat'], [/ Line\//, 'LINE'], [/musical_ly|BytedanceWebview|TikTok/, 'TikTok'], [/LinkedInApp/, 'LinkedIn'], [/Pinterest/, 'Pinterest']];
+  const hit = apps.find(([re]) => re.test(ua));
+  if (!hit && !/; wv\)/.test(ua)) return null;
+  const ios = /iPhone|iPad|iPod/.test(ua);
+  const who = hit ? `${hit[1]}'s built-in browser` : "This app's built-in browser";
+  return {
+    browser: ios ? 'Safari' : 'Chrome',
+    tip: ios ? `${who} can't go full screen. For the best ride, open this page in Safari.` : `${who} can't go full screen. Tap \u22ee and pick Open in Chrome.`
+  };
+}
+
 export class UI {
   constructor(game) {
     this.g = game;
@@ -37,7 +52,8 @@ export class UI {
     this.lastHud = 0; this.popN = 0;
     this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     // full screen, in browsers only: the Android app already hides the system bars. Browsers allow it only from a
-    // tap, so on touch screens any button tap asks for it; the corner and HUD buttons and the F key switch it.
+    // tap, so on touch screens any button tap asks for it (not in apps' built-in browsers, which refuse it); the
+    // corner and HUD buttons and the F key switch it.
     const d = document, cap = window.Capacitor;
     const native = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
     this.canFull = !native && !!(d.fullscreenEnabled || d.webkitFullscreenEnabled);
@@ -47,10 +63,17 @@ export class UI {
       b.addEventListener('click', () => { this.g.sfx.click(); this.full(!this.isFull(), true); });
     }
     if (!native) {
-      d.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (this.touch && b && !this.fsBtns.includes(b)) this.full(true, false); }, true);
+      d.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (this.touch && !this.inApp && b && !this.fsBtns.includes(b)) this.full(true, false); }, true);
       addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat) this.full(!this.isFull(), true); });
       const sync = () => { for (const b of this.fsBtns) b.classList.toggle('on', this.isFull()); };
       d.addEventListener('fullscreenchange', sync); d.addEventListener('webkitfullscreenchange', sync);
+    }
+    // Links tapped in Messenger, Instagram and the like open in that app's own browser, which can't go full screen.
+    this.inApp = native ? null : inAppBrowser();
+    if (this.inApp) {
+      $('appTipText').textContent = this.inApp.tip;
+      $('appTip').hidden = false; $('footNote').hidden = true;
+      $('appTipCopy').addEventListener('click', () => this.copyLink());
     }
   }
 
@@ -61,7 +84,7 @@ export class UI {
     const fail = (why) => {
       if (!asked && this._fsSaid) return;
       this._fsSaid = true;
-      this.toast(this.canFull ? `This browser blocked full screen${why ? ` (${why})` : ''}.` : "Full screen isn't allowed in this view.", 5000);
+      this.toast(this.inApp ? this.inApp.tip : this.canFull ? `This browser blocked full screen${why ? ` (${why})` : ''}.` : "Full screen isn't allowed in this view.", 5000);
     };
     if (!this.canFull) { if (on && asked) fail(); return; }
     const d = document, el = d.documentElement;
@@ -70,6 +93,24 @@ export class UI {
         : (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen());
       if (p && p.then) p.then(() => { if (on) this.lockLandscape(); }, (e) => { if (on) fail(e && (e.message || e.name)); });
     } catch (e) { if (on) fail(e && (e.message || e.name)); }
+  }
+  // copy the page address so it can be pasted into the phone's real browser
+  copyLink() {
+    this.g.sfx.click();
+    const url = location.origin + location.pathname;
+    const done = () => this.toast(`Link copied. Paste it into ${this.inApp.browser}${this.inApp.browser === 'Chrome' ? ' to play full screen' : ''}.`, 4500);
+    const fallback = () => {
+      const t = document.createElement('textarea');
+      t.value = url; t.setAttribute('readonly', '');
+      t.style.cssText = 'position:fixed;left:0;top:0;opacity:0;user-select:text;-webkit-user-select:text;';
+      document.body.appendChild(t); t.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { /* copying not allowed */ }
+      t.remove();
+      if (ok) done(); else this.toast(url, 9000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+    else fallback();
   }
   lockLandscape() {
     try { const o = screen.orientation, q = o && o.lock && o.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) { /* not supported */ }
