@@ -1,0 +1,653 @@
+{
+  "version": 1,
+  "game": "Wacky Town Rampage",
+  "note": "Single source of truth for the look and graphics plan. Colors are sRGB hex. Units: metres, seconds, degrees unless named otherwise.",
+  "baseline": {
+    "measuredOn": "2026-12-04",
+    "commit": "7131ccb",
+    "how": "tools/play.js in headless Chromium (software WebGL), Joyride start, 915x412 at pixel ratio 1",
+    "townMeshes": 99,
+    "townVertices": 794516,
+    "townTriangles": 1141831,
+    "bytesPerVertex": 72,
+    "townGeometryMB": 70.9,
+    "largestChunkVertices": 32541,
+    "drawCallsAllPasses": {"high": 124, "low": 105},
+    "trianglesAllPasses": {"high": 1544813, "low": 1361888},
+    "shaderPrograms": {"high": 23, "low": 8},
+    "props": 3270,
+    "streetLamps": 688,
+    "trees": 522,
+    "vertexConsumers": {
+      "houses": 319561,
+      "houseRoofs": 186677,
+      "trees": 129205,
+      "trafficLights": 65968,
+      "awningsAndSigns": 58875,
+      "shops": 47291,
+      "verge": 46210,
+      "towers": 38068
+    }
+  },
+  "rules": {
+    "darkest": "#2a2d43",
+    "lightest": "#fffaf0",
+    "maxSaturationLargeAreas": 0.85,
+    "luminanceBands": {
+      "wall": [0.25, 0.85],
+      "roof": [0.04, 0.45],
+      "road": [0.04, 0.12],
+      "sidewalk": [0.5, 0.75],
+      "carBody": [0.025, 0.96]
+    },
+    "furOutfitMinDeltaE": 18,
+    "carRoadMinDeltaE": 15
+  },
+  "districts": {
+    "bobbinHeights": {
+      "cellTypes": ["down"],
+      "walls": ["#7fc8f0", "#9ad0ec", "#b39ddb", "#c3aed6", "#84c5be", "#f6e7c8"],
+      "roofs": ["#a7a9b8"],
+      "trims": ["#2a2d43", "#fff3dc", "#f2c14e"],
+      "awnings": ["#3d5a80", "#6a4c93", "#2a9d8f"],
+      "sidewalk": "#d2cbc4",
+      "wallFabrics": ["WEAVE", "TWILL", "FLEECE"],
+      "landmark": "lm.spool"
+    },
+    "patchworkRow": {
+      "cellTypes": ["mid"],
+      "walls": ["#e8735a", "#f2c14e", "#ffb38a", "#f4978e", "#ffd6a5", "#f6bd60", "#8fd6b4", "#f7a1c4"],
+      "roofs": ["#a7a9b8"],
+      "trims": ["#fff3dc", "#3d5a80", "#fffaf0"],
+      "awnings": ["#e84a5f", "#2a9d8f", "#f2a541", "#43aa8b", "#6a4c93"],
+      "sidewalk": "#ddd3c6",
+      "wallFabrics": ["FELT", "KNIT", "CORD"],
+      "landmark": "lm.yarnball"
+    },
+    "cottonHollow": {
+      "cellTypes": ["sub", "watertower"],
+      "walls": ["#f6e7c8", "#f7a1c4", "#ffe08a", "#8fd6b4", "#9ad0ec", "#ffd6a5", "#c3aed6", "#84c5be"],
+      "roofs": ["#c0392b", "#3d5a80", "#6a4c93", "#2a9d8f", "#e76f51", "#b5446e"],
+      "trims": ["#fffaf0", "#fff3dc"],
+      "doors": ["#8e44ad", "#2a9d8f", "#c0392b", "#3d5a80", "#6d4c41"],
+      "lawns": ["#7cc46e", "#86c96a", "#6fbf73"],
+      "sidewalk": "#e3d9c8",
+      "wallFabrics": ["FELT", "FLEECE", "KNIT"],
+      "landmark": "lm.watertower"
+    },
+    "buttonSquare": {
+      "cellTypes": ["plaza", "hall"],
+      "walls": ["#f6e7c8", "#e8735a"],
+      "roofs": ["#3d5a80", "#2a9d8f"],
+      "trims": ["#6a4c93", "#f2c14e"],
+      "plaza": "#e9b8a0",
+      "landmark": "lm.hall"
+    },
+    "civic": {
+      "cellTypes": ["police", "fire", "school"],
+      "walls": ["#3d5a80", "#d64545", "#f2c14e"],
+      "trims": ["#fff3dc"],
+      "bandExempt": true,
+      "note": "Civic buildings are deliberately dark or saturated landmarks; cream windows read against them, so the wall band does not apply."
+    },
+    "pompomPark": {
+      "cellTypes": ["park"],
+      "lawn": "#78c46a",
+      "paths": "#f0d9a8",
+      "pond": "#4fa3d8",
+      "treeGreens": ["#5fb85a", "#6cc25e", "#4ea84a", "#88c057", "#7cc46e"],
+      "flowers": ["#f7a1c4", "#ffd166", "#e84a5f", "#b39ddb", "#fff3dc", "#7fc8f0"]
+    },
+    "satinBank": {"cellTypes": ["river"], "water": "#2f7aa6", "bank": "#9aa4c6", "promenade": "#d9cfc0", "rails": "#f2c14e"},
+    "fluffFair": {
+      "cellTypes": ["fair"],
+      "ground": "#f4d6a0",
+      "tents": ["#e84a5f", "#2a9d8f", "#6a4c93"],
+      "tentWalls": "#fff3dc",
+      "landmark": "lm.ferris"
+    },
+    "quiltHills": {"patches": ["#e8f4dc", "#f4f0e0", "#a8d5a2", "#c9e4a6", "#f6e7a8", "#f2d68a", "#f4c4c4"], "hedge": "#4e9a52"}
+  },
+  "road": {
+    "base": "#4b4a57",
+    "flecks": ["#8a8aa0", "#c96a4a", "#3d7fd9", "#f2c14e"],
+    "fleckCoverage": 0.06,
+    "smallestFeature": 0.04,
+    "markings": "#fffaf0",
+    "centerLine": "#f2c14e",
+    "markingWidth": 0.2,
+    "dashLength": 3.0,
+    "crosswalkStripe": 0.6
+  },
+  "cars": {
+    "jumper": {
+      "name": "Puddle Jumper",
+      "colors": ["#3fb8af", "#f2c14e", "#e84a5f", "#7fc8f0", "#c3aed6"],
+      "length": 4.2,
+      "width": 2.1,
+      "wheelRadius": 0.55,
+      "wheelbase": 2.7,
+      "driver": "bunny",
+      "budget": 6500
+    },
+    "zippy": {
+      "name": "Zippity",
+      "colors": ["#e84a5f", "#3d7fd9", "#2a2d43", "#90be6d", "#ff8a3d"],
+      "length": 4.4,
+      "width": 2.2,
+      "wheelRadius": 0.55,
+      "wheelRadiusRear": 0.58,
+      "wheelbase": 2.84,
+      "driver": "cat",
+      "budget": 6500
+    },
+    "sundae": {
+      "name": "Sundae Supreme",
+      "colors": ["#f7a1c4", "#a8e6cf", "#fff3dc", "#7fc8f0", "#ffd166"],
+      "length": 5.4,
+      "width": 2.4,
+      "wheelRadius": 0.58,
+      "wheelbase": 3.6,
+      "driver": "bear",
+      "budget": 7100
+    },
+    "hotdog": {
+      "name": "Hot Dogger",
+      "colors": ["#f2a541", "#e84a5f", "#8a5a3c", "#90be6d", "#6a4c93"],
+      "length": 4.8,
+      "width": 2.1,
+      "wheelRadius": 0.55,
+      "wheelbase": 3.1,
+      "driver": "dog",
+      "budget": 6500
+    },
+    "fuzz": {
+      "name": "Fuzz Cruiser",
+      "colors": ["#fffaf0"],
+      "lower": "#2a2d43",
+      "star": "#f2c14e",
+      "length": 4.5,
+      "width": 2.15,
+      "wheelRadius": 0.5,
+      "budget": [2800, 1200]
+    },
+    "sedan": {
+      "colors": ["#7fc8f0", "#f7a1c4", "#8fd6b4", "#b39ddb", "#ffb38a", "#f2c14e", "#e8735a", "#9ad0ec", "#fff1d6", "#6fb98f", "#c3aed6"],
+      "length": 4.4,
+      "width": 2.1,
+      "wheelRadius": 0.46,
+      "budget": [2600, 900]
+    },
+    "taxi": {"colors": ["#ffd23f"], "length": 4.4, "width": 2.1, "wheelRadius": 0.46, "budget": [2600, 900]},
+    "van": {
+      "colors": ["#f2c14e", "#e84a5f", "#7fc8f0", "#fff3dc", "#90be6d", "#f4978e"],
+      "length": 4.8,
+      "width": 2.2,
+      "wheelRadius": 0.48,
+      "budget": [2600, 900]
+    },
+    "bus": {
+      "colors": ["#f2a541", "#e84a5f", "#2a9d8f"],
+      "length": 8.4,
+      "width": 2.5,
+      "wheelRadius": 0.52,
+      "budget": [2600, 900]
+    },
+    "mini": {
+      "colors": ["#f7a1c4", "#a8e6cf", "#ffd166", "#c3aed6", "#9ad0ec"],
+      "length": 3.2,
+      "width": 1.8,
+      "wheelRadius": 0.42,
+      "budget": [2000, 700]
+    },
+    "pickup": {
+      "colors": ["#e8735a", "#90be6d", "#3d7fd9", "#f2c14e"],
+      "length": 4.9,
+      "width": 2.2,
+      "wheelRadius": 0.52,
+      "budget": [2600, 900]
+    }
+  },
+  "carTrims": {
+    "pipingOnLightBody": "#2a2d43",
+    "pipingOnDarkBody": "#fff3dc",
+    "pipingLuminanceThreshold": 0.35,
+    "pipingRadius": 0.028,
+    "buttons": {"racer": "#f2c14e", "traffic": "#cfd2dc", "fuzz": "#3d7fd9"},
+    "window": "#cfe9f5",
+    "windowShine": "#fffaf0",
+    "headlight": "#fff8dc",
+    "headlightRing": "#cfd2dc",
+    "taillight": "#ff4a3a",
+    "bumper": "#f4efe6",
+    "tyre": "#2f3040",
+    "tyreStitch": "#4a4b5c",
+    "underTray": "#2a2d43",
+    "hornBulb": "#e84a5f"
+  },
+  "townsfolk": {
+    "species": {
+      "bear": {"fur": "#a0704a", "fabric": "TERRY", "muzzle": "#e8cfa8", "voice": 1.0},
+      "bunny": {"fur": "#f4efe6", "fabric": "FLEECE", "muzzle": "#ffd6e0", "voice": 1.5},
+      "cat": {"fur": "#f2a541", "fabric": "FELT", "muzzle": "#fff1d6", "voice": 1.3},
+      "frog": {"fur": "#7cc46e", "fabric": "FELT", "muzzle": "#c9e8b0", "voice": 0.8},
+      "pig": {"fur": "#f7b5c4", "fabric": "FLEECE", "muzzle": "#f08ca8", "voice": 1.15},
+      "dog": {"fur": "#d9a066", "fabric": "FELT", "muzzle": "#fff1d6", "ears": "#8a5a3c", "voice": 0.95},
+      "duck": {"fur": "#ffd23f", "fabric": "FLEECE", "muzzle": "#ff8a3d", "voice": 1.6},
+      "sheep": {"fur": "#fff3dc", "fabric": "BOUCLE", "face": "#4a3f55", "eyeRing": "#fffaf0", "voice": 1.1},
+      "mouse": {"fur": "#b8bccb", "fabric": "FLEECE", "muzzle": "#fff1d6", "ears": "#f7a1c4", "voice": 1.7}
+    },
+    "eyes": "#1c1a24",
+    "eyeHighlight": "#fffaf0",
+    "cheeks": "#f7a1c4",
+    "outfitColors": ["#e84a5f", "#3d7fd9", "#2a9d8f", "#f2c14e", "#6a4c93", "#ff8a3d", "#90be6d", "#f7a1c4", "#7fc8f0", "#c3aed6", "#fff3dc"],
+    "outfits": [
+      {"bit": 0, "piece": "overalls", "fabric": "TWILL", "chance": 0.15},
+      {"bit": 1, "piece": "scarf", "fabric": "KNIT", "chance": 0.25},
+      {"bit": 2, "piece": "beanie", "fabric": "KNIT", "chance": 0.15},
+      {"bit": 3, "piece": "sunhat", "fabric": "BURLAP", "chance": 0.1},
+      {"bit": 4, "piece": "cap", "fabric": "TWILL", "chance": 0.1},
+      {"bit": 5, "piece": "backpack", "fabric": "CORD", "chance": 0.12},
+      {"bit": 6, "piece": "handbag", "fabric": "VINYL", "chance": 0.08},
+      {"bit": 7, "piece": "glasses", "fabric": "VINYL", "chance": 0.12}
+    ],
+    "proportions": {
+      "height": 1.72,
+      "headRadius": 0.42,
+      "headCenterY": 1.3,
+      "bodyRadius": 0.4,
+      "bodyCenterY": 0.62,
+      "eyeRadius": 0.085,
+      "eyeHighlightRadius": 0.025
+    },
+    "budget": [1400, 350],
+    "lod1Distance": 45,
+    "lookAtRange": 15
+  },
+  "critters": {
+    "duck": {
+      "body": "#ffd23f",
+      "bill": "#ff8a3d",
+      "count": {"high": 6, "medium": 6, "low": 6},
+      "budget": 220
+    },
+    "pigeon": {
+      "body": "#9aa4c6",
+      "neck": "#8fd6b4",
+      "feet": "#f4978e",
+      "count": {"high": 40, "medium": 24, "low": 12},
+      "budget": 160
+    },
+    "butterfly": {
+      "wings": ["#f7a1c4", "#ffd166", "#9ad0ec", "#c3aed6"],
+      "count": {"high": 12, "medium": 8, "low": 0},
+      "budget": 16
+    }
+  },
+  "lights": {
+    "lampPool": "#ffd98a",
+    "lampGlow": "#ffe6a8",
+    "headlight": "#fff1d0",
+    "taillight": "#ff4a3a",
+    "windowWarm": "#ffd98a",
+    "windowCool": "#9ad0ec",
+    "sirenRed": "#ff3020",
+    "sirenBlue": "#3050ff",
+    "goldenButton": "#ffd23f",
+    "pools": {
+      "lamp": [5.5, 0.9],
+      "headlightEllipse": [3, 9, 1.0],
+      "taillight": [1.2, 0.5],
+      "shopWindow": [4, 2.5, 0.5],
+      "siren": [8, 0.7],
+      "goldenButton": [2, 0.6]
+    },
+    "glowSizes": {"lamp": 2.2, "headlight": 1.2, "taillight": 0.8, "siren": 1.8},
+    "windowShares": {"warm": 0.65, "cool": 0.1, "dark": 0.25},
+    "fixtureRadius": 6,
+    "sirenRadius": 14
+  },
+  "fx": {
+    "stuffing": "#fffdf6",
+    "animalDust": "#f4efe6",
+    "smoke": "#e8e4dc",
+    "splash": ["#8fd0f5", "#fffaf0"],
+    "sparkle": "#ffd23f",
+    "skid": "#2a2d43",
+    "skidOpacity": 0.45,
+    "boostTrail": ["#e84a5f", "#f2c14e", "#3fb8af"]
+  },
+  "fabrics": [
+    {
+      "id": 0,
+      "name": "FELT",
+      "mPerTile": 1.3,
+      "normal": 0.85,
+      "rough": 0.96,
+      "sheen": 0.55,
+      "sheenRough": 0.55,
+      "fuzz": 0.5,
+      "wrap": 0.15
+    },
+    {
+      "id": 1,
+      "name": "KNIT",
+      "mPerTile": 1.1,
+      "normal": 1.1,
+      "rough": 0.92,
+      "sheen": 0.45,
+      "sheenRough": 0.45,
+      "fuzz": 0.35,
+      "wrap": 0.2
+    },
+    {
+      "id": 2,
+      "name": "CORD",
+      "mPerTile": 1.6,
+      "normal": 1.0,
+      "rough": 0.88,
+      "sheen": 0.42,
+      "sheenRough": 0.4,
+      "fuzz": 0.3,
+      "wrap": 0.15
+    },
+    {
+      "id": 3,
+      "name": "TERRY",
+      "mPerTile": 0.9,
+      "normal": 1.0,
+      "rough": 0.98,
+      "sheen": 0.75,
+      "sheenRough": 0.6,
+      "fuzz": 0.8,
+      "wrap": 0.25
+    },
+    {
+      "id": 4,
+      "name": "WEAVE",
+      "mPerTile": 0.55,
+      "normal": 0.8,
+      "rough": 0.88,
+      "sheen": 0.35,
+      "sheenRough": 0.5,
+      "fuzz": 0.2,
+      "wrap": 0.1
+    },
+    {
+      "id": 5,
+      "name": "TWILL",
+      "mPerTile": 0.8,
+      "normal": 0.8,
+      "rough": 0.84,
+      "sheen": 0.35,
+      "sheenRough": 0.45,
+      "fuzz": 0.15,
+      "wrap": 0.1
+    },
+    {
+      "id": 6,
+      "name": "FLEECE",
+      "mPerTile": 1.6,
+      "normal": 0.45,
+      "rough": 0.8,
+      "sheen": 1.0,
+      "sheenRough": 0.38,
+      "fuzz": 1.0,
+      "wrap": 0.3
+    },
+    {
+      "id": 7,
+      "name": "BURLAP",
+      "mPerTile": 1.2,
+      "normal": 1.2,
+      "rough": 0.97,
+      "sheen": 0.2,
+      "sheenRough": 0.7,
+      "fuzz": 0.25,
+      "wrap": 0.1
+    },
+    {
+      "id": 8,
+      "name": "VINYL",
+      "mPerTile": 1.0,
+      "normal": 0.0,
+      "rough": 0.22,
+      "sheen": 0.0,
+      "sheenRough": 0.5,
+      "fuzz": 0.0,
+      "wrap": 0.0
+    },
+    {
+      "id": 9,
+      "name": "SATIN",
+      "mPerTile": 2.4,
+      "normal": 0.35,
+      "rough": 0.32,
+      "sheen": 0.35,
+      "sheenRough": 0.25,
+      "fuzz": 0.05,
+      "wrap": 0.05
+    },
+    {
+      "id": 10,
+      "name": "TWEED",
+      "mPerTile": 1.2,
+      "normal": 0.7,
+      "rough": 0.95,
+      "sheen": 0.4,
+      "sheenRough": 0.55,
+      "fuzz": 0.45,
+      "wrap": 0.15
+    },
+    {
+      "id": 11,
+      "name": "BOUCLE",
+      "mPerTile": 0.7,
+      "normal": 1.4,
+      "rough": 0.97,
+      "sheen": 0.6,
+      "sheenRough": 0.6,
+      "fuzz": 0.9,
+      "wrap": 0.3
+    }
+  ],
+  "seams": {
+    "creaseWidth": {"props": 0.05, "townsfolk": 0.05, "cars": 0.08, "buildings": 0.12},
+    "stitch": {"dash": 0.012, "gap": 0.008, "thread": 0.0025, "offset": 0.015, "threadLighten": 0.35},
+    "piping": {"bandBuildings": 0.06, "bandProps": 0.05},
+    "patches": {"buildingChance": 0.2, "perPanel": [1, 3], "size": [0.8, 2.2], "minPanel": [6, 4]},
+    "fadePixels": [1.5, 0.75]
+  },
+  "lightRigs": {
+    "day": {
+      "sky": {"top": "#3f8fe0", "mid": "#86bdf0", "horizon": "#f4e6d0", "ground": "#b9c9a0"},
+      "sun": {"color": "#fff1dc", "intensity": 3.0, "direction": [0.55, 0.62, 0.42]},
+      "hemi": {"sky": "#cde4ff", "ground": "#a89a78", "intensity": 0.75},
+      "envIntensity": 0.9,
+      "fog": {
+        "color": "#cfe2ee",
+        "density": 0.0017,
+        "heightFalloff": 0.035,
+        "glowColor": "#ffe6c0",
+        "glowPower": 8,
+        "glowStrength": 0.35
+      },
+      "exposure": 1.0,
+      "cloudShadow": 0.18,
+      "grade": {
+        "saturation": 1.08,
+        "contrast": 1.05,
+        "shadowTint": "#3d5a80",
+        "shadowAmount": 0.04,
+        "highlightTint": "#ffd6a5",
+        "highlightAmount": 0.05
+      },
+      "bloom": {"strength": 0.22, "radius": 0.55, "threshold": 0.95},
+      "night": 0
+    },
+    "sunset": {
+      "sky": {"top": "#4f6fc0", "mid": "#d99aa8", "horizon": "#ffc68a", "ground": "#a08a70"},
+      "sun": {"color": "#ffc27a", "intensity": 2.6, "direction": [0.8, 0.22, -0.35]},
+      "hemi": {"sky": "#f0c8c0", "ground": "#806850", "intensity": 0.65},
+      "envIntensity": 0.7,
+      "fog": {
+        "color": "#e8c0a8",
+        "density": 0.0019,
+        "heightFalloff": 0.03,
+        "glowColor": "#ffb070",
+        "glowPower": 6,
+        "glowStrength": 0.55
+      },
+      "exposure": 1.05,
+      "cloudShadow": 0.22,
+      "grade": {
+        "saturation": 1.12,
+        "contrast": 1.06,
+        "shadowTint": "#5a4a8a",
+        "shadowAmount": 0.06,
+        "highlightTint": "#ffb38a",
+        "highlightAmount": 0.08
+      },
+      "bloom": {"strength": 0.3, "radius": 0.55, "threshold": 0.92},
+      "night": 0.35
+    },
+    "night": {
+      "sky": {"top": "#0a1430", "mid": "#1c2c5c", "horizon": "#3a4a7a", "ground": "#1a2230"},
+      "sun": {"color": "#a8c0ff", "intensity": 0.55, "direction": [-0.4, 0.75, 0.3]},
+      "hemi": {"sky": "#5a70b0", "ground": "#202838", "intensity": 0.55},
+      "envIntensity": 0.35,
+      "fog": {
+        "color": "#22305a",
+        "density": 0.0021,
+        "heightFalloff": 0.03,
+        "glowColor": "#6a80c0",
+        "glowPower": 8,
+        "glowStrength": 0.2
+      },
+      "exposure": 1.15,
+      "cloudShadow": 0,
+      "grade": {
+        "saturation": 1.0,
+        "contrast": 1.08,
+        "shadowTint": "#1c2c5c",
+        "shadowAmount": 0.08,
+        "highlightTint": "#ffd98a",
+        "highlightAmount": 0.06
+      },
+      "bloom": {"strength": 0.45, "radius": 0.6, "threshold": 0.85},
+      "night": 1
+    }
+  },
+  "tiers": {
+    "high": {
+      "dpr": [1.3, 2.0],
+      "fps": 60,
+      "canvasAntialias": false,
+      "composerMsaa": 4,
+      "post": ["depthBlur", "bloom", "grade", "vignette", "grain"],
+      "vignette": 0.28,
+      "grain": 0.015,
+      "nearShadow": {
+        "size": 2048,
+        "span": 75,
+        "taps": 12,
+        "casters": ["actors", "props", "trees", "trafficLights", "buildingProxies"]
+      },
+      "staticShadow": {"size": 2048, "taps": 8},
+      "fabricLayerSize": 512,
+      "detailDistance": 45,
+      "fuzzShell": true,
+      "cloudShadows": true,
+      "grassTufts": 1500,
+      "townsfolk": 70,
+      "traffic": 36,
+      "pigeons": 40,
+      "butterflies": 12,
+      "lod0Radius": 160,
+      "far": 1100,
+      "caps": {"particles": 600, "lightPools": 160, "glows": 220, "skidSegments": 300},
+      "budgets": {"drawCalls": 180, "triangles": 900000, "gpuMB": 350, "mainThreadMs": 5}
+    },
+    "medium": {
+      "dpr": [1.0, 1.5],
+      "fps": 60,
+      "canvasAntialias": true,
+      "composerMsaa": 0,
+      "post": [],
+      "nearShadow": {"size": 1024, "span": 55, "taps": 8, "casters": ["actors", "props", "debris"]},
+      "staticShadow": {"size": 2048, "taps": 4},
+      "fabricLayerSize": 256,
+      "detailDistance": 30,
+      "fuzzShell": false,
+      "cloudShadows": true,
+      "grassTufts": 0,
+      "townsfolk": 50,
+      "traffic": 28,
+      "pigeons": 24,
+      "butterflies": 8,
+      "lod0Radius": 130,
+      "far": 900,
+      "caps": {"particles": 400, "lightPools": 110, "glows": 150, "skidSegments": 160},
+      "budgets": {"drawCalls": 120, "triangles": 550000, "gpuMB": 220, "mainThreadMs": 5}
+    },
+    "low": {
+      "dpr": [0.75, 1.0],
+      "fps": 60,
+      "fallbackFps": 30,
+      "canvasAntialias": true,
+      "composerMsaa": 0,
+      "post": [],
+      "nearShadow": null,
+      "staticShadow": {"size": 2048, "taps": 4},
+      "fabricLayerSize": 256,
+      "detailDistance": 18,
+      "fuzzShell": false,
+      "cloudShadows": false,
+      "grassTufts": 0,
+      "townsfolk": 32,
+      "traffic": 20,
+      "pigeons": 12,
+      "butterflies": 0,
+      "lod0Radius": 100,
+      "far": 700,
+      "caps": {"particles": 250, "lightPools": 70, "glows": 90, "skidSegments": 80},
+      "budgets": {"drawCalls": 90, "triangles": 350000, "gpuMB": 160, "mainThreadMs": 6}
+    }
+  },
+  "geometryTargets": {"townLod0Vertices": 350000, "townGeometryMB": 25, "maxChunkVertices": 65535, "bytesPerVertex": 40},
+  "dynamicResolution": {
+    "step": 0.1,
+    "downAboveMs": 17.5,
+    "downAfterS": 0.5,
+    "upBelowMs": 14.5,
+    "upAfterS": 2.0,
+    "minIntervalS": 1.5,
+    "tierDownAboveMs": 18.5,
+    "tierDownAfterS": 6,
+    "lowCapAboveMs": 25
+  },
+  "camera": {
+    "modes": {
+      "chase": {"dist": 9.2, "distPerSpeed": 0.045, "height": 3.5, "heightPerSpeed": 0.012, "look": 1.5, "ahead": 4},
+      "far": {"dist": 14.5, "height": 6.2, "look": 1.2, "ahead": 6},
+      "bumper": {"dist": 5.6, "height": 2.3, "look": 1.6, "ahead": 8}
+    },
+    "framing": {
+      "horizonFromTop": [0.38, 0.44],
+      "carHeightAtRest": [0.17, 0.22],
+      "carHeightTopSpeed": [0.13, 0.17],
+      "carBottomFromBottom": [0.27, 0.33],
+      "carCenterXTolerance": 0.03,
+      "turnLeadDeg": 6,
+      "landingDip": 0.25
+    },
+    "hudSafeZones": {
+      "score": [0, 0, 0.22, 0.16],
+      "minimap": [0.79, 0, 0.93, 0.32],
+      "pauseAndCam": [0.94, 0, 1.0, 0.26],
+      "steering": [0, 0.7, 0.25, 1.0],
+      "pedals": [0.8, 0.46, 1.0, 0.96],
+      "speed": [0.45, 0.88, 0.55, 0.98]
+    }
+  }
+}

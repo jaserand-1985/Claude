@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1830 824" width="1830" height="824" font-family="Helvetica, Arial, sans-serif">
+  <title>Wacky Town Rampage: chase camera framing and HUD safe zones (landscape, 1830 x 824)</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86bdf0"/>
+      <stop offset="1" stop-color="#f4e6d0"/>
+    </linearGradient>
+    <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="12" height="12" fill="#2a2d43" fill-opacity="0.10"/>
+      <line x1="0" y1="0" x2="0" y2="12" stroke="#2a2d43" stroke-opacity="0.25" stroke-width="4"/>
+    </pattern>
+  </defs>
+
+  <!-- scene -->
+  <rect width="1830" height="338" fill="url(#sky)"/>
+  <rect y="338" width="1830" height="486" fill="#ddd3c6"/>
+  <polygon points="905,338 925,338 1500,824 330,824" fill="#4b4a57"/>
+  <line x1="915" y1="338" x2="915" y2="824" stroke="#fffaf0" stroke-width="6" stroke-dasharray="30 40"/>
+
+  <!-- horizon band 38 to 44 percent from the top -->
+  <rect y="313" width="1830" height="50" fill="#3d7fd9" fill-opacity="0.12"/>
+  <line x1="0" y1="313" x2="1830" y2="313" stroke="#3d7fd9" stroke-width="2" stroke-dasharray="10 8"/>
+  <line x1="0" y1="363" x2="1830" y2="363" stroke="#3d7fd9" stroke-width="2" stroke-dasharray="10 8"/>
+  <text x="470" y="306" font-size="22" fill="#2a2d43">Horizon: 38 to 44 percent from the top</text>
+
+  <!-- car bottom band 27 to 33 percent up from the bottom -->
+  <rect y="552" width="1830" height="49" fill="#e84a5f" fill-opacity="0.10"/>
+  <line x1="0" y1="552" x2="1830" y2="552" stroke="#e84a5f" stroke-width="2" stroke-dasharray="10 8"/>
+  <line x1="0" y1="601" x2="1830" y2="601" stroke="#e84a5f" stroke-width="2" stroke-dasharray="10 8"/>
+  <rect x="1022" y="572" width="412" height="30" rx="6" fill="#fffaf0" fill-opacity="0.85"/>
+  <text x="1030" y="594" font-size="22" fill="#2a2d43">Bottom of the car: 27 to 33 percent up</text>
+
+  <!-- the car: 17 to 22 percent of screen height at rest, centered within 3 percent -->
+  <rect x="860" y="400" width="110" height="196" fill="none" stroke="#2a2d43" stroke-width="2" stroke-dasharray="6 6"/>
+  <rect x="832" y="470" width="166" height="106" rx="40" fill="#3fb8af" stroke="#2a2d43" stroke-width="4"/>
+  <rect x="858" y="428" width="114" height="62" rx="28" fill="#3fb8af" stroke="#2a2d43" stroke-width="4"/>
+  <ellipse cx="895" cy="420" rx="12" ry="30" fill="#f4efe6" stroke="#2a2d43" stroke-width="3"/>
+  <ellipse cx="935" cy="420" rx="12" ry="30" fill="#f4efe6" stroke="#2a2d43" stroke-width="3"/>
+  <circle cx="915" cy="452" r="24" fill="#f4efe6" stroke="#2a2d43" stroke-width="3"/>
+  <circle cx="852" cy="586" r="24" fill="#2f3040"/>
+  <circle cx="978" cy="586" r="24" fill="#2f3040"/>
+  <circle cx="860" cy="532" r="10" fill="#ff4a3a"/>
+  <circle cx="970" cy="532" r="10" fill="#ff4a3a"/>
+  <rect x="1002" y="418" width="420" height="56" rx="6" fill="#fffaf0" fill-opacity="0.85"/>
+  <text x="1010" y="440" font-size="22" fill="#2a2d43">Car: 17 to 22 percent of height at rest,</text>
+  <text x="1010" y="466" font-size="22" fill="#2a2d43">13 to 17 percent at top speed</text>
+
+  <!-- HUD safe zones (keep the car, buttons ahead and alerts out of these) -->
+  <g font-size="22" fill="#2a2d43">
+    <rect x="0" y="0" width="403" height="132" fill="url(#hatch)" stroke="#2a2d43" stroke-width="2"/>
+    <text x="16" y="40">Score panel</text>
+    <rect x="1446" y="0" width="256" height="264" fill="url(#hatch)" stroke="#2a2d43" stroke-width="2"/>
+    <text x="1462" y="40">Minimap</text>
+    <rect x="1720" y="0" width="110" height="214" fill="url(#hatch)" stroke="#2a2d43" stroke-width="2"/>
+    <text x="1728" y="40">Pause</text>
+    <text x="1728" y="66">Cam</text>
+    <rect x="0" y="577" width="458" height="247" fill="url(#hatch)" stroke="#2a2d43" stroke-width="2"/>
+    <text x="16" y="617">Steering pads</text>
+    <rect x="1464" y="379" width="366" height="412" fill="url(#hatch)" stroke="#2a2d43" stroke-width="2"/>
+    <text x="1480" y="419">Gas, brake,</text>
+    <text x="1480" y="445">drift, honk</text>
+    <rect x="824" y="725" width="183" height="83" fill="url(#hatch)" stroke="#2a2d43" stroke-width="2"/>
+    <text x="840" y="775">Speed</text>
+  </g>
+
+  <text x="470" y="200" font-size="26" font-weight="bold" fill="#2a2d43">Chase camera, going straight (03-art-bible.md, section 3.11)</text>
+</svg>
