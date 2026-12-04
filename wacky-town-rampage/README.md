@@ -33,6 +33,10 @@ Serve `www/` with any static web server and open `index.html`, for example
 `cd www && python3 -m http.server 8791`. Useful URL options: `?q=low` forces low graphics,
 `?play=joyride|race|clock&course=0..2&car=jumper|zippy|sundae|hotdog` jumps straight in.
 
+The public web page is GitHub Pages serving this branch's root (`.nojekyll` there turns off Jekyll), at
+https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/ . Its `manifest.webmanifest` lets a phone add it to the
+home screen, where it opens full screen in landscape.
+
 For a browser copy to host as a claude.ai Artifact, run `python3 tools/make_web.py OUT_DIR` and publish
 `OUT_DIR/index.html` with `style.css` and `js/*.js` beside it. That copy loads three.js from jsDelivr and the
 fonts from Google Fonts, since the host only allows those.
