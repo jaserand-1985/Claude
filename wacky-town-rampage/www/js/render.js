@@ -8,8 +8,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { clamp } from './util.js';
 import { TIERS } from './tiers.js';
+import { PLUSH_UNIFORMS } from './fabric.js';
 
-const SKY_VERT = 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = vec4(p.xy, p.w * 0.9999, p.w); }';
+// The sky sits on the far plane and draws after everything opaque, so only the pixels it shows get shaded.
+const SKY_VERT = 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }';
 const SKY_FRAG = /* glsl */`
 uniform vec3 top, mid, hor, ground, sunDir, sunCol; uniform float night;
 varying vec3 vP;
@@ -50,7 +52,7 @@ export class Gfx {
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;      // filtered by the plush shader's own 4 taps (makeShadowMap, fabric.js)
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.3, 1100);
     this.camera.position.set(0, 30, 60);
@@ -71,7 +73,7 @@ export class Gfx {
     };
     const skyMat = new THREE.ShaderMaterial({ uniforms: this.skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat);
-    this.sky.frustumCulled = false; this.sky.renderOrder = -10;
+    this.sky.frustumCulled = false; this.sky.renderOrder = 10;
     this.scene.add(this.sky);
     this.scene.fog = new THREE.Fog(0xcfe2ee, 140, 620);
     this.pmrem = new THREE.PMREMGenerator(r);
@@ -105,15 +107,29 @@ export class Gfx {
     envSky.geometry.dispose(); envSky.material.dispose();
   }
 
+  // The sun's shadow map, made here rather than by three so that its depth lands in a texture the plush
+  // shader compares in hardware (fabric.js SHADOW_PARS); soft: High's wider filter.
+  makeShadowMap(soft) {
+    const sh = this.sun.shadow, n = sh.mapSize.x;
+    if (sh.map) sh.map.dispose();
+    const depth = new THREE.DepthTexture(n, n);
+    depth.compareFunction = THREE.LessEqualCompare;
+    depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    sh.map = new THREE.WebGLRenderTarget(n, n, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: depth });
+    sh.map.texture.name = 'sun.shadowMap';
+    sh.camera.updateProjectionMatrix();
+    PLUSH_UNIFORMS.uSunShadow.value = depth;
+    PLUSH_UNIFORMS.uShadowTaps.value.set(soft ? 1.1 : 0.8, soft ? 0.35 : 0.27);
+  }
+
   applyQuality(q) {
     const T = TIERS[q] || TIERS.medium;
     this.quality = TIERS[q] ? q : 'medium'; this.T = T;
     const sh = this.sun.shadow;
-    if (sh.map) { sh.map.dispose(); sh.map = null; }
     sh.mapSize.set(T.shadow, T.shadow);
+    this.makeShadowMap(T.soft);
     this.shadowSpan = T.shadowSpan;
     const c = sh.camera; c.left = -this.shadowSpan; c.right = this.shadowSpan; c.top = this.shadowSpan; c.bottom = -this.shadowSpan; c.near = 1; c.far = 400; c.updateProjectionMatrix();
-    this.r.shadowMap.type = T.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.camera.far = T.far;
     this.scene.fog.near = T.fog[0]; this.scene.fog.far = T.fog[1];
     this.camera.updateProjectionMatrix();

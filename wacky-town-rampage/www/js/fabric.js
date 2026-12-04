@@ -257,8 +257,30 @@ export const PLUSH_UNIFORMS = {
   uTime: { value: 0 },
   uDetail: { value: 1 },
   uAOMap: { value: null },
-  uAOXform: { value: new THREE.Vector4(0, 0, 0, 0) }
+  uAOXform: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uSunShadow: { value: null },                       // the sun's shadow depth, compared in hardware (render.js)
+  uShadowTaps: { value: new THREE.Vector2(1.1, 0.35) } // shadow filter tap offsets in texels, per tier
 };
+
+// The sun's shadow filter: four taps on a rotated grid, each one a hardware 2x2 compare-and-blend of the
+// depth texture. Offsets (a, b) = (1.1, 0.35) texels give about the softness of three's PCFSoftShadowMap
+// (16 taps, High today) and (0.8, 0.27) its 17-tap PCF (Medium and Low). It replaces three's PCF branch, so
+// the renderer runs PCFShadowMap (PCFSoftShadowMap is gone from three in r186). The sun is the only light
+// that casts shadows, so its map is the one read.
+const PCF_BRANCH = '#if defined( SHADOWMAP_TYPE_PCF )';
+const SHADOW_PARS = (() => {
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const a = src.indexOf(PCF_BRANCH), b = src.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', a);
+  if (a < 0 || b < 0) throw new Error('three shadow chunk changed: update fabric.js SHADOW_PARS');
+  return '#ifdef USE_SHADOWMAP\nuniform highp sampler2DShadow uSunShadow;\nuniform vec2 uShadowTaps;\n#endif\n' + src.slice(0, a) + /* glsl */`${PCF_BRANCH}
+      vec2 ta = uShadowTaps / shadowMapSize;
+      shadow = 0.25 * (
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( -ta.x, -ta.y ), shadowCoord.z ) ) +
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( ta.y, -ta.x ), shadowCoord.z ) ) +
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( ta.x, ta.y ), shadowCoord.z ) ) +
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( -ta.y, ta.x ), shadowCoord.z ) ) );
+    ` + src.slice(b);
+})();
 
 const VERT_DECL = /* glsl */`
 attribute vec2 aST;
@@ -664,6 +686,7 @@ export function createPlushMaterial(opts = {}) {
       .replace('#include <worldpos_vertex>', VERT_WPOS);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
+      .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_MAIN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = plushRough;')
       .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
