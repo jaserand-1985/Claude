@@ -16,28 +16,31 @@ import { Sfx } from './audio.js';
 import { Minimap } from './minimap.js';
 import { RaceMode, JoyrideMode, WorldMarks } from './modes.js';
 import { UI, CAR_COLORS } from './ui.js';
+import { TIERS, autoTier, gpuName, tierBelow } from './tiers.js';
+import { Pacer, DynRes, PerfOverlay } from './perf.js';
+import { Bench } from './bench.js';
 import { $, store, clamp } from './util.js';
 
 const DEFAULTS = { quality: 'auto', steering: 'buttons', sound: true, music: true, tod: 'day', units: 'mph', car: 'jumper', colors: {} };
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const QS = new URLSearchParams(location.search);
 
-function guessQuality() {
-  const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
-  const mobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
-  if (!mobile) return 'high';
-  return mem >= 6 && cores >= 8 ? 'high' : 'low';
-}
+// Automated browsers (the play-test and screenshot tools) keep today's choices: High, and no resolution
+// changes, so their pictures stay comparable. ?dyn=1 turns the resolution controller on for them.
+const AUTOMATED = navigator.webdriver === true;
+let BUILD = 'dev';
+const pickAuto = () => (AUTOMATED ? 'high' : autoTier(BUILD));
+const tierParam = (v) => (v && TIERS[v] ? v : null);
 
 class Game {
   constructor(gfx, mats, town, settings, ui) {
     this.gfx = gfx; this.scene = gfx.scene; this.mats = mats; this.town = town; this.settings = settings;
     this.nav = new Nav(town);
-    const hi = gfx.quality === 'high';
+    const T = TIERS[gfx.quality];         // how many cars and townsfolk: fixed for the session
     this.props = new Props(town, this.scene, mats);
     this.fx = new FX(this.scene, mats);
-    this.traffic = new Traffic(town, this.scene, mats, hi ? 34 : 22);
-    this.peds = new Peds(town, this.scene, mats, hi ? 60 : 36);
+    this.traffic = new Traffic(town, this.scene, mats, T.traffic);
+    this.peds = new Peds(town, this.scene, mats, T.peds);
     this.marks = new WorldMarks(this.scene, mats);
     this.cops = new Cops(this);
     this.input = new Input($('touch'));
@@ -55,7 +58,18 @@ class Game {
     this.headlight = new THREE.SpotLight(0xfff0c8, 0, 70, 0.6, 0.55, 1.1);
     this.headlight.castShadow = false;
     this.scene.add(this.headlight, this.headlight.target);
-    this.perf = { t: 0, frames: 0, acc: 0, checked: false };
+    // frame cap, resolution controller, perf overlay and bench drive
+    this.gpu = gpuName(); this.build = BUILD;
+    this.pacer = new Pacer(QS.has('fps') ? +QS.get('fps') : 60);
+    this.dyn = new DynRes(gfx);
+    if (this.pacer.T) { this.dyn.target = this.pacer.T; this.dyn.reset(); }
+    this.dyn.enabled = QS.has('dyn') ? QS.get('dyn') !== '0' : !AUTOMATED;
+    this.dyn.onTierDown = () => this.tierDown();
+    this.dyn.onCap30 = () => this.cap30();
+    this.overlay = new PerfOverlay(this);
+    this.bench = new Bench(this);
+    this.autopilot = null;
+    this.steppedDown = false;
     this._v = new THREE.Vector3();
     this.applyTod();
   }
@@ -198,7 +212,10 @@ class Game {
 
   setSetting(k, v) {
     const s = this.settings; s[k] = v; this.saveSettings();
-    if (k === 'quality') { const q = v === 'auto' ? guessQuality() : v; if (q !== this.gfx.quality) { this.gfx.applyQuality(q); this.applyTod(); } this.perf.checked = v !== 'auto'; }
+    if (k === 'quality') {
+      if (v === 'auto') store.set('autoDown', null);   // picking Auto again gives the GPU's own level another try
+      this.setTier(v === 'auto' ? pickAuto() : v);
+    }
     if (k === 'steering') this.input.mode = v;
     if (k === 'sound') this.sfx.setEnabled(v);
     if (k === 'music') this.sfx.setMusic(v);
@@ -206,6 +223,37 @@ class Game {
     if (k === 'steering' && v === 'tilt' && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().catch(() => {});
   }
   saveSettings() { store.set('settings', this.settings); }
+  setTier(q, why) {
+    const from = this.gfx.quality;
+    if (q === from) return;
+    this.gfx.applyQuality(q); this.applyTod();
+    this.dyn.reset();
+    if (this.bench.running) this.bench.noteTier(from, q, why || 'settings');
+  }
+  // Auto only, once a session: the pixel ratio is at this level's lowest and frames are still late.
+  // The next start begins at the lower level too (until the next update, or until Auto is picked again).
+  tierDown() {
+    const from = this.gfx.quality, to = tierBelow(from);
+    if (this.settings.quality !== 'auto' || this.steppedDown || to === from || !this.dyn.enabled) return false;
+    this.steppedDown = true;
+    this.setTier(to, 'auto');
+    store.set('autoDown', { gpu: this.gpu, tier: to, build: this.build });
+    this.ui.toast(`Switched graphics to ${TIERS[to].name.toUpperCase()} for a smoother ride (change it in Settings).`);
+    return true;
+  }
+  // Low at its lowest pixel ratio and still late: a steady 30 beats a ragged 40.
+  cap30() {
+    if (this.pacer.fps !== 60) return;
+    this.pacer.setFps(30);
+    this.dyn.target = 1000 / 30;
+    if (this.bench.running) this.bench.noteTier('60 fps', '30 fps', 'cap');
+  }
+  // after each drawn frame: ms since the previous one, and the main-thread time of update and render
+  frame(ms, updMs, rndMs, now) {
+    if (this.dyn.enabled) this.dyn.update(ms, ms / 1000, this.state === 'play' && !document.hidden);
+    this.overlay.frame(ms, updMs, rndMs, now);
+    this.bench.frame(ms);
+  }
   applyTod() {
     this.gfx.setTimeOfDay(this.settings.tod);
     PLUSH_UNIFORMS.uNight.value = this.gfx.night;
@@ -424,7 +472,6 @@ class Game {
     }
     this.sfx.drive(P, this.state === 'play' || this.state === 'results', dt);
     this.sfx.sirenLevel(this.state === 'play' ? this.cops.siren() : 0);
-    this.watchPerf(dt);
   }
 
   // fast-forward without drawing (used by the automated play-tests)
@@ -435,20 +482,6 @@ class Game {
       if (this.player && this.state === 'play') this.chase.update(step, this.player, this.gfx.baseFov);
     }
   }
-
-  // Auto quality: if HIGH can't hold a decent frame rate in play, step down once.
-  watchPerf(dt) {
-    const p = this.perf;
-    if (p.checked || this.settings.quality !== 'auto' || this.state !== 'play' || this.gfx.quality !== 'high') return;
-    p.t += dt;
-    if (p.t < 4) return;
-    p.frames++; p.acc += dt;
-    if (p.acc > 6) {
-      const fps = p.frames / p.acc;
-      p.checked = true;
-      if (fps < 30) { this.gfx.applyQuality('low'); this.applyTod(); this.ui.toast('Switched graphics to LOW for a smoother ride (change it in Settings).'); }
-    }
-  }
 }
 
 // ------------------------------------------------------------ boot
@@ -457,8 +490,15 @@ async function boot() {
   settings.colors = settings.colors || {};
   const ui = new UI({ sfx: { init() {}, click() {} }, go() {}, act() {} });
   ui.loading(0.05, 'Threading needles...');
-  try { await Promise.all([document.fonts.load('40px "Luckiest Guy"'), document.fonts.load('600 20px "Fredoka"')]); } catch (e) { /* fonts are optional */ }
-  const quality = QS.get('q') || (settings.quality === 'auto' ? guessQuality() : settings.quality);
+  // the build stamp the APK workflow writes: shown in Settings and in bench results, and Auto's memory of a
+  // step-down lasts until the next build
+  const buildP = Promise.race([
+    fetch('build.txt', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { t = t.trim(); if (t && t.length < 40 && !/[<>]/.test(t)) BUILD = t; }),
+    new Promise((r) => setTimeout(r, 1500))
+  ]).catch(() => {});
+  try { await Promise.all([document.fonts.load('40px "Luckiest Guy"'), document.fonts.load('600 20px "Fredoka"'), buildP]); } catch (e) { /* fonts are optional */ }
+  if (settings.quality !== 'auto' && !TIERS[settings.quality]) settings.quality = 'auto';
+  const quality = tierParam(QS.get('q')) || (settings.quality === 'auto' ? pickAuto() : settings.quality);
   const gfx = new Gfx($('c'), quality);
   ui.loading(0.15, 'Weaving the fabrics...'); await nextFrame();
   PLUSH_UNIFORMS.uFabTex.value = makeFabricTexture(gfx.r);
@@ -473,6 +513,8 @@ async function boot() {
   ui.loading(0.6, 'Stuffing the townsfolk with cotton...'); await nextFrame();
   const game = new Game(gfx, mats, town, settings, ui);
   window.__wtr = game;
+  game.build = BUILD;
+  ui.setVersion(BUILD);
   game.traffic.reset(-30, -30, null);
   game.peds.reset(-30, -30);
   game.orbitTitle();
@@ -488,10 +530,16 @@ async function boot() {
   });
   addEventListener('resize', () => game.minimap.resize());
   let last = performance.now();
+  const info = gfx.r.info;
   const loop = (now) => {
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+    if (!game.pacer.due(now)) { requestAnimationFrame(loop); return; }
+    const ms = Math.max(0, now - last), dt = Math.min(0.1, ms / 1000); last = now;
+    info.reset();                       // counts cover every pass of the frame (autoReset is off)
+    const t0 = performance.now();
     if (game.state !== 'pause') game.update(dt);
+    const t1 = performance.now();
     game.render(dt, now);
+    game.frame(ms, t1 - t0, performance.now() - t1, now);
     requestAnimationFrame(loop);
   };
   game.state = 'menu';
@@ -503,6 +551,8 @@ async function boot() {
     game.flow = { kind, course: COURSES[+(QS.get('course') || 0)] };
     game.startMode(kind, game.flow.course);
   } else game.toTitle();
+  if (QS.get('perf') === '1') game.overlay.set(true);
+  if (QS.get('bench')) game.bench.start(QS.get('bench') === 'long' ? 'long' : 'short', +(QS.get('benchsec') || 0));
   requestAnimationFrame(loop);
   window.__ready = true;
 }

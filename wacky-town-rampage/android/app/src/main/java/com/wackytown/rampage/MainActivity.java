@@ -1,6 +1,7 @@
 package com.wackytown.rampage;
 
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 
@@ -21,6 +22,12 @@ public class MainActivity extends BridgeActivity {
         // Keep the screen on during play.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         enterImmersive();
+        // The game draws at most 60 frames a second, so on Android 15 and later ask for a 60 Hz screen
+        // while it runs: phones with an adaptive refresh rate can then drop from 120 Hz and save power.
+        // A hint the phone may ignore (the game's own frame cap still applies).
+        if (Build.VERSION.SDK_INT >= 35 && getBridge() != null && getBridge().getWebView() != null) {
+            try { getBridge().getWebView().setRequestedFrameRate(60f); } catch (Throwable e) { /* not supported here */ }
+        }
         // Steering is a sideways drag, so keep Android's edge "back" swipe from stealing it
         // where thumbs usually are (Android allows up to 200dp of each edge to be excluded).
         View root = getWindow().getDecorView();

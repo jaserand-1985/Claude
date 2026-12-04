@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { clamp } from './util.js';
+import { TIERS } from './tiers.js';
 
 const SKY_VERT = 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = vec4(p.xy, p.w * 0.9999, p.w); }';
 const SKY_FRAG = /* glsl */`
@@ -34,10 +35,14 @@ export const TIME_OF_DAY = {
 };
 
 export class Gfx {
+  // quality: 'high', 'medium' or 'low' (see tiers.js)
   constructor(canvas, quality) {
     this.canvas = canvas;
     this.quality = quality;
-    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    this.aa = (TIERS[quality] || TIERS.medium).antialias;  // the canvas's MSAA flag can only be set now, when the context is made
+    this.dpr = 0; this.dprMin = 1; this.dprMax = 1;
+    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: this.aa, powerPreference: 'high-performance', stencil: false });
+    r.info.autoReset = false;            // the game loop resets the counts once a frame, so they cover every pass
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping;
     r.toneMappingExposure = 1.0;
@@ -98,20 +103,20 @@ export class Gfx {
   }
 
   applyQuality(q) {
-    this.quality = q;
-    const hi = q === 'high';
-    const sm = hi ? 2048 : 1024;
+    const T = TIERS[q] || TIERS.medium;
+    this.quality = TIERS[q] ? q : 'medium'; this.T = T;
     const sh = this.sun.shadow;
     if (sh.map) { sh.map.dispose(); sh.map = null; }
-    sh.mapSize.set(sm, sm);
-    this.shadowSpan = hi ? 75 : 55;
+    sh.mapSize.set(T.shadow, T.shadow);
+    this.shadowSpan = T.shadowSpan;
     const c = sh.camera; c.left = -this.shadowSpan; c.right = this.shadowSpan; c.top = this.shadowSpan; c.bottom = -this.shadowSpan; c.near = 1; c.far = 400; c.updateProjectionMatrix();
-    this.r.shadowMap.type = hi ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.camera.far = hi ? 1100 : 700;
-    this.scene.fog.near = hi ? 150 : 110; this.scene.fog.far = hi ? 640 : 430;
+    this.r.shadowMap.type = T.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.camera.far = T.far;
+    this.scene.fog.near = T.fog[0]; this.scene.fog.far = T.fog[1];
     this.camera.updateProjectionMatrix();
     if (this.composer) { this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.composer = null; }
-    if (hi) this.buildComposer();
+    if (T.composer) this.buildComposer();
+    this.dpr = 0;                        // start the new level at its own starting pixel ratio
     this.resize();
   }
 
@@ -161,21 +166,44 @@ export class Gfx {
     comp.addPass(this.grade);
   }
 
+  // The pixel ratio range for this level and screen: the level's own range, never above the screen's
+  // ratio, and lower on big screens (a desktop window has far more pixels than a phone).
+  dprRange() {
+    const dev = window.devicePixelRatio || 1, T = this.T;
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
+    const max = Math.min(dev, T.dpr[1]);
+    const min = Math.max(0.5, Math.min(T.dpr[0], max) * Math.min(1, 1000 / Math.max(w, h, 1)));
+    return [Math.min(min, max), max, Math.min(dev, T.start)];
+  }
+
   resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
-    const hi = this.quality === 'high';
-    const dpr = Math.min(window.devicePixelRatio || 1, hi ? 1.6 : 1.0);
-    this.r.setPixelRatio(dpr); this.r.setSize(w, h, false);
+    const [min, max, start] = this.dprRange();
+    this.dprMin = min; this.dprMax = max;
+    this.setSize(w, h, clamp(this.dpr || start, min, max));
+    const a = w / h;
+    this.camera.aspect = a;
+    this.baseFov = clamp(64 - (a - 1.6) * 6, 52, 64);
+    this.camera.updateProjectionMatrix();
+  }
+
+  // the resolution controller's knob; false when nothing changed
+  setPixelRatio(d) {
+    d = clamp(Math.round(d * 100) / 100, this.dprMin, this.dprMax);
+    if (Math.abs(d - this.dpr) < 0.005) return false;
+    this.setSize(this.canvas.clientWidth || innerWidth, this.canvas.clientHeight || innerHeight, d);
+    return true;
+  }
+
+  setSize(w, h, dpr) {
+    this.dpr = dpr;
+    this.r.setDrawingBufferSize(w, h, dpr);   // one reallocation (setPixelRatio then setSize would make two)
     if (this.composer) {
       this.composer.setPixelRatio(dpr); this.composer.setSize(w, h);
       const rw = w * dpr, rh = h * dpr;
       this.tiltH.uniforms.res.value.set(rw, rh); this.tiltV.uniforms.res.value.set(rw, rh);
       this.bloom.resolution.set(rw / 2, rh / 2);
     }
-    const a = w / h;
-    this.camera.aspect = a;
-    this.baseFov = clamp(64 - (a - 1.6) * 6, 52, 64);
-    this.camera.updateProjectionMatrix();
   }
 
   // Keep the shadow map centred on what the camera looks at, snapped to shadow texels to stop shimmer.

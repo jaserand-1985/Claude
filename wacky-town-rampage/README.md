@@ -30,8 +30,20 @@ the only assets are three.js and two open-licence fonts.
 ## Running it
 
 Serve `www/` with any static web server and open `index.html`, for example
-`cd www && python3 -m http.server 8791`. Useful URL options: `?q=low` forces low graphics,
+`cd www && python3 -m http.server 8791`. Useful URL options: `?q=high|medium|low` forces a graphics level,
 `?play=joyride|race|clock&course=0..2&car=jumper|zippy|sundae|hotdog` jumps straight in.
+
+Graphics levels and measuring (`js/tiers.js`, `js/perf.js`, `js/bench.js`):
+
+- Auto picks High, Medium or Low from the GPU's name (with the device's memory as a tie-break). If a level can't keep
+  up even at its lowest pixel ratio, Auto steps down once and remembers that for the build.
+- Frames are drawn at most 60 times a second (90 and 120 Hz screens included), and the pixel ratio moves within the
+  level's range to keep frames on time. `?fps=30|0` changes the cap (0 = off); `?dyn=0|1` turns the pixel ratio
+  controller off or on. Automated browsers (`tools/play.js`, `tools/shot.js`) get High and no controller unless asked.
+- `?perf=1` shows the perf overlay: frame times, draw calls, triangles, pixel ratio, level.
+- `?bench=1` runs the bench drive (60 s by day, 60 s by night, on autopilot) and shows a result card;
+  `?bench=long` runs 20 minutes in 5-minute windows; `&benchsec=N` shortens each window for tests. In the app,
+  tap the version label in Settings five times for the bench card. Results are also logged as `LOG bench {...}`.
 
 The public web page is GitHub Pages serving this branch's root (`.nojekyll` there turns off Jekyll), at
 https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/ . Its `manifest.webmanifest` lets a phone add it to the
@@ -53,6 +65,7 @@ and attaches it to a pre-release named after the branch.
 | `js/plushgeo.js` | puffy rounded boxes, gored spheres, cylinders and roofs with fabric panel coordinates |
 | `js/town.js` | Fluffington's layout, merged geometry per chunk, ground height and colliders |
 | `js/render.js` | renderer, sky, image lighting, tilt-shift, bloom and grading |
+| `js/tiers.js`, `js/perf.js`, `js/bench.js` | graphics levels and Auto's pick, frame cap, resolution controller, perf overlay, bench drive |
 | `js/vehicles.js` | plush car models and the arcade driving physics |
 | `js/traffic.js`, `js/peds.js`, `js/props.js` | traffic, plush-animal townsfolk, breakable props and particle effects |
 | `js/nav.js`, `js/cops.js`, `js/modes.js` | road routing and AI drivers, the police, race / clock / joyride rules |

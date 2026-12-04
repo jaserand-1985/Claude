@@ -70,7 +70,7 @@
   <div class="panel cream stitch">
     <h2>Settings</h2>
     <div class="opts">
-      <div class="opt"><span>Graphics</span><div class="seg" data-key="quality"><b data-v="auto">Auto</b><b data-v="high">High</b><b data-v="low">Low</b></div></div>
+      <div class="opt"><span>Graphics</span><div class="seg" data-key="quality"><b data-v="auto">Auto</b><b data-v="high">High</b><b data-v="medium">Medium</b><b data-v="low">Low</b></div></div>
       <div class="opt"><span>Steering</span><div class="seg" data-key="steering"><b data-v="buttons">Buttons</b><b data-v="tilt">Tilt phone</b></div></div>
       <div class="opt"><span>Time of day</span><div class="seg" data-key="tod"><b data-v="day">Day</b><b data-v="sunset">Sunset</b><b data-v="night">Night</b></div></div>
       <div class="opt"><span>Sound</span><div class="seg" data-key="sound"><b data-v="true">On</b><b data-v="false">Off</b></div></div>
@@ -79,8 +79,38 @@
     </div>
     <p class="note" id="qualNote"></p>
     <button class="btn red stitch" data-go="back">Done</button>
+    <div class="ver" id="ver">Version 0.1</div>
   </div>
 </div>
+
+<!-- bench: five taps on the version label in Settings -->
+<div id="benchMenu" class="screen dim">
+  <div class="panel cream stitch benchPanel">
+    <h2>Bench</h2>
+    <p class="note">The car drives a fixed loop by itself while the game measures every frame. Leave the phone alone until the results show.</p>
+    <div class="col">
+      <button class="btn red stitch" id="benchShort">Bench drive<small>2 minutes: 1 by day, 1 by night</small></button>
+      <button class="btn cream stitch" id="benchLong">Long run<small>20 minutes. Unplugged, on a table</small></button>
+      <button class="btn cream stitch" id="benchPerf">Perf overlay: Off</button>
+      <button class="btn cream stitch" id="benchBack">Back</button>
+    </div>
+    <p class="note benchDev" id="benchDev"></p>
+  </div>
+</div>
+
+<!-- bench results -->
+<div id="benchRes" class="screen dim">
+  <div class="panel cream stitch benchPanel">
+    <h2 id="benchResTitle">Bench results</h2>
+    <div class="benchDev" id="benchResDev"></div>
+    <div id="benchResBody"></div>
+    <div class="row">
+      <button class="btn red stitch" id="benchCopy">Copy results</button>
+      <button class="btn cream stitch" id="benchDone">Done</button>
+    </div>
+  </div>
+</div>
+<div id="benchTag" hidden></div>
 
 <!-- in-game HUD -->
 <div id="hud" class="hidden">

@@ -103,6 +103,27 @@ i.tri.r { border-left: calc(var(--u) * 4.4) solid currentColor; margin-left: 0.2
 .seg b { font-weight: 600; padding: 0.3em 0.9em; border-radius: 99px; cursor: pointer; font-size: calc(var(--u) * 3.4); white-space: nowrap; }
 .seg b.on { background: var(--felt-red) center / 96px, var(--red); color: #fff; box-shadow: 0 2px 0 rgba(0,0,0,0.2); }
 .note { font-size: calc(var(--u) * 3); margin: 0 0 calc(var(--u) * 2); opacity: 0.8; min-height: 1em; }
+.ver { position: absolute; right: calc(var(--u) * 4.5); bottom: calc(var(--u) * 3.4); font-size: calc(var(--u) * 2.8); opacity: 0.55; padding: 8px 4px 8px 16px; }
+
+/* ---- bench and perf overlay (tools for measuring on real phones) */
+.benchPanel { max-width: min(94vw, 780px); padding-top: calc(var(--u) * 3.4); padding-bottom: calc(var(--u) * 3.4); }
+.benchPanel h2 { margin-bottom: calc(var(--u) * 1.2); }
+.benchPanel .note { max-width: 62ch; margin-left: auto; margin-right: auto; }
+.benchPanel .col { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 2); }
+.benchPanel .col .btn { font-size: calc(var(--u) * 4.2); }
+.benchPanel .col .btn small { display: block; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 0.62em; opacity: 0.85; }
+.benchPanel .benchDev { margin: calc(var(--u) * 2) 0 0; }
+.benchDev { font-size: calc(var(--u) * 2.8); opacity: 0.75; margin: calc(var(--u) * -0.6) 0 calc(var(--u) * 1.4); overflow-wrap: anywhere; }
+#benchResBody table { border-collapse: collapse; margin: 0 auto; font-size: calc(var(--u) * 3.6); }
+#benchResBody th { font-size: 0.72em; font-weight: 600; opacity: 0.7; padding: 0 0.6em 0.2em; }
+#benchResBody td { padding: 0.12em 0.6em; font-weight: 600; font-variant-numeric: tabular-nums; }
+#benchResBody td:first-child { text-align: left; }
+#benchResBody tr.all td { border-top: 2px dashed rgba(42,45,67,0.3); }
+#benchResBody .over { color: var(--red); }
+#benchResBody .ok { color: var(--green); }
+#benchResBody p { margin: calc(var(--u) * 1.6) 0 0; font-size: calc(var(--u) * 3); }
+#benchTag { position: fixed; left: 50%; bottom: calc(var(--u) * 14 + var(--sb)); transform: translateX(-50%); z-index: 25; background: rgba(42,45,67,0.78); color: #fff; font-weight: 600; font-size: calc(var(--u) * 3); padding: 0.3em 0.9em; border-radius: 99px; pointer-events: none; white-space: nowrap; }
+#perf { position: fixed; left: 50%; top: calc(2px + var(--st)); transform: translateX(-50%); z-index: 40; margin: 0; font: 11px/1.3 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: rgba(20,22,40,0.72); padding: 5px 8px; border-radius: 8px; pointer-events: none; white-space: pre; }
 .col { display: flex; flex-direction: column; gap: calc(var(--u) * 2); min-width: 260px; }
 .col .btn { font-size: calc(var(--u) * 4.6); padding: 0.45em 1em 0.35em; }
 .row { display: flex; gap: 14px; justify-content: center; margin-top: calc(var(--u) * 3); }
