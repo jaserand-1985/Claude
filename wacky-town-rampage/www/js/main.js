@@ -17,6 +17,7 @@ import { Minimap } from './minimap.js';
 import { RaceMode, JoyrideMode, WorldMarks } from './modes.js';
 import { UI, CAR_COLORS } from './ui.js';
 import { TIERS, autoTier, gpuName, tierBelow } from './tiers.js';
+import { Cull } from './cull.js';
 import { Pacer, DynRes, PerfOverlay } from './perf.js';
 import { Bench } from './bench.js';
 import { $, store, clamp } from './util.js';
@@ -61,6 +62,8 @@ class Game {
     // frame cap, resolution controller, perf overlay and bench drive
     this.gpu = gpuName(); this.build = BUILD;
     this.pacer = new Pacer(QS.has('fps') ? +QS.get('fps') : 60);
+    this.cull = new Cull();
+    if (QS.get('cull') === '0') this.cull.enabled = false;
     this.dyn = new DynRes(gfx);
     if (this.pacer.T) { this.dyn.target = this.pacer.T; this.dyn.reset(); }
     this.dyn.enabled = QS.has('dyn') ? QS.get('dyn') !== '0' : !AUTOMATED;
@@ -440,21 +443,29 @@ class Game {
     for (const c of this.cars) c.sync(dt);
     if (this.preview) { this.preview.group.rotation.y = -Math.PI / 2 + 0.5 + Math.sin(this.time * 0.6) * 0.04; }
     const cp = cam.position;
-    this.traffic.render(cp); this.peds.render(cp); this.props.render(cp);
+    const f = this.focus;
+    const wantOff = this.state === 'garage';
+    if (wantOff !== !!(cam.view && cam.view.enabled)) {
+      if (wantOff) { const w = innerWidth, h = innerHeight; cam.setViewOffset(w, h, -w * 0.2, 0, w, h); }
+      else cam.clearViewOffset();
+    }
+    G.followShadow(this._v.set(f.x, 0, f.z));
+    // draw only what is on screen or in the shadow box (cull.js); full chunks near the camera and
+    // wherever shadows fall, far-detail copies beyond (plushchunks.js)
+    const T = TIERS[G.quality] || TIERS.medium;
+    this.cull.begin(cam, G);
+    if (this.props.radius !== T.propR) { this.props.radius = T.propR; this.props.dirty = true; }
+    this.props.smallShadows(T.smallPropShadows);
+    this.traffic.render(cp, this.cull); this.peds.render(cp, this.cull); this.props.render(cp, this.cull);
+    this.town.updateLOD(cp, f, T.lod0, G.shadowSpan * 1.5, this.cull);
+    this.town.pieces.cull(this.cull);
     this.town.update(dt, this.time);
     PLUSH_UNIFORMS.uTime.value = this.time;
-    const f = this.focus;
-    G.followShadow(this._v.set(f.x, 0, f.z));
     if (P && this.headlight.intensity > 0) {
       const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
       this.headlight.position.set(P.pos.x + fx * 1.5, P.pos.y + 1.6, P.pos.z + fz * 1.5);
       this.headlight.target.position.set(P.pos.x + fx * 25, P.pos.y, P.pos.z + fz * 25);
       this.headlight.target.updateMatrixWorld();
-    }
-    const wantOff = this.state === 'garage';
-    if (wantOff !== !!(cam.view && cam.view.enabled)) {
-      if (wantOff) { const w = innerWidth, h = innerHeight; cam.setViewOffset(w, h, -w * 0.2, 0, w, h); }
-      else cam.clearViewOffset();
     }
     // keep the car itself in the sharp band of the tilt-shift blur
     let focusY = 0.36, blur = 0.75;

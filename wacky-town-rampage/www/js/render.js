@@ -213,7 +213,10 @@ export class Gfx {
     const up = new THREE.Vector3().crossVectors(right, d).normalize();
     const texel = (span * 2) / this.sun.shadow.mapSize.x;
     const tr = Math.round(target.dot(right) / texel) * texel, tu = Math.round(target.dot(up) / texel) * texel, td = target.dot(d);
+    const box = this.shadowBox || (this.shadowBox = {});
+    Object.assign(box, { rx: right.x, ry: right.y, rz: right.z, ux: up.x, uy: up.y, uz: up.z, span });
     const t = right.multiplyScalar(tr).add(up.multiplyScalar(tu)).add(d.clone().multiplyScalar(td));
+    box.x = t.x; box.y = t.y; box.z = t.z; // the shadow box, for culling (cull.js)
     this.sun.target.position.copy(t);
     this.sun.position.copy(t).addScaledVector(d, 200);
     this.sun.target.updateMatrixWorld();

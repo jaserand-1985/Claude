@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Before/after color difference for two runs of tools/shots.js.
 
-python3 tools/shotdiff.py <before_dir> <after_dir> <report.html> [--max 3]
+python3 tools/shotdiff.py <before_dir> <after_dir> <report.html> [--max 3] [--tiers high,low]
 
 Pairs <tier>/<id>.png files present in both runs and reports the mean, 95th percentile and largest CIE76
 color difference (Delta E in CIELAB, D65) per pair, writes a heat map per pair and an HTML contact sheet,
 and exits with 1 when any pair's mean is over --max (the plan's "look unchanged" bar is a mean of 3).
+--tiers limits the pairs (a level that did not exist before, like Medium, has nothing to compare with).
 Needs Pillow and numpy.
 """
 import html
@@ -46,11 +47,14 @@ def main():
         sys.exit(2)
     before, after, report = Path(args[0]), Path(args[1]), Path(args[2])
     limit = float(args[args.index('--max') + 1]) if '--max' in args else 3.0
+    tiers = args[args.index('--tiers') + 1].split(',') if '--tiers' in args else None
     heat_dir = report.parent / (report.stem + '_heat')
     heat_dir.mkdir(parents=True, exist_ok=True)
     rows, worst = [], 0.0
     for a in sorted(before.glob('*/*.png')):
         rel = a.relative_to(before)
+        if tiers and rel.parts[0] not in tiers:
+            continue
         b = after / rel
         if not b.exists():
             continue

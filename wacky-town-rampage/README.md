@@ -50,6 +50,16 @@ Graphics levels and measuring (`js/tiers.js`, `js/perf.js`, `js/bench.js`):
   the bar for "looks the same" is 3).
 - APKs built from `claude/wacky-graphics*` branches install beside the main game as "Wacky Test".
 
+How the town stays light (`js/plushchunks.js`, `js/cull.js`):
+
+- Each 120 m chunk is sewn twice, full detail and a far-detail copy without small things, into one mesh.
+  Chunks within the level's LOD0 radius (160, 130 or 100 m) or near the shadow box draw full detail; the
+  rest draw the copy. The shadow pass always uses the far-detail buildings as casters.
+- Trees and traffic lights are instanced near the camera (one model each, copies placed per chunk); the
+  far-detail copies carry simple sewn-in versions of them.
+- Instanced things (trees, traffic lights, props, cars, townsfolk) are drawn only when on screen or inside the
+  shadow box, shadow box first, so the shadow pass draws just that first run. `?cull=0` turns this off.
+
 The public web page is GitHub Pages serving this branch's root (`.nojekyll` there turns off Jekyll), at
 https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/ . Its `manifest.webmanifest` lets a phone add it to the
 home screen, where it opens full screen in landscape.
@@ -69,6 +79,7 @@ and attaches it to a pre-release named after the branch.
 | `js/fabric.js` | procedural fabric textures, sign atlas and the plush shader (seams, stitches, patterns, sheen) |
 | `js/plushgeo.js` | puffy rounded boxes, gored spheres, cylinders and roofs with fabric panel coordinates |
 | `js/town.js` | Fluffington's layout, merged geometry per chunk, ground height and colliders |
+| `js/plushchunks.js`, `js/cull.js` | far-detail chunk copies, instanced trees and traffic lights, drawing only what is on screen or casting shadows |
 | `js/render.js` | renderer, sky, image lighting, tilt-shift, bloom and grading |
 | `js/tiers.js`, `js/perf.js`, `js/bench.js` | graphics levels and Auto's pick, frame cap, resolution controller, perf overlay, bench drive |
 | `js/vehicles.js` | plush car models and the arcade driving physics |

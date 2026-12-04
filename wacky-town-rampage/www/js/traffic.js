@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { buildCarGeometry, CARS, Car } from './vehicles.js';
 import { HR, WATER_Y } from './town.js';
 import { clamp, wrapAngle, DynamicGrid } from './util.js';
+import { shadowPrefix, modelRadius } from './cull.js';
 
 const KINDS = [
   { model: 'sedan', weight: 5, colors: ['#7fc8f0', '#f7a1c4', '#8fd6b4', '#b39ddb', '#ffb38a', '#f2c14e', '#e8735a', '#9ad0ec', '#fff1d6', '#6fb98f', '#c3aed6'] },
@@ -47,9 +48,11 @@ export class Traffic {
     this.meshes = KINDS.map((K) => {
       const built = buildCarGeometry(K.model, '#ffffff', { tint: true, wheels: true, taxi: !!K.taxi });
       const m = new THREE.InstancedMesh(built.geo, mats.tint, count);
+      m.name = 'traffic:' + K.model;
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      shadowPrefix(m); m.userData.r = modelRadius(m.geometry);
       scene.add(m);
       return { m, built };
     });
@@ -272,17 +275,35 @@ export class Traffic {
   // cars currently on the road (for collisions)
   active() { return this.cars.filter((c) => c.state !== 'off'); }
 
-  render(camPos) {
-    const counts = [0, 0, 0, 0];
+  // Cars within 260 m that are on screen or in the shadow box (cull.js), shadow box first.
+  render(camPos, cull) {
+    const runs = this._runs || (this._runs = this.meshes.map(() => [[], []]));
+    for (const r of runs) { r[0].length = 0; r[1].length = 0; }
     for (const c of this.cars) {
       if (c.state === 'off') continue;
       if ((c.pos.x - camPos.x) ** 2 + (c.pos.z - camPos.z) ** 2 > 260 * 260) continue;
-      const M = this.meshes[c.kind].m, i = counts[c.kind]++;
-      _e.set(c.pitch, c.heading, c.roll, 'YXZ'); _q.setFromEuler(_e);
-      _m4.compose(c.pos, _q, _s);
-      M.setMatrixAt(i, _m4); M.setColorAt(i, c.color);
+      const r = this.meshes[c.kind].m.userData.r;
+      const inS = !cull || cull.shadow(c.pos.x, c.pos.y, c.pos.z, r);
+      if (!inS && !cull.view(c.pos.x, c.pos.y, c.pos.z, r)) continue;
+      runs[c.kind][inS ? 0 : 1].push(c);
     }
-    this.meshes.forEach((o, k) => { o.m.count = counts[k]; o.m.instanceMatrix.needsUpdate = true; o.m.instanceColor.needsUpdate = true; });
+    this.meshes.forEach((o, k) => {
+      const M = o.m;
+      let i = 0;
+      for (const run of runs[k]) {
+        for (const c of run) {
+          _e.set(c.pitch, c.heading, c.roll, 'YXZ'); _q.setFromEuler(_e);
+          _m4.compose(c.pos, _q, _s);
+          M.setMatrixAt(i, _m4); M.setColorAt(i, c.color); i++;
+        }
+        if (run === runs[k][0]) M.userData.shadowCount = i;
+      }
+      M.count = i;
+      if (i) {
+        M.instanceMatrix.clearUpdateRanges(); M.instanceMatrix.addUpdateRange(0, i * 16); M.instanceMatrix.needsUpdate = true;
+        M.instanceColor.clearUpdateRanges(); M.instanceColor.addUpdateRange(0, i * 3); M.instanceColor.needsUpdate = true;
+      }
+    });
   }
 
   // dazed cars get little spinning stars over them (positions for the FX system)

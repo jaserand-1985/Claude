@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { PlushBuilder, style, TRS, col } from './plushgeo.js';
 import { FAB, PAT, SEAM } from './fabric.js';
 import { SpatialHash, clamp, RNG } from './util.js';
+import { shadowPrefix, modelRadius } from './cull.js';
 
 const felt = (c, o = {}) => style({ color: c, fab: FAB.FELT, seam: SEAM.STITCHED, ...o });
 export const PROP_TYPES = {
@@ -76,10 +77,15 @@ export class Props {
       const b = new PlushBuilder(); def.build(b);
       const cap = Math.min(n, 420);
       const m = new THREE.InstancedMesh(b.build(true), mats.plain, cap);
+      m.name = 'prop:' + type;
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      shadowPrefix(m); m.userData.r = modelRadius(m.geometry);
       scene.add(m); this.meshes[type] = m;
     }
+    this.radius = 150;     // drawn within this many metres of the camera (the level's LOD0 radius, set by the game)
+    this.dirty = true;     // something moved: rebuild the instance buffers even if the view did not change
+    this._ver = -1; this._runs = {};
     this.flying = [];
     this.m4 = new THREE.Matrix4(); this.v3 = new THREE.Vector3(); this.s3 = new THREE.Vector3(1, 1, 1);
     this._q = [];
@@ -116,7 +122,7 @@ export class Props {
     const slow = 1 - clamp(p.def.mass / car.mass * 0.12, 0, 0.3);
     car.vel.x *= slow; car.vel.z *= slow;
     car.squashV -= 0.6;
-    this.flying.push(p);
+    this.flying.push(p); this.dirty = true;
   }
 
   update(dt, cam) {
@@ -142,31 +148,62 @@ export class Props {
         const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2, o2 = (p.ox - cam.x) ** 2 + (p.oz - cam.z) ** 2;
         if (p.t > 25 && d2 > 70 * 70 && o2 > 70 * 70) {
           p.x = p.ox; p.z = p.oz; p.y = T.groundAt(p.x, p.z).h; p.q.setFromEuler(new THREE.Euler(0, p.orot, 0)); p.state = 0;
-          this.flying.splice(i, 1);
+          this.flying.splice(i, 1); this.dirty = true;
         }
       }
     }
   }
 
-  render(cam) {
-    const R = 150, R2 = R * R;
-    for (const m of Object.values(this.meshes)) m.count = 0;
+  // Low level: only lamp posts cast shadows (the rest are small and the shadow pass is the cost to cut).
+  smallShadows(on) {
+    if (on === this._small) return;
+    this._small = on;
+    for (const [type, m] of Object.entries(this.meshes)) m.castShadow = on || type === 'lamp';
+  }
+
+  // Fill the instance buffers with the props near the camera that are on screen or in the shadow box
+  // (cull.js), shadow box first. Standing props only change when the view does, so the buffers are left
+  // alone while the camera is still and nothing is flying.
+  render(cam, cull) {
+    let moving = false;
+    for (const p of this.flying) if (p.state === 1) { moving = true; break; }
+    if (cull && cull.version === this._ver && !moving && !this.dirty) return;
+    this._ver = cull ? cull.version : -1; this.dirty = false;
+    const R = this.radius, R2 = R * R;
+    const runs = this._runs;
+    for (const k in this.meshes) { const r = runs[k] || (runs[k] = [[], []]); r[0].length = 0; r[1].length = 0; }
     const near = this._near || (this._near = []); near.length = 0;
     this.hash.query(cam.x - R, cam.z - R, cam.x + R, cam.z + R, near);
     const add = (p) => {
-      const m = this.meshes[p.type]; if (!m || m.count >= m.instanceMatrix.count) return;
-      this.v3.set(p.x, p.y, p.z);
-      this.m4.compose(this.v3, p.q, this.s3);
-      m.setMatrixAt(m.count++, this.m4);
+      const m = this.meshes[p.type]; if (!m) return;
+      const r = m.userData.r;
+      const inS = !cull || cull.shadow(p.x, p.y, p.z, r);
+      if (!inS && !cull.view(p.x, p.y, p.z, r)) return;
+      runs[p.type][inS ? 0 : 1].push(p);
     };
     for (const p of near) { if (p.state !== 0) continue; const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2; if (d2 < R2) add(p); }
     for (const p of this.flying) add(p);
-    for (const m of Object.values(this.meshes)) m.instanceMatrix.needsUpdate = true;
+    for (const [type, m] of Object.entries(this.meshes)) {
+      const cap = m.instanceMatrix.count;
+      let i = 0;
+      for (const run of runs[type]) {
+        for (const p of run) {
+          if (i >= cap) break;
+          this.v3.set(p.x, p.y, p.z);
+          this.m4.compose(this.v3, p.q, this.s3);
+          m.setMatrixAt(i++, this.m4);
+        }
+        if (run === runs[type][0]) m.userData.shadowCount = i;
+      }
+      m.count = i;
+      m.instanceMatrix.clearUpdateRanges();
+      if (i) { m.instanceMatrix.addUpdateRange(0, i * 16); m.instanceMatrix.needsUpdate = true; }
+    }
   }
 
   reset() {
     for (const p of this.list) { p.x = p.ox; p.z = p.oz; p.y = this.town.groundAt(p.x, p.z).h; p.q.setFromEuler(new THREE.Euler(0, p.orot, 0)); p.state = 0; }
-    this.flying.length = 0;
+    this.flying.length = 0; this.dirty = true;
   }
 }
 

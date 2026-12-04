@@ -279,14 +279,19 @@ vColor = vec3(1.0);
 #ifdef USE_COLOR
   vColor *= color;
 #endif
+vST = aST; vPanel = aPanel; vFab = aFab; vPat = aPat;
 #ifdef USE_INSTANCING_COLOR
   #ifdef PLUSH_TINT
-    vColor *= mix(vec3(1.0), instanceColor.rgb, aTint);
+    // aTint is 1 where the instance colour applies. Instanced town pieces (trees) add 2: they are scaled
+    // per instance, so their panel coordinates scale with them, and they darken near the ground below.
+    vColor *= mix(vec3(1.0), instanceColor.rgb, aTint > 1.5 ? aTint - 2.0 : aTint);
+    if (aTint > 1.5) { vec2 isc = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); vST *= isc; vPanel *= isc; }
+    // instanced traffic lights: each junction's phase rides in the instance colour
+    if (aFab.y == 15.0) vPat.z += instanceColor.r * 18.0;
   #else
     vColor *= instanceColor.rgb;
   #endif
 #endif
-vST = aST; vPanel = aPanel; vFab = aFab; vPat = aPat;
 `;
 const VERT_WPOS = /* glsl */`
 #include <worldpos_vertex>
@@ -296,6 +301,10 @@ const VERT_WPOS = /* glsl */`
     wp4 = instanceMatrix * wp4;
   #endif
   vWPos = (modelMatrix * wp4).xyz;
+  #if defined( USE_INSTANCING ) && defined( PLUSH_TINT )
+    // contact darkening near the pavement (as PlushBuilder bakes it for town geometry; CURB = 0.25)
+    if (aTint > 1.5) vColor *= 0.62 + 0.38 * clamp((vWPos.y - 0.25) / 1.4, 0.0, 1.0);
+  #endif
 }
 `;
 

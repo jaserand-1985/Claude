@@ -54,6 +54,9 @@ function scene(id, B) {
   const g = window.__wtr, G = g.gfx, cam = G.camera;
   window.__seed(1000 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   g.endMode(); g.clearPreview(); g.fx.clear(); g.props.reset(); g.sprays.length = 0;
+  // townsfolk get their walk phase from Math.random when the game boots, after however many random numbers
+  // three.js has drawn for object ids by then; give them fixed phases so builds with more objects compare
+  g.peds.list.forEach((p, i) => { p.phase = ((i * 0.6180339887) % 1) * 6; });
   if (g.orbit._update) g.orbit.update = g.orbit._update;
   g.orbit.speed = 0;
   if (g.settings.tod !== B.tod) { g.settings.tod = B.tod; g.applyTod(); }
@@ -122,14 +125,29 @@ function scene(id, B) {
     await page.goto(`http://localhost:${PORT}/index.html?q=${tier}`);
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 240000 });
     const town = await page.evaluate(() => {
-      const g = window.__wtr; let verts = 0, idx = 0, maxV = 0, bytes = 0;
-      for (const m of g.town.meshes) {
-        const geo = m.geometry, v = geo.attributes.position.count; verts += v; maxV = Math.max(maxV, v);
-        idx += geo.index ? geo.index.count : v;
-        for (const a of Object.values(geo.attributes)) bytes += a.array.byteLength;
-        if (geo.index) bytes += geo.index.array.byteLength;
-      }
-      return { meshes: g.town.meshes.length, verts, tris: idx / 3, maxChunkVerts: maxV, MB: +(bytes / 1e6).toFixed(2) };
+      // Town geometry: LOD0 chunks, LOD1 (far-detail) chunks, the instanced tree and traffic light models,
+      // and the countryside. Bytes come from geometry.userData.bytes once the CPU copies are released.
+      const T = window.__wtr.town;
+      const stat = (geos) => {
+        let verts = 0, idx = 0, maxV = 0, bytes = 0;
+        for (const geo of geos) {
+          const v = geo.attributes.position.count; verts += v; maxV = Math.max(maxV, v);
+          idx += geo.index ? geo.index.count : v;
+          if (geo.userData.bytes) bytes += geo.userData.bytes;
+          else { for (const a of Object.values(geo.attributes)) bytes += a.array.byteLength; if (geo.index) bytes += geo.index.array.byteLength; }
+        }
+        return { meshes: geos.length, verts, tris: idx / 3, maxChunkVerts: maxV, MB: +(bytes / 1e6).toFixed(2) };
+      };
+      if (!T.chunks) return { lod0: stat(T.meshes.map((m) => m.geometry)) };
+      // chunk meshes hold both levels: count each level's vertices and triangles from the mesh's runs
+      const chunks = T.meshes.filter((m) => m.userData.lod0);
+      const lvl = (k) => ({ verts: chunks.reduce((a, m) => a + m.userData.verts[k], 0), tris: chunks.reduce((a, m) => a + m.userData.tris[k], 0), maxChunkVerts: Math.max(...chunks.map((m) => m.userData.verts[k])) });
+      const all = stat(chunks.map((m) => m.geometry));
+      const lod0 = lvl(0), lod1 = lvl(1);
+      const pieces = stat(Object.values(T.pieces.models));
+      const country = stat(T.meshes.filter((m) => !m.userData.lod0).map((m) => m.geometry));
+      const inst = {}; for (const [k, m] of Object.entries(T.pieces.meshes)) inst[k] = m.instanceMatrix.count;
+      return { chunks: { meshes: all.meshes, verts: all.verts, maxMeshVerts: all.maxChunkVerts, MB: all.MB }, lod0, lod1, pieces, country, instances: inst, MB: +(all.MB + pieces.MB).toFixed(2) };
     });
     const counts = { tier, town, shots: [] };
     for (const id of IDS) {

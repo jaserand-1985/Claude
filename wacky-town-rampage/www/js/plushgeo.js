@@ -20,6 +20,11 @@ export function style(o = {}) {
 }
 const DEFAULT_STYLE = style();
 
+// Far-detail copies of town chunks (seen beyond 100 to 160 m): rounded edges under FAR.edge metres
+// become sharp, rows along flat runs are FAR.seg times further apart (at least FAR.minSeg metres), and
+// cylinders and balls get FAR.around times the segments around (at least FAR.minAround).
+export const FAR = { edge: 0.3, seg: 3, minSeg: 8, around: 0.6, minAround: 5 };
+
 const FACES = {
   px: { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
   nx: { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
@@ -32,10 +37,11 @@ const FACES = {
 // Sample positions along one axis of a box face: the rounded edges, then the flat middle every `seg` metres.
 // lean (town geometry): edges up to 0.25 m round get one row instead of two, and a thin side (a slab's
 // edge) gets one row down its middle instead of two rows a few centimetres apart.
-function axisSamples(half, r, seg, lean) {
+// far (the far-detail copy of a chunk): one row per rounded edge whatever its radius.
+function axisSamples(half, r, seg, lean, far) {
   const inner = Math.max(half - r, 0);
   const out = [];
-  const edge = r > (lean ? 0.25 : 0.06) ? [0.42, 1] : r > 1e-4 ? [1] : [];
+  const edge = r > (far ? 1e9 : lean ? 0.25 : 0.06) ? [0.42, 1] : r > 1e-4 ? [1] : [];
   for (let k = edge.length - 1; k >= 0; k--) out.push(-inner - r * edge[k]);
   if (lean && 2 * inner <= Math.max(r, 0.1)) out.push(0);
   else {
@@ -64,6 +70,7 @@ export class PlushBuilder {
     this.idx = [];
     this.groundY = null; // when set, vertices near this height get darker (contact occlusion)
     this.lean = false;   // town geometry: fewer rows where they don't show (see axisSamples)
+    this.far = false;    // far-detail copy of a town chunk: coarser still (see FAR below)
   }
   get vcount() { return this.pos.length / 3; }
 
@@ -89,9 +96,10 @@ export class PlushBuilder {
   _box(o) {
     const hx = o.w / 2, hy = o.h / 2, hz = o.d / 2;
     const half = [hx, hy, hz];
-    const r = Math.min(o.r ?? Math.min(hx, hy, hz) * 0.35, hx * 0.999, hy * 0.999, hz * 0.999);
+    let r = Math.min(o.r ?? Math.min(hx, hy, hz) * 0.35, hx * 0.999, hy * 0.999, hz * 0.999);
     const puff = o.puff ?? 0;
-    const seg = o.seg ?? 2.5;
+    let seg = o.seg ?? 2.5;
+    if (this.far) { if (r < FAR.edge) r = 0; seg = Math.max(seg * FAR.seg, FAR.minSeg); }
     const m = o.m || null;
     if (m) _m3.getNormalMatrix(m);
     const nm = m ? _m3.clone() : null;
@@ -104,7 +112,7 @@ export class PlushBuilder {
       const F = FACES[key];
       const ai = F.u.findIndex((x) => x !== 0), bi = F.v.findIndex((x) => x !== 0), ni = F.n.findIndex((x) => x !== 0);
       const hu = half[ai], hv = half[bi], hn = half[ni];
-      const as = axisSamples(hu, r, seg, this.lean), bs = axisSamples(hv, r, seg, this.lean);
+      const as = axisSamples(hu, r, seg, this.lean, this.far), bs = axisSamples(hv, r, seg, this.lean, this.far);
       const start = this.vcount;
       const p = [0, 0, 0], q = [0, 0, 0], nn = [0, 0, 0];
       for (let j = 0; j < bs.length; j++) for (let i = 0; i < as.length; i++) {
@@ -138,15 +146,16 @@ export class PlushBuilder {
     PlushBuilder.stats.cyl = (PlushBuilder.stats.cyl || 0) - this.vcount; try { return this._cyl(o); } finally { PlushBuilder.stats.cyl += this.vcount; }
   }
   _cyl(o) {
-    const R = o.r, H = o.h, rr = Math.min(o.rr ?? R * 0.25, R * 0.9, H * 0.49);
-    const n = o.n ?? 16;
+    const R = o.r, H = o.h;
+    let rr = Math.min(o.rr ?? R * 0.25, R * 0.9, H * 0.49), n = o.n ?? 16, segL = o.seg ?? 1.2;
+    if (this.far) { if (rr < FAR.edge) rr = 0; n = Math.max(FAR.minAround, Math.round(n * FAR.around)); segL = Math.max(segL * FAR.seg, FAR.minSeg); }
     const m = o.m || null; if (m) _m3.getNormalMatrix(m); const nm = m ? _m3.clone() : null;
     const S = o.style || DEFAULT_STYLE;
     // side profile: from bottom rim around the rounded edge, up the side, around the top edge
     const prof = [];
     const arcN = rr > 0.08 ? 2 : rr > 1e-4 ? 1 : 0;
     for (let k = 0; k <= arcN; k++) { const th = -Math.PI / 2 + (k / Math.max(arcN, 1)) * (Math.PI / 2); prof.push([R - rr + Math.cos(th) * rr, -H / 2 + rr + Math.sin(th) * rr, Math.cos(th), Math.sin(th)]); }
-    const sideN = Math.max(1, Math.ceil((H - 2 * rr) / (o.seg ?? 1.2)));
+    const sideN = Math.max(1, Math.ceil((H - 2 * rr) / segL));
     for (let k = 1; k < sideN; k++) prof.push([R, -H / 2 + rr + ((H - 2 * rr) * k) / sideN, 1, 0]);
     for (let k = 0; k <= arcN; k++) { const th = (k / Math.max(arcN, 1)) * (Math.PI / 2); prof.push([R - rr + Math.cos(th) * rr, H / 2 - rr + Math.sin(th) * rr, Math.cos(th), Math.sin(th)]); }
     if (arcN === 0) { prof.length = 0; prof.push([R, -H / 2, 1, 0]); for (let k = 1; k < sideN; k++) prof.push([R, -H / 2 + (H * k) / sideN, 1, 0]); prof.push([R, H / 2, 1, 0]); }
@@ -185,7 +194,9 @@ export class PlushBuilder {
   }
   _sphere(o) {
     const R = o.r, sx = o.sx ?? 1, sy = o.sy ?? 1, sz = o.sz ?? 1;
-    const gores = o.gores ?? 0, segW = o.w ?? 12, segH = o.h ?? 7;
+    const gores = o.gores ?? 0;
+    let segW = o.w ?? 12, segH = o.h ?? 7;
+    if (this.far) { segW = Math.max(FAR.minAround, Math.round(segW * FAR.around)); segH = Math.max(3, Math.round(segH * FAR.around)); }
     const m = o.m || null; if (m) _m3.getNormalMatrix(m); const nm = m ? _m3.clone() : null;
     const S = o.style || DEFAULT_STYLE;
     const panels = Math.max(1, gores);
@@ -241,7 +252,7 @@ export class PlushBuilder {
   // Ground-level rectangle (y up) subdivided so lighting and fog stay smooth.
   // o: { x0, z0, x1, z1, y, style, st: 'world' | 'local', along: 'x'|'z', seg, panel: bool, m }
   flat(o) {
-    const seg = o.seg ?? 12;
+    const seg = this.far ? 1e4 : o.seg ?? 12;
     const nx = Math.max(1, Math.ceil((o.x1 - o.x0) / seg)), nz = Math.max(1, Math.ceil((o.z1 - o.z0) / seg));
     const S = o.style || DEFAULT_STYLE;
     const W = o.x1 - o.x0, D = o.z1 - o.z0;
@@ -280,7 +291,7 @@ export class PlushBuilder {
       const tr0 = new THREE.Matrix4().makeTranslation(0, -t / 2, L / 2); // ridge end at the origin
       const tr1 = new THREE.Matrix4().makeTranslation(0, o.h, 0);
       m.multiplyMatrices(base, tr1).multiply(yaw).multiply(rot).multiply(tr0);
-      this.box({ w: o.w + over * 2, h: t, d: L, r: t * 0.45, puff: t * 0.35, seg: this.lean ? 3 : 2, style: o.style, m });
+      this.box({ w: o.w + over * 2, h: t, d: L, r: t * 0.45, puff: t * 0.35, seg: this.far ? 1e3 : this.lean ? 3 : 2, style: o.style, m });
     }
     const gs = o.gable || o.style;
     for (const sx of [1, -1]) {
@@ -311,6 +322,14 @@ export class PlushBuilder {
       this._vert([P.getX(i), P.getY(i), P.getZ(i)], [N.getX(i), N.getY(i), N.getZ(i)], U ? U.getX(i) * stScale : 0, U ? U.getY(i) * stScale : 0, 0, 0, S || DEFAULT_STYLE, m, nm);
       this.idx.push(start + i);
     }
+    return this;
+  }
+
+  // Add another builder's geometry to this one.
+  append(b) {
+    const base = this.vcount;
+    for (const k of ['pos', 'nrm', 'col', 'st', 'pan', 'fab', 'pat', 'tint']) { const a = this[k], src = b[k]; for (let i = 0; i < src.length; i++) a.push(src[i]); }
+    for (let i = 0; i < b.idx.length; i++) this.idx.push(b.idx[i] + base);
     return this;
   }
 
