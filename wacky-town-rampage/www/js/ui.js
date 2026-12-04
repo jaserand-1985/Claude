@@ -36,6 +36,32 @@ export class UI {
     });
     this.lastHud = 0; this.popN = 0;
     this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    // full screen, in browsers only: the Android app already hides the system bars. On touch screens any button
+    // tap goes full screen (browsers only allow it from a tap); the corner button and the F key switch it.
+    const d = document, cap = window.Capacitor, fb = $('bFull');
+    this.canFull = !!(d.fullscreenEnabled || d.webkitFullscreenEnabled) && !(cap && cap.isNativePlatform && cap.isNativePlatform());
+    fb.hidden = !this.canFull;
+    if (this.canFull) {
+      fb.addEventListener('click', () => { this.g.sfx.click(); this.full(!this.isFull()); });
+      d.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (this.touch && b && b !== fb) this.full(true); }, true);
+      addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat) this.full(!this.isFull()); });
+      const sync = () => fb.classList.toggle('on', this.isFull());
+      d.addEventListener('fullscreenchange', sync); d.addEventListener('webkitfullscreenchange', sync);
+    }
+  }
+
+  isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  full(on) {
+    if (!this.canFull || on === this.isFull()) return;
+    const d = document, el = d.documentElement;
+    try {
+      const p = on ? (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen())
+        : (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen());
+      if (p && p.then) p.then(() => { if (on) this.lockLandscape(); }, () => {});
+    } catch (e) { /* not allowed here */ }
+  }
+  lockLandscape() {
+    try { const o = screen.orientation, q = o && o.lock && o.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) { /* not supported */ }
   }
 
   show(id) {

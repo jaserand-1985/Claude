@@ -53,6 +53,11 @@ i.tri.r { border-left: calc(var(--u) * 4.4) solid currentColor; margin-left: 0.2
 #title { justify-content: space-between; }
 .titleWrap { flex: 1; width: 100%; display: flex; align-items: center; justify-content: space-around; gap: 3vw; }
 #title .menu { display: flex; flex-direction: column; gap: calc(var(--u) * 2.4); width: min(42vw, 400px); }
+#bFull { position: absolute; left: calc(10px + var(--sl)); top: calc(8px + var(--st)); z-index: 2; width: max(36px, calc(var(--u) * 11)); height: max(36px, calc(var(--u) * 11)); }
+#bFull[hidden] { display: none; }
+#bFull svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#bFull .fs-out, #bFull.on .fs-in { display: none; }
+#bFull.on .fs-out { display: block; }
 #title .foot { font-size: calc(var(--u) * 3); font-weight: 500; color: var(--ink); background: rgba(255,243,220,0.85); padding: 0.25em 1em; border-radius: 99px; }
 
 .heading { font-family: 'Luckiest Guy', sans-serif; font-weight: 400; font-size: calc(var(--u) * 8); color: #fff; -webkit-text-stroke: 0.04em var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 rgba(0,0,0,0.25); margin: 0 0 calc(var(--u) * 3); }
@@ -162,7 +167,7 @@ i.pz { display: block; width: calc(var(--u) * 3.6); height: calc(var(--u) * 4); 
 #touch .drift { right: calc(var(--u) * 27 + var(--sr)); bottom: calc(var(--u) * 30 + var(--sb)); width: calc(var(--u) * 15); height: calc(var(--u) * 15); font-size: calc(var(--u) * 3.2); background: rgba(195,174,214,0.65); }
 #touch .horn { right: calc(var(--u) * 7 + var(--sr)); bottom: calc(var(--u) * 40 + var(--sb)); width: calc(var(--u) * 13); height: calc(var(--u) * 13); font-size: calc(var(--u) * 2.8); }
 
-@media (max-height: 340px) { #title .menu .btn small { display: none; } }
+@media (max-height: 340px) { #title .menu .btn small { display: none; } #title .menu .btn { min-height: 32px; } }
 @media (orientation: portrait) and (pointer: coarse) {
   body::before { content: 'Turn your phone sideways to drive!'; position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px; font-family: 'Luckiest Guy', sans-serif; font-size: 8vw; color: #fff; -webkit-text-stroke: 0.04em var(--ink); paint-order: stroke fill; background: var(--felt-sky) center / 160px, #7fc8f0; }
 }
