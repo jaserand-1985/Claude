@@ -163,6 +163,6 @@ i.pz { display: block; width: calc(var(--u) * 3.6); height: calc(var(--u) * 4); 
 #touch .horn { right: calc(var(--u) * 7 + var(--sr)); bottom: calc(var(--u) * 40 + var(--sb)); width: calc(var(--u) * 13); height: calc(var(--u) * 13); font-size: calc(var(--u) * 2.8); }
 
 @media (max-height: 340px) { #title .menu .btn small { display: none; } }
-@media (orientation: portrait) {
+@media (orientation: portrait) and (pointer: coarse) {
   body::before { content: 'Turn your phone sideways to drive!'; position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; text-align: center; padding: 30px; font-family: 'Luckiest Guy', sans-serif; font-size: 8vw; color: #fff; -webkit-text-stroke: 0.04em var(--ink); paint-order: stroke fill; background: var(--felt-sky) center / 160px, #7fc8f0; }
 }
