@@ -49,8 +49,10 @@ const BOOKMARKS = {
   B15: { what: 'Fluff Fair at night', tod: 'night', fair: true },
   AER: { what: 'Whole town from the air (far chunks)', tod: 'day', cam: [40, 170, 420], look: [0, 0, 20] },
   // not in the art bible's list yet: the Stunt Park, which only exists during a stunt race (stunttracks.js).
-  // Last, so the bookmarks before it see the same town state as before it was added.
-  B17: { what: 'Stunt Park start line, Loop-de-Loom', tod: 'day', stunt: 'loom' }
+  // Last, so the bookmarks before them see the same town state as before they were added.
+  B17: { what: 'Stunt Park start line, Loop-de-Loom', tod: 'day', stunt: 'loom' },
+  B18: { what: 'Stunt Park start line, Bobbin Twister', tod: 'day', stunt: 'bobbin' },
+  B19: { what: 'Stunt Park start line, Thimble Thunder', tod: 'day', stunt: 'thimble' }
 };
 const IDS = opt('ids', Object.keys(BOOKMARKS).join(',')).split(',');
 
