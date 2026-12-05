@@ -51,6 +51,9 @@ export class UI {
     // garage tabs: the car (stats, special, colours) and its upgrades
     this.gTab = 'car';
     document.querySelectorAll('#gTabs b').forEach((b) => b.addEventListener('click', () => { this.g.sfx.click(); this.gTab = b.dataset.tab; this.garageTab(); }));
+    // course tabs: the town's courses or the stunt park's tracks
+    this.cTab = store.get('courseTab', 'town');
+    document.querySelectorAll('#cTabs b').forEach((b) => b.addEventListener('click', () => { this.g.sfx.click(); this.cTab = b.dataset.tab; store.set('courseTab', this.cTab); this.courses(this.cKind); }));
     $('bPause').addEventListener('click', () => this.g.act('pause'));
     $('bCam').addEventListener('click', () => this.g.act('camera'));
     // settings segments
@@ -196,14 +199,16 @@ export class UI {
 
   // ---- course list
   courses(kind) {
+    this.cKind = kind;
     $('courseTitle').textContent = kind === 'race' ? 'Checkpoint Race' : 'Beat the Clock';
+    document.querySelectorAll('#cTabs b').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.cTab));
     const list = $('courseList'); list.innerHTML = '';
-    COURSES.forEach((c) => {
+    COURSES.filter((c) => !!c.stunt === (this.cTab === 'stunt')).forEach((c) => {
       const best = store.get(`best.${c.id}.${kind}`, null);
       const won = store.get(`win.${c.id}`, false);
       const el = document.createElement('button');
       el.className = 'card stitch';
-      el.innerHTML = `<h3>${c.name}</h3><p>${c.blurb}</p><div class="meta">${c.cps.length} checkpoints${kind === 'clock' ? ` &middot; ${c.clock}s on the clock` : ''}</div>` +
+      el.innerHTML = `<h3>${c.name}</h3><p>${c.blurb}</p><div class="meta">${c.stunt ? c.gates : c.cps.length} checkpoints${kind === 'clock' ? ` &middot; ${c.clock}s on the clock` : ''}</div>` +
         `<div class="medal">${best != null ? `Best ${fmtTime(best)}` : 'Not driven yet'}${kind === 'race' && won ? ' &middot; Won!' : ''}</div>`;
       el.addEventListener('click', () => { this.g.sfx.init(); this.g.sfx.click(); this.g.pickCourse(c); });
       list.appendChild(el);

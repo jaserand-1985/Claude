@@ -5,10 +5,14 @@ import * as THREE from 'three';
 import { PlushBuilder, style, TRS, col } from './plushgeo.js';
 import { FAB, PAT, SEAM, SHOP_NAMES, createPlushMaterial } from './fabric.js';
 import { LX } from './town.js';
-import { PLAYER_CARS, CARS, collideCars } from './vehicles.js';
+import { PLAYER_CARS, CARS, collideCars, GRAV } from './vehicles.js';
 import { Driver } from './nav.js';
 import { clamp, wrapAngle, store, fmtTime } from './util.js';
 import { earn, payout, tunedSpec, rivalLevels } from './garage.js';
+import { frameAt } from './trackgeo.js';
+import { TrackRider, TrackDriver } from './trackride.js';
+import { stuntPark, hidePark } from './stuntpark.js';
+import { STUNT_TRACKS } from './stunttracks.js';
 
 // Courses: checkpoints are mid-road points given in junction-grid units (one of i/j is x.5).
 export const COURSES = [
@@ -17,8 +21,11 @@ export const COURSES = [
   { id: 'river', name: 'Riverside Rumble', blurb: 'Over the bridges and back. Brave drivers take the river jump.', start: { i: 2.6, j: 5, h: Math.PI / 2 }, clock: 95,
     cps: [[2.5, 6], [2, 7.5], [5.5, 9], [9, 7.5], [8, 5.5], [4.5, 6], [4, 8.5]] },
   { id: 'tour', name: 'Grand Fluff Tour', blurb: 'The whole town, edge to edge. Bring snacks.', start: { i: 0.6, j: 0, h: Math.PI / 2 }, clock: 150,
-    cps: [[5.5, 0], [9, 1.5], [10, 4.5], [8, 7.5], [9.5, 10], [5.5, 9], [1, 8.5], [2, 5.5], [0, 3.5], [3.5, 4]] }
+    cps: [[5.5, 0], [9, 1.5], [10, 4.5], [8, 7.5], [9.5, 10], [5.5, 9], [1, 8.5], [2, 5.5], [0, 3.5], [3.5, 4]] },
+  // the stunt park (stunt: which track; tier: how well it pays, as the town courses by their order)
+  { id: 'loom', stunt: 'loom', tier: 1, name: 'Loop-de-Loom', blurb: 'A banked sweeper, a hill to fly off, a loop, a gap to jump and a hairpin.', clock: 45 }
 ];
+for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };
 const CP_R = 10.5;
 
@@ -142,9 +149,17 @@ function cpFrom(town, [i, j]) {
 
 // ---------------------------------------------------------------- races
 export class RaceMode {
+  // a race on a town course, or on a stunt park track
+  static make(game, course, kind) { return course && course.stunt ? new StuntRace(game, course, kind) : new RaceMode(game, course, kind); }
   constructor(game, course, kind) {
     this.g = game; this.course = course; this.kind = kind; // 'race' | 'clock'
-    const T = game.town;
+    this.racers = [];
+    this.t = 0; this.count = 3.6; this.started = false; this.finished = 0; this.over = false; this.lastCount = 4;
+    this.endT = 0;
+    this.setup();
+  }
+  setup() {
+    const game = this.g, course = this.course, T = game.town;
     this.cps = course.cps.map((c) => cpFrom(T, c));
     this.F = this.cps.map((c) => game.nav.field(c.x, c.z));
     const s0 = { x: LX(course.start.i), z: LX(course.start.j) };
@@ -152,11 +167,13 @@ export class RaceMode {
     this.cum = [0]; let acc = 0, px = s0.x, pz = s0.z;
     this.cps.forEach((c, k) => { acc += game.nav.dist(this.F[k], px, pz); this.cum.push(acc); px = c.x; pz = c.z; });
     this.length = acc;
-    this.racers = [];
-    this.t = 0; this.count = 3.6; this.started = false; this.finished = 0; this.over = false; this.lastCount = 4;
-    this.endT = 0;
   }
   get title() { return this.kind === 'race' ? 'Checkpoint Race' : 'Beat the Clock'; }
+  // has car c got to checkpoint cp? / racer r passed one (point its driver at the next) / how far along r is
+  reached(c, cp) { return (c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2 < CP_R * CP_R && Math.abs(c.pos.y - cp.y) < 7; }
+  passed(r) { if (r.driver) r.driver.setField(this.F[r.cp]); }
+  progress(r) { const c = r.car; return this.cum[r.cp] + (this.cum[r.cp + 1] - this.cum[r.cp]) - this.g.nav.dist(this.F[r.cp], c.pos.x, c.pos.z); }
+  drive(r, dt) { r.driver.update(dt, this.g.obstacles); if (r.driver.hopeless) r.driver.unstick(); }
 
   start() {
     const g = this.g, c = this.course;
@@ -200,7 +217,7 @@ export class RaceMode {
       if (this.count <= 0) {
         this.started = true; g.input.enabled = true;
         g.ui.big('GO!', 'go'); g.sfx.beep(true);
-        this.racers.forEach((r) => { if (r.driver) r.driver.setField(this.F[0]); });
+        this.racers.forEach((r) => this.passed(r));
       }
       return;
     }
@@ -209,14 +226,14 @@ export class RaceMode {
     for (const r of this.racers) {
       if (r.done) continue;
       const cp = this.cps[r.cp], c = r.car;
-      if ((c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2 < CP_R * CP_R && Math.abs(c.pos.y - cp.y) < 7) {
+      if (this.reached(c, cp)) {
         r.cp++;
         if (r.cp >= this.cps.length) {
           r.done = true; r.time = this.t; r.place = ++this.finished;
           if (r.me) this.finishMe();
           else if (r.driver) r.driver.F = null;
         } else {
-          if (r.driver) r.driver.setField(this.F[r.cp]);
+          this.passed(r);
           if (r.me) {
             g.sfx.chime();
             const left = this.cps.length - r.cp;
@@ -224,7 +241,7 @@ export class RaceMode {
           }
         }
       }
-      r.prog = r.done ? 1e6 - r.time : this.cum[r.cp] + (this.cum[r.cp + 1] - this.cum[r.cp]) - g.nav.dist(this.F[r.cp], c.pos.x, c.pos.z);
+      r.prog = r.done ? 1e6 - r.time : this.progress(r);
     }
     // rubber band the rivals a little so races stay close
     for (const r of this.racers) {
@@ -232,8 +249,7 @@ export class RaceMode {
       if (r.done) { r.car.throttle = 0; r.car.brake = r.car.speed > 0.5 ? 0.6 : 0; r.car.steer = 0; continue; }
       const diff = r.prog - me.prog;
       r.car.topMul = clamp(r.base - diff * 0.0011, 0.7, 1.06);
-      r.driver.update(dt, g.obstacles);
-      if (r.driver.hopeless) r.driver.unstick();
+      this.drive(r, dt);
     }
     const order = [...this.racers].sort((a, b) => (a.done && b.done ? a.time - b.time : b.prog - a.prog));
     order.forEach((r, k) => { r.pos = k + 1; });
@@ -263,7 +279,7 @@ export class RaceMode {
     if (!this.failed && me.done && (prev == null || me.time < prev)) { store.set(key, me.time); isBest = true; }
     const rows = this.kind === 'race' ? [...this.racers].sort((a, b) => (a.done && b.done ? a.time - b.time : a.done ? -1 : b.done ? 1 : b.prog - a.prog)).map((r, k) => ({ pos: k + 1, name: r.name, time: r.done ? fmtTime(r.time) : '--', me: !!r.me })) : null;
     // points for the garage: by finishing place (or for beating the clock), a bonus for a first ever win
-    const ci = Math.max(0, COURSES.indexOf(this.course)), ok = !this.failed && me.done;
+    const ci = this.course.tier ?? Math.max(0, COURSES.indexOf(this.course)), ok = !this.failed && me.done;
     let earned = payout(this.kind, ci, me.place || 4, ok), bonus = 0;
     if (this.kind === 'race' && me.done && me.place === 1) {
       if (!store.get(`win.${this.course.id}`, false)) bonus = 1000 * (ci + 1);
@@ -291,7 +307,7 @@ export class RaceMode {
       m.placeGate(last ? m.finish : m.gate, cur);
       if (nxt) m.placeGate(nxt === this.cps[this.cps.length - 1] ? m.finish : m.gate2, nxt);
       m.setBalloons(nxt ? [cur, nxt] : [cur], g.time);
-      m.updateArrow(dt, me.car, cur.x, cur.z, g.time, g.gfx.camera.position);
+      if (this.arrow !== false) m.updateArrow(dt, me.car, cur.x, cur.z, g.time, g.gfx.camera.position);
     } else { m.arrow.visible = false; m.balloons.count = 0; }
   }
 
@@ -312,6 +328,69 @@ export class RaceMode {
     for (const r of this.racers) if (!r.me) this.g.removeCar(r.car);
     this.g.marks.hideAll();
   }
+}
+
+// ---------------------------------------------------------------- stunt park races
+// The same races on a stunt track: checkpoints are distances along it, everyone rides it with a TrackRider,
+// and a car that falls off is put back at its last checkpoint.
+export class StuntRace extends RaceMode {
+  setup() {
+    const g = this.g;
+    this.park = stuntPark(g.scene, g.mats, this.course.stunt, GRAV);
+    const tr = this.tr = this.park.track;
+    this.cps = [...tr.cps, tr.finish].map((s) => this.gateAt(s));
+    this.length = tr.finish;
+    this.s0 = 34; // the front of the starting grid
+    this.arrow = false; // one road: no pointer needed
+  }
+  gateAt(s) { const F = frameAt(this.tr, s, {}); return { s, x: F.x, y: F.y, z: F.z, yaw: Math.atan2(F.Tx, F.Tz) }; }
+  start() {
+    const g = this.g, tr = this.tr, player = g.player;
+    const slots = [[0, -2.9], [0, 2.9], [-9, -2.9], [-9, 2.9]];
+    const put = (car, s, d) => { const r = new TrackRider(car, tr, GRAV); r.place(s, d); r.safeS = s; return r; };
+    if (this.kind === 'race') put(player, this.s0 + slots[2][0], -slots[2][1]); else put(player, this.s0 - 4, 0);
+    this.racers.push({ car: player, name: 'You', cp: 0, done: false, time: 0, prog: 0, me: true });
+    if (this.kind === 'race') {
+      const types = PLAYER_CARS.filter((t) => t !== player.type);
+      const skills = [0.93, 0.97, 0.9], bases = [0.92, 0.95, 0.9], lanes = [-2.2, 0.4, 2.6];
+      types.forEach((type, k) => {
+        const car = g.addCar(type, CARS[type].color, tunedSpec(type, rivalLevels(player.type)));
+        const [a, l] = slots[[0, 1, 3][k]];
+        const r = put(car, this.s0 + a, -l);
+        this.racers.push({ car, driver: new TrackDriver(car, r, { skill: skills[k], lane: lanes[k] }), name: RIVAL_NAMES[type], cp: 0, done: false, time: 0, prog: 0, base: bases[k] });
+      });
+    }
+    g.marks.placeGate(g.marks.start, this.gateAt(this.s0 + 7));
+    this.updateMarks(0);
+    g.input.enabled = false;
+    g.chase.reset(player);
+    const M = this.park.map;
+    g.minimap.setBase(M.canvas, M.ox, M.oz);
+  }
+  reached(c, cp) { const R = c.trk; return !!R && !R.fell && R.s >= cp.s; }
+  passed(r) { if (r.cp > 0) r.car.trk.safeS = this.cps[r.cp - 1].s; }
+  progress(r) { return r.car.trk.s; }
+  drive(r, dt) {
+    const p = this.g.player;
+    r.driver.near = p ? r.car.pos.distanceTo(p.pos) : 99;
+    r.driver.update(dt);
+  }
+  update(dt) {
+    super.update(dt);
+    const g = this.g, me = this.myRacer();
+    if (me.done) { me.car.throttle = 0; me.car.brake = me.car.speed > 0.5 ? 0.7 : 0; } // pull up after the line
+    for (const r of this.racers) {
+      const R = r.car.trk;
+      if (!R || !R.respawned) continue;
+      R.respawned = false;
+      g.fx.stuffing(r.car.pos.x, r.car.pos.y + 1, r.car.pos.z, 10, 0.6);
+      if (r.me) { g.chase.reset(r.car); g.ui.big('Back on track!', 'cp'); }
+    }
+  }
+  // the reset button: back to the last checkpoint
+  respawnMe() { const R = this.g.player && this.g.player.trk; if (R && !this.over) R.respawn(); }
+  onLand(car, e) { if (car === this.g.player && e.air > 1.1) this.g.ui.popup(e.air > 2 ? 'HUGE AIR!' : 'BIG AIR!', '#8fd6b4'); }
+  cleanup() { super.cleanup(); hidePark(); this.g.minimap.useTown(); }
 }
 
 // ---------------------------------------------------------------- joyride
