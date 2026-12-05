@@ -112,6 +112,7 @@ class Game {
     this.state = 'garage';
     this.ui.show('garage');
     this.showPreview();
+    this.sfx.showcase(this.settings.car);
   }
   showPreview() {
     this.clearPreview();
@@ -128,7 +129,7 @@ class Game {
     this.settings.car = PLAYER_CARS[(i + d + PLAYER_CARS.length) % PLAYER_CARS.length];
     this.saveSettings();
     this.showPreview();
-    this.sfx.horn(this.settings.car);
+    this.sfx.showcase(this.settings.car);
   }
   pickColor(c) { this.settings.colors[this.settings.car] = c; this.saveSettings(); const a = this.orbit.a; this.showPreview(); this.orbit.a = a; }
 
@@ -297,7 +298,7 @@ class Game {
     const x = (a.pos.x + b.pos.x) / 2, z = (a.pos.z + b.pos.z) / 2, y = (a.pos.y + b.pos.y) / 2 + 1;
     const me = a === this.player || b === this.player;
     const d = Math.hypot(x - this.focus.x, z - this.focus.z);
-    if (d < 80) this.sfx.thump(J * (me ? 1 : 0.6) * clamp(1 - d / 80, 0.2, 1));
+    if (d < 80) this.sfx.hit(me ? this.player.type : a.type, J * (me ? 1 : 0.6) * clamp(1 - d / 80, 0.2, 1));
     if (J > 5) this.fx.stuffing(x, y, z, Math.min(10, Math.round(J / 2)), 0.7);
     if (me) this.chase.bump(clamp(J / 30, 0, 0.6));
   }
@@ -377,11 +378,11 @@ class Game {
       const d = Math.hypot(c.pos.x - fx.x, c.pos.z - fx.z), near = clamp(1 - d / 70, 0, 1);
       for (const e of c.events) {
         if (e.t === 'hit') {
-          if (me || near > 0) S.thump(e.s * (me ? 1 : near * 0.6));
+          if (me || near > 0) S.hit(c.type, e.s * (me ? 1 : near * 0.6));
           if (e.s > 6) F.stuffing(e.x, c.pos.y + 1, e.z, Math.min(8, Math.round(e.s / 3)), 0.6);
           if (me) this.chase.bump(clamp(e.s / 35, 0, 0.5));
         } else if (e.t === 'land') {
-          if (e.s > 4 && (me || near > 0)) S.boing(e.s * (me ? 1 : near));
+          if (e.s > 4 && (me || near > 0)) S.land(c.type, e.s * (me ? 1 : near));
           if (e.s > 6) F.stuffing(c.pos.x, c.pos.y + 0.3, c.pos.z, 6, 0.6, '#e8e4dc');
           if (me) { this.chase.bump(clamp(e.s / 40, 0, 0.4)); if (this.mode && this.mode.onLand) this.mode.onLand(c, e); }
         } else if (e.t === 'ability') {

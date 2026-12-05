@@ -25,16 +25,64 @@ const MELODY = (() => {
 })();
 const CHORDS = [[48, 52, 55], [45, 48, 52], [41, 45, 48], [43, 47, 50], [48, 52, 55], [45, 48, 52], [41, 45, 48, 43, 47, 50], [48, 52, 55]];
 
-// Each car's engine: gearbox size, idle and redline pitch (Hz), how much square-wave sub and gear whine it has,
-// how putt-putty the idle is, filter resonance and brightness, and its quirks: a turbo whistle with a blow-off
-// (Zippity), a lumpy V8 idle that pops on the overrun (Hot Dogger), air brakes (Sundae Supreme).
+// Each car has an engine of its own kind, built differently rather than just tuned higher or lower:
+//  - Puddle Jumper: a two-stroke scooter. A reedy, nasal pulse wave that putt-putts at idle, with a ring-ding rasp.
+//  - Zippity: a high-revving race engine. Twin saws and an octave with a scream that climbs with the revs, a
+//    turbo whistle and a blow-off on upshifts.
+//  - Sundae Supreme: a big diesel. A low, gritty rumble with injector clatter in time with the firing, air
+//    brakes and a reversing beeper.
+//  - Hot Dogger: a lumpy V8. A deep, uneven burble through a raspy exhaust, crackles and pops when you lift
+//    off, and drifts that sizzle like a sausage in a pan.
+// gears: gearbox size; idle / red: idle and redline pitch (Hz); puttDiv: the firing pattern's rate (pitch / puttDiv).
 export const ENGINES = {
-  jumper: { gears: 7, idle: 64, red: 232, sub: 0.35, whine: 0.05, putt: 0.6, puttDiv: 5, q: 4, bright: 1 },
-  zippy: { gears: 10, idle: 80, red: 330, sub: 0.16, whine: 0.1, putt: 0.25, puttDiv: 6, q: 7, bright: 1.4, turbo: true },
-  sundae: { gears: 6, idle: 38, red: 140, sub: 0.8, whine: 0.012, putt: 0.75, puttDiv: 3.5, q: 3, bright: 0.65, airbrake: true },
-  hotdog: { gears: 8, idle: 46, red: 198, sub: 0.6, whine: 0.03, putt: 0.6, puttDiv: 4, q: 5, bright: 0.85, lope: true, pops: true },
-  police: { gears: 6, idle: 56, red: 205, sub: 0.4, whine: 0.04, putt: 0.4, puttDiv: 5, q: 4, bright: 1 }
+  jumper: { voice: 'scooter', gears: 7, idle: 92, red: 300, puttDiv: 6 },
+  zippy: { voice: 'race', gears: 10, idle: 78, red: 370, puttDiv: 6, turbo: true },
+  sundae: { voice: 'diesel', gears: 6, idle: 30, red: 108, puttDiv: 2, airbrake: true, beeper: true },
+  hotdog: { voice: 'v8', gears: 8, idle: 38, red: 178, puttDiv: 4, lope: true, pops: true, sizzle: true },
+  police: { voice: 'v8', gears: 6, idle: 52, red: 205, puttDiv: 4 }
 };
+
+// How each kind of engine is built. tones: [wave, pitch ratio, level, detune in cents]; drive: how hard the
+// tones are pushed into a soft clip (grit); formant: a resonant hump [Hz (negative: that many times the pitch, so
+// it climbs with the revs), Q, dB]; lp: the low-pass cutoff [at idle, added at the redline, added on full throttle];
+// am: the firing pattern that pumps the sound [shape, depth at idle, depth at the redline]; noise: a rasp or
+// clatter riding on the same pattern [filter, Hz, Q, level, how much the pattern gates it]; level: loudness trim.
+const VOICES = {
+  scooter: { tones: [['pulse', 1, 1], ['square', 0.5, 0.25]], drive: 1.6, formant: [1150, 2.4, 10], lp: [900, 2600, 900], q: 1.5, am: ['pulse35', 0.75, 0.4], noise: ['highpass', 2600, 0.7, 0.35, 0.9], level: 1.3 },
+  race: { tones: [['sawtooth', 1, 0.5, -9], ['sawtooth', 1, 0.5, 9], ['sawtooth', 2, 0.32]], drive: 1.3, formant: [-3.4, 4.5, 9], lp: [1100, 4600, 1400], q: 2, am: ['sine', 0.35, 0.06], noise: ['highpass', 5200, 0.5, 0.1, 0.3], level: 0.9 },
+  diesel: { tones: [['square', 1, 0.75], ['triangle', 0.5, 0.7], ['sawtooth', 2, 0.4]], drive: 3, formant: [430, 1.3, 10], lp: [560, 1300, 600], q: 1.2, am: ['pulse15', 0.7, 0.4], noise: ['bandpass', 2300, 1.4, 1.35, 1], level: 1.25 },
+  v8: { tones: [['sawtooth', 1, 0.85], ['square', 0.5, 0.6]], drive: 3.5, formant: [540, 1.6, 8], lp: [520, 2100, 900], q: 2.5, am: ['burble', 0.85, 0.35], noise: ['lowpass', 1100, 0.8, 0.45, 1], level: 0.95 }
+};
+
+// Shapes for the firing patterns, as one cycle of values from 0 to 1.
+const hann = (x, at, w) => { const d = ((x - at) % 1 + 1) % 1; return d < w ? 0.5 - 0.5 * Math.cos((2 * Math.PI * d) / w) : 0; };
+const PATTERNS = {
+  sine: (x) => 0.5 - 0.5 * Math.cos(2 * Math.PI * x),
+  pulse35: (x) => hann(x, 0, 0.35),
+  pulse15: (x) => hann(x, 0, 0.15),
+  // a V8's uneven beat: four firings a cycle, unevenly spaced and of different strengths
+  burble: (x) => hann(x, 0, 0.17) + 0.5 * hann(x, 0.24, 0.17) + 0.8 * hann(x, 0.5, 0.17) + 0.38 * hann(x, 0.74, 0.17),
+  // the scooter's tone: a narrow pulse (nasal, reedy)
+  pulse: (x) => (x < 0.22 ? 1 : 0)
+};
+// The Fourier series of a pattern (its average left out), for a PeriodicWave.
+function series(fn, H = 48, M = 1024) {
+  const re = new Float32Array(H + 1), im = new Float32Array(H + 1);
+  let mean = 0;
+  const v = new Float32Array(M);
+  for (let k = 0; k < M; k++) { v[k] = fn(k / M); mean += v[k] / M; }
+  for (let n = 1; n <= H; n++) {
+    let a = 0, b = 0;
+    for (let k = 0; k < M; k++) { const ph = (2 * Math.PI * n * k) / M; a += v[k] * Math.cos(ph); b += v[k] * Math.sin(ph); }
+    re[n] = (2 * a) / M; im[n] = (2 * b) / M;
+  }
+  return { re, im, mean };
+}
+function softClip(k) {
+  const n = 1024, c = new Float32Array(n), d = Math.tanh(k);
+  for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(k * x) / d; }
+  return c;
+}
 
 // Engine note for a car: a slow putt-putt idle, then the revs sweep up through each gear and drop back at every
 // upshift, each gear singing a little higher than the last. The throttle revs it on its own too: a blip at a
@@ -57,38 +105,98 @@ export function engineNote(car, st, dt) {
   if (!car.onGround) st.air = clamp((st.air ?? rpm) + (thr - 0.4) * dt * 1.6, rpm * 0.8, 1.05);
   else st.air = null;
   if (st.air != null) rpm = Math.max(rpm, st.air);
-  rpm = Math.max(rpm, thr * (1 - Math.min(x * 5, 1)) * 0.5, car.onGround ? clamp((car.slip - 4) / 10, 0, 0.35) : 0);
+  rpm = Math.max(rpm, thr * (1 - Math.min(x * 5, 1)) * 0.5, car.onGround ? clamp((car.slip - 4) / 10, 0, 0.35) : 0, car.freeRev || 0);
   rpm = clamp(rpm, 0, 1.08);
   const red = E.red * (0.8 + 0.2 * g / (N - 1));
   const want = (E.idle + (red - E.idle) * rpm) * (st.shiftT > 0 ? 0.94 : 1);
   const f = st.m == null ? want : st.m + (want - st.m) * Math.min(1, dt * (want < st.m ? 14 : 9));
   st.m = f;
   const r = clamp((f - E.idle) / (E.red - E.idle), 0, 1);       // 0 at idle, 1 at the redline
-  const shift = st.shiftT > 0 ? 0.5 : 1;
   const lope = E.lope ? 1 + 0.4 * Math.sin((st.lt = (st.lt || 0) + dt) * 2.6) * (1 - r) : 1;
   return {
-    f, rpm: r, gear: g + 1,
-    cutoff: (320 + 1500 * r + 700 * thr) * E.bright,
-    gain: (0.07 + 0.06 * r + 0.07 * thr) * shift,
-    putt: E.putt * (1 - r) * (1 - r) + 0.06,
+    f, rpm: r, gear: g + 1, thr,
+    shifting: st.shiftT > 0,
     puttHz: (f / E.puttDiv) * lope,
-    sub: E.sub,
-    q: E.q,
-    whine: (E.whine * 0.3 + E.whine * r * (0.4 + 0.6 * thr)) * shift,
     turbo: E.turbo ? clamp(r * 1.4 - 0.4, 0, 1) * thr : 0
   };
 }
 
+// One car's engine sound, built from its kind (VOICES): tones -> soft clip -> formant -> low-pass -> amp, and a
+// filtered noise, both pumped by one firing-pattern oscillator.
+class EngineVoice {
+  constructor(sfx, type) {
+    const c = sfx.ctx, E = this.E = ENGINES[type] || ENGINES.jumper, V = this.V = VOICES[E.voice];
+    this.srcs = [];
+    const out = this.out = c.createGain(); out.gain.value = 0; out.connect(sfx.bus);
+    const mix = c.createGain();
+    this.tones = V.tones.map(([w, r, lvl, det]) => {
+      const o = c.createOscillator();
+      if (PATTERNS[w]) o.setPeriodicWave(sfx.wave(w, false)); else o.type = w;
+      if (det) o.detune.value = det;
+      o.frequency.value = E.idle * r;
+      const gn = c.createGain(); gn.gain.value = lvl; o.connect(gn); gn.connect(mix);
+      this.srcs.push(o);
+      return { o, r };
+    });
+    const sh = c.createWaveShaper(); sh.curve = softClip(V.drive);
+    const fo = this.fo = c.createBiquadFilter(); fo.type = 'peaking'; fo.Q.value = V.formant[1]; fo.gain.value = V.formant[2];
+    fo.frequency.value = V.formant[0] < 0 ? -V.formant[0] * E.idle : V.formant[0];
+    const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = V.q; lp.frequency.value = V.lp[0];
+    const amp = this.amp = c.createGain(); amp.gain.value = 0;
+    mix.connect(sh); sh.connect(fo); fo.connect(lp); lp.connect(amp); amp.connect(out);
+    // the firing pattern pumps the tone and the noise together
+    const W = sfx.wave(V.am[0], true);
+    this.amMean = W.mean;
+    const mod = this.mod = c.createOscillator(); mod.setPeriodicWave(W.wave); mod.frequency.value = E.idle / E.puttDiv;
+    const mA = this.mA = c.createGain(); mA.gain.value = 0; mod.connect(mA); mA.connect(amp.gain);
+    const ns = c.createBufferSource(); ns.buffer = sfx.noiseBuf; ns.loop = true;
+    const nf = c.createBiquadFilter(); nf.type = V.noise[0]; nf.frequency.value = V.noise[1]; nf.Q.value = V.noise[2];
+    const nAmp = this.nAmp = c.createGain(); nAmp.gain.value = 0;
+    ns.connect(nf); nf.connect(nAmp); nAmp.connect(out);
+    const mN = this.mN = c.createGain(); mN.gain.value = 0; mod.connect(mN); mN.connect(nAmp.gain);
+    this.srcs.push(mod, ns);
+    for (const s of this.srcs) s.start();
+    this.on = false;
+  }
+  // e: engineNote's output; t: audio time
+  set(e, t, on) {
+    if (on !== this.on) { this.on = on; this.out.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.03 : 0.1); }
+    if (!on) return;
+    const V = this.V, r = e.rpm, thr = e.thr;
+    for (const { o, r: k } of this.tones) o.frequency.setTargetAtTime(e.f * k, t, 0.03);
+    if (V.formant[0] < 0) this.fo.frequency.setTargetAtTime(-V.formant[0] * e.f, t, 0.04);
+    this.lp.frequency.setTargetAtTime(V.lp[0] + V.lp[1] * r + V.lp[2] * thr, t, 0.05);
+    this.mod.frequency.setTargetAtTime(e.puttHz, t, 0.05);
+    // loudness: g, of which a share (depth) rides on the firing pattern: gain = g (1 - depth) + g depth pattern
+    const g = (0.07 + 0.06 * r + 0.07 * thr) * (e.shifting ? 0.5 : 1) * V.level;
+    const depth = V.am[1] + (V.am[2] - V.am[1]) * r, mu = this.amMean;
+    this.amp.gain.setTargetAtTime(g * (1 - depth + depth * mu), t, 0.04);
+    this.mA.gain.setTargetAtTime(g * depth, t, 0.04);
+    const ng = g * V.noise[3] * (0.45 + 0.4 * thr + 0.3 * r), gate = V.noise[4];
+    this.nAmp.gain.setTargetAtTime(ng * (1 - gate + gate * mu), t, 0.05);
+    this.mN.gain.setTargetAtTime(ng * gate, t, 0.05);
+  }
+  stop(t) {
+    this.out.gain.setTargetAtTime(0, t, 0.05);
+    for (const s of this.srcs) s.stop(t + 0.4);
+    setTimeout(() => this.out.disconnect(), 600);
+  }
+}
+
+// Tyre noise by car: [filter Hz, Q, level]. The Hot Dogger sizzles instead.
+const SQUEAL = { jumper: [2500, 9, 0.16], zippy: [1900, 7, 0.18], sundae: [1150, 5, 0.2], hotdog: [1700, 6, 0.06], police: [1800, 7, 0.18] };
+
 export class Sfx {
   constructor() {
     this.ctx = null; this.enabled = true; this.musicOn = true; this.vol = 0.85;
-    this.gearIdx = 0;
+    this.gearIdx = 0; this.waves = {};
   }
-  init() {
+  // ctx: an audio context to play into (the game makes its own; the sound checks pass an offline one)
+  init(ctx) {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const c = this.ctx = new AC();
+    if (!ctx && !AC) return;
+    const c = this.ctx = ctx || new AC();
     this.master = c.createGain(); this.master.gain.value = this.enabled ? this.vol : 0;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
     this.master.connect(comp); comp.connect(c.destination);
@@ -97,26 +205,18 @@ export class Sfx {
     const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = nb;
-    // engine: a sawtooth growl and a square sub through a resonant low-pass, plus a triangle whine an octave up
-    // that small phone speakers can carry, all pumped by a putt-putt wobble
-    this.eF = c.createBiquadFilter(); this.eF.type = 'lowpass'; this.eF.Q.value = 4; this.eF.frequency.value = 600;
-    this.eG = c.createGain(); this.eG.gain.value = 0;
-    this.e1 = c.createOscillator(); this.e1.type = 'sawtooth';
-    this.e2 = c.createOscillator(); this.e2.type = 'square';
-    this.e3 = c.createOscillator(); this.e3.type = 'triangle';
-    const g2 = this.subG = c.createGain(); g2.gain.value = 0.4; this.wG = c.createGain(); this.wG.gain.value = 0;
-    this.e1.connect(this.eF); this.e2.connect(g2); g2.connect(this.eF); this.e3.connect(this.wG); this.wG.connect(this.eG);
-    this.eF.connect(this.eG); this.eG.connect(this.bus);
-    for (const o of [this.e1, this.e2, this.e3]) { o.frequency.value = 50; o.start(); }
-    this.lfo = c.createOscillator(); this.lfo.frequency.value = 14; this.lfoG = c.createGain(); this.lfoG.gain.value = 0;
-    this.lfo.connect(this.lfoG); this.lfoG.connect(this.eG.gain); this.lfo.start();
+    // the engine itself is an EngineVoice, made for whichever car is driving (see drive())
     // Zippity's turbo: a breathy whistle that rises with boost
     this.tOsc = c.createOscillator(); this.tOsc.type = 'sine'; this.tOsc.frequency.value = 1800;
     this.tG = c.createGain(); this.tG.gain.value = 0; this.tOsc.connect(this.tG); this.tG.connect(this.bus); this.tOsc.start();
-    // tyre squeal and wind: filtered noise loops
-    const loop = (type, f, q) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.bus); s.start(); return { g, fl }; };
+    // tyre squeal, wind and the Hot Dogger's sizzle: filtered noise loops
+    const loop = (type, f, q, rate = 1) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; s.playbackRate.value = rate; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.bus); s.start(); return { g, fl, s }; };
     this.sq = loop('bandpass', 1900, 7);
     this.wind = loop('lowpass', 420, 0.7);
+    // sizzle: hissy noise that crackles, its level shaken by a very slow noise
+    this.siz = loop('highpass', 3200, 0.8);
+    const shake = c.createBufferSource(); shake.buffer = nb; shake.loop = true; shake.playbackRate.value = 0.012;
+    this.sizM = c.createGain(); this.sizM.gain.value = 0; shake.connect(this.sizM); this.sizM.connect(this.siz.g.gain); shake.start();
     // siren: nee-naw
     this.sOsc = c.createOscillator(); this.sOsc.type = 'triangle'; this.sOsc.frequency.value = 760;
     this.sLfo = c.createOscillator(); this.sLfo.type = 'square'; this.sLfo.frequency.value = 1.15;
@@ -124,7 +224,18 @@ export class Sfx {
     this.sG = c.createGain(); this.sG.gain.value = 0; this.sOsc.connect(this.sG); this.sG.connect(this.bus);
     this.sOsc.start(); this.sLfo.start();
     this.step = 0; this.nextT = c.currentTime + 0.1;
-    this.timer = setInterval(() => this.schedule(), 40);
+    if (!ctx) this.timer = setInterval(() => this.schedule(), 40);
+  }
+  // a PeriodicWave for one of the PATTERNS: raw keeps its true size (for the firing patterns, with its average
+  // returned too, since a PeriodicWave has none); otherwise it is scaled to full size (for tones)
+  wave(name, raw) {
+    const key = name + (raw ? ':raw' : '');
+    if (!this.waves[key]) {
+      const S = series(PATTERNS[name]);
+      const wave = this.ctx.createPeriodicWave(S.re, S.im, { disableNormalization: !!raw });
+      this.waves[key] = raw ? { wave, mean: S.mean } : wave;
+    }
+    return this.waves[key];
   }
   setEnabled(on) { this.enabled = on; if (this.master) this.master.gain.setTargetAtTime(on ? this.vol : 0, this.ctx.currentTime, 0.05); }
   setMusic(on) { this.musicOn = on; if (this.mbus) this.mbus.gain.setTargetAtTime(on ? this.musicLevel ?? 0.3 : 0, this.ctx.currentTime, 0.2); }
@@ -135,31 +246,64 @@ export class Sfx {
   drive(car, on, dt) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    if (!on || !car) { this.eG.gain.setTargetAtTime(0, t, 0.1); this.lfoG.gain.setTargetAtTime(0, t, 0.1); this.tG.gain.setTargetAtTime(0, t, 0.05); this.sq.g.gain.setTargetAtTime(0, t, 0.05); this.wind.g.gain.setTargetAtTime(0, t, 0.2); return; }
-    if (car.type !== this.engType) { this.engType = car.type; this.gearIdx = 0; this.m = null; }
+    // in the garage, a car picked from the line-up revs for you
+    if ((!on || !car) && this.demo) { car = this.demoTick(dt); on = !!car; }
+    if (!on || !car) {
+      if (this.voice) this.voice.set(null, t, false);
+      this.tG.gain.setTargetAtTime(0, t, 0.05); this.sq.g.gain.setTargetAtTime(0, t, 0.05); this.siz.g.gain.setTargetAtTime(0, t, 0.05); this.sizM.gain.setTargetAtTime(0, t, 0.05); this.wind.g.gain.setTargetAtTime(0, t, 0.2);
+      return;
+    }
+    if (car.type !== this.engType || !this.voice) {
+      if (this.voice) this.voice.stop(t);
+      this.voice = new EngineVoice(this, car.type);
+      this.engType = car.type; this.gearIdx = 0; this.m = null;
+    }
     const e = engineNote(car, this, dt);
     this.f = e.f; this.rev = e.rpm; this.gear = e.gear;
-    this.e1.frequency.setTargetAtTime(e.f, t, 0.03); this.e2.frequency.setTargetAtTime(e.f * 0.5, t, 0.03); this.e3.frequency.setTargetAtTime(e.f * 2, t, 0.03);
-    this.lfo.frequency.setTargetAtTime(e.puttHz, t, 0.05);
-    this.eF.frequency.setTargetAtTime(e.cutoff, t, 0.05);
-    this.eF.Q.setTargetAtTime(e.q, t, 0.1);
-    this.subG.gain.setTargetAtTime(e.sub, t, 0.1);
-    this.eG.gain.setTargetAtTime(e.gain, t, 0.04);
-    this.lfoG.gain.setTargetAtTime(e.gain * e.putt, t, 0.05);
-    this.wG.gain.setTargetAtTime(e.whine, t, 0.05);
+    this.voice.set(e, t, true);
     this.tOsc.frequency.setTargetAtTime(1500 + 2600 * e.rpm, t, 0.08);
     this.tG.gain.setTargetAtTime(e.turbo * 0.022, t, 0.08);
-    // quirks: a turbo blow-off on upshifts, pops when a V8 comes off the throttle, air brakes on a big truck
+    // quirks: a turbo blow-off on upshifts, crackles and pops when a V8 comes off the throttle, air brakes and a
+    // reversing beeper on a big truck
     const E = ENGINES[car.type] || {}, thr = car.throttle || 0;
     if (this.upshifted) { this.upshifted = false; if (E.turbo && thr > 0.5 && e.gear > 2) this.noise(0.22, 0.05, 'highpass', 4200, 2600); }
-    if (E.pops && (this.lastThr || 0) > 0.7 && thr < 0.1 && e.rpm > 0.45) for (let k = 0; k < 4; k++) this.noise(0.035, 0.09, 'bandpass', 500 + Math.random() * 500, 300, 0.05 + k * (0.06 + Math.random() * 0.07), 2);
+    if (E.pops && (this.lastThr || 0) > 0.7 && thr < 0.1 && e.rpm > 0.4) {
+      const n = 4 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < n; k++) this.noise(0.035, 0.1, 'bandpass', 450 + Math.random() * 600, 280, 0.04 + k * (0.05 + Math.random() * 0.07), 2);
+      if (Math.random() < 0.5) { this.osc('sine', 110, 50, 0.16, 0.22, 0.12); this.noise(0.12, 0.12, 'lowpass', 1600, 300, 0.12); } // a bang
+    }
     if (E.airbrake && !(this.lastBrk > 0.5) && (car.brake || 0) > 0.5 && Math.abs(car.speed) > 12) this.noise(0.55, 0.06, 'highpass', 3800, 3000, 0.08);
+    if (E.beeper && car.speed < -0.6) {
+      this.beepT = (this.beepT ?? 0) - dt;
+      if (this.beepT <= 0) { this.beepT = 0.75; this.osc('square', 1160, 1160, 0.32, 0.045); this.osc('sine', 2320, 2320, 0.32, 0.02); }
+    } else this.beepT = 0;
     this.lastThr = thr; this.lastBrk = car.brake || 0;
     const sp = Math.abs(car.speed);
     const slip = car.onGround ? clamp((car.slip - 3.2) / 6, 0, 1) : 0;
-    this.sq.g.gain.setTargetAtTime(slip * 0.18, t, 0.04);
-    this.sq.fl.frequency.setTargetAtTime(1600 + sp * 12, t, 0.1);
+    const Q = SQUEAL[car.type] || SQUEAL.zippy;
+    this.sq.g.gain.setTargetAtTime(slip * Q[2], t, 0.04);
+    this.sq.fl.Q.setTargetAtTime(Q[1], t, 0.1);
+    this.sq.fl.frequency.setTargetAtTime(Q[0] * 0.85 + sp * 12, t, 0.1);
+    const siz = E.sizzle ? slip : 0;
+    this.siz.g.gain.setTargetAtTime(siz * 0.06, t, 0.05); this.sizM.gain.setTargetAtTime(siz * 0.25, t, 0.05);
     this.wind.g.gain.setTargetAtTime(clamp(sp / 45, 0, 1) * 0.1 + (car.onGround ? 0 : 0.05), t, 0.2);
+  }
+  // the garage line-up: the picked car revs twice (vroom vroom), then sounds its horn
+  showcase(type) {
+    if (!this.ctx) return;
+    this.demo = { car: { type, spec: { top: 50 }, speed: 0, throttle: 0, brake: 0, onGround: true, slip: 0, freeRev: 0 }, t: 0, plan: [[0, 0], [0.3, 1], [0.55, 0], [0.95, 1], [1.5, 0]], end: 2.6 };
+    clearTimeout(this.hornTimer);
+    this.hornTimer = setTimeout(() => this.horn(type), 1900);
+  }
+  demoTick(dt) {
+    const D = this.demo, c = D.car;
+    D.t += dt;
+    if (D.t > D.end) { this.demo = null; return null; }
+    let thr = 0;
+    for (const [at, v] of D.plan) if (D.t >= at) thr = v;
+    c.throttle = thr;
+    c.freeRev = clamp(c.freeRev + (thr > 0 ? 2.6 : -1.7) * dt, 0, 0.8);
+    return c;
   }
   sirenLevel(v) { if (this.ctx) this.sG.gain.setTargetAtTime(v * 0.09, this.ctx.currentTime, 0.1); }
 
@@ -188,10 +332,52 @@ export class Sfx {
   horn(type) {
     if (type === 'sundae') { [N.E5, N.G5, N.C6, N.G5, N.A5, N.G5].forEach((n, k) => this.osc('triangle', midi(n), midi(n), 0.2, 0.16, k * 0.14)); return; }
     if (type === 'police') { this.osc('square', 520, 520, 0.18, 0.1); this.osc('square', 390, 390, 0.22, 0.1, 0.2); return; }
-    const f = type === 'zippy' ? 520 : type === 'hotdog' ? 300 : 400;
+    if (type === 'jumper') { // a squeeze-bulb clown horn: HONK-honk, rubbery and wobbly
+      for (const [d, f, l] of [[0, 430, 0.2], [0.24, 470, 0.14]]) { const o = this.osc('sawtooth', f * 1.12, f * 0.92, l, 0.17, d, 0.012); if (o) this.wobble(o, 28, 18, d, l); this.osc('square', f * 2.02, f * 1.84, l, 0.05, d); }
+      return;
+    }
+    if (type === 'zippy') { // a sharp sporty two-tone chord, beep-BEEP
+      for (const [d, l] of [[0, 0.1], [0.14, 0.24]]) { this.osc('square', 660, 660, l, 0.07, d); this.osc('square', 830, 830, l, 0.06, d); this.osc('sawtooth', 990, 990, l, 0.025, d); }
+      return;
+    }
+    if (type === 'hotdog') { // an old klaxon: AH-OO-GAH
+      const t = this.ctx ? this.ctx.currentTime : 0, o = this.ctx && this.ctx.createOscillator();
+      if (!o) return;
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(170, t); o.frequency.linearRampToValueAtTime(330, t + 0.28); o.frequency.setValueAtTime(330, t + 0.42); o.frequency.linearRampToValueAtTime(240, t + 0.72);
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.6;
+      o.connect(f); this.env(f, t, 0.03, 0.42, 0.78); this.wobble(o, 55, 10, 0, 0.78);
+      o.start(t); o.stop(t + 0.85);
+      return;
+    }
+    const f = 400;
     this.osc('square', f, f * 0.94, 0.22, 0.13); this.osc('sawtooth', f * 1.26, f * 1.2, 0.22, 0.06);
     this.osc('square', f, f * 0.94, 0.22, 0.13, 0.26); this.osc('sawtooth', f * 1.26, f * 1.2, 0.22, 0.06, 0.26);
   }
+  // a fast vibrato on an oscillator's pitch (Hz rate, Hz depth) for the length of a one-shot
+  wobble(o, rate, depth, delay, dur) {
+    const t = this.ctx.currentTime + delay, l = this.ctx.createOscillator(), g = this.ctx.createGain();
+    l.frequency.value = rate; g.gain.value = depth; l.connect(g); g.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05);
+  }
+  // bumps, by car: s = how hard. The Puddle Jumper boings on its springs, Zippity thunks, the Sundae Supreme lands
+  // with a heavy clunk and a jingle of its ice-cream bell, the Hot Dogger squelches.
+  hit(type, s) {
+    const k = clamp(s / 18, 0.15, 1);
+    if (type === 'jumper') { this.thump(s * 0.8); this.osc('square', 520, 900, 0.07, 0.03 * k, 0.02); }
+    else if (type === 'zippy') { this.osc('sine', 170, 70, 0.12, 0.42 * k); this.noise(0.08, 0.2 * k, 'bandpass', 2200, 900, 0, 1.5); }
+    else if (type === 'sundae') { this.osc('sine', 80, 34, 0.32, 0.55 * k); this.noise(0.18, 0.22 * k, 'lowpass', 700, 150); if (s > 5) this.bell(k * 0.7); }
+    else if (type === 'hotdog') { this.thump(s * 0.9); this.noise(0.16, 0.12 * k, 'bandpass', 420, 160, 0.02, 3); }
+    else this.thump(s);
+  }
+  land(type, s) {
+    const k = clamp(s / 14, 0.2, 1);
+    if (type === 'jumper') this.boing(s * 1.2);
+    else if (type === 'zippy') { this.osc('sine', 150, 60, 0.15, 0.4 * k); this.noise(0.06, 0.12 * k, 'highpass', 2500, 1500); }
+    else if (type === 'sundae') { this.osc('sine', 75, 30, 0.38, 0.6 * k); this.noise(0.2, 0.25 * k, 'lowpass', 600, 120); this.bell(k); }
+    else if (type === 'hotdog') { this.osc('sine', 120, 210, 0.28, 0.2 * k); this.noise(0.2, 0.16 * k, 'bandpass', 380, 140, 0, 3); this.thump(s * 0.5); }
+    else this.boing(s);
+  }
+  bell(v = 1) { [2093, 2637, 2093].forEach((f, i) => this.osc('triangle', f, f, 0.25, 0.05 * v, i * 0.07)); }
   honk(d, kind) { const v = clamp(1 - d / 70, 0, 1) * 0.08; if (v < 0.005) return; const f = kind === 3 ? 260 : kind === 2 ? 340 : 470; this.osc('square', f, f, 0.12, v); this.osc('square', f, f, 0.16, v, 0.17); }
   chime() { [N.C5, N.E5, N.G5, N.C6].forEach((n, k) => this.osc('triangle', midi(n + 12), midi(n + 12), 0.3, 0.12, k * 0.06)); }
   coin() { this.osc('square', midi(N.B5), midi(N.B5), 0.08, 0.08); this.osc('square', midi(N.E5 + 12), midi(N.E5 + 12), 0.35, 0.08, 0.08); this.osc('triangle', midi(N.C6 + 12), midi(N.C6 + 12), 0.4, 0.05, 0.12); }
