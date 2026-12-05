@@ -30,8 +30,15 @@ export function stuntPark(scene, mats, id, grav) {
   const decor = buildDecor(group, track, def, mats.plain, pal);
   buildGround(group, track, mats.plain, decor);
   scene.add(group);
-  cur = { id, track, group, map: drawMap(track) };
+  cur = { id, track, group, map: drawMap(track), chunks: group.children.filter((m) => m.userData.chunk) };
   return cur;
+}
+// Pieces of road wholly past `far` aren't drawn. On Low, `far` is the end of the fog: a long track seen end to
+// end would otherwise draw every piece in view, more than Low can afford (past the fog they'd only show as
+// fog-coloured outlines against the sky, which the other levels keep).
+export function cullPark(cam, far) {
+  if (!cur) return;
+  for (const m of cur.chunks) { const s = m.geometry.boundingSphere; m.visible = cam.position.distanceTo(s.center) - s.radius < far; }
 }
 export function hidePark() { if (cur) cur.group.visible = false; }
 export function dropPark(scene) {
@@ -97,7 +104,7 @@ function buildRoad(group, tr, mat, pal) {
     }
     if (!b.vcount) continue;
     const m = new THREE.Mesh(b.build(), mat);
-    m.castShadow = true; m.receiveShadow = true;
+    m.castShadow = true; m.receiveShadow = true; m.userData.chunk = true;
     group.add(m);
   }
   // red chevrons up each jump's kicker, and a big cushion at the very end of the road
