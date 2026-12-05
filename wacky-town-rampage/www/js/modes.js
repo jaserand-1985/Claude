@@ -377,7 +377,8 @@ export class StuntRace extends RaceMode {
   }
   update(dt) {
     super.update(dt);
-    const g = this.g;
+    const g = this.g, me = this.myRacer();
+    if (me.done) { me.car.throttle = 0; me.car.brake = me.car.speed > 0.5 ? 0.7 : 0; } // pull up after the line
     for (const r of this.racers) {
       const R = r.car.trk;
       if (!R || !R.respawned) continue;

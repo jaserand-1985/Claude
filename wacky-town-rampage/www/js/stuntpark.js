@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { PlushBuilder, style, TRS, col } from './plushgeo.js';
 import { FAB, PAT, SEAM } from './fabric.js';
-import { buildTrack, DS, F_SURF, F_RAIL, F_LOOP, F_PAD } from './trackgeo.js';
+import { buildTrack, DS, F_SURF, F_RAIL, F_LOOP, F_PAD, F_GAP } from './trackgeo.js';
 import { STUNT_TRACKS, PARK } from './stunttracks.js';
 import { RNG } from './util.js';
 
@@ -97,6 +97,18 @@ function buildRoad(group, tr, mat, pal) {
     m.castShadow = true; m.receiveShadow = true;
     group.add(m);
   }
+  // red chevrons up each jump's kicker, and a big cushion at the very end of the road
+  const f = new PlushBuilder();
+  const warn = style({ color: '#e84a5f', fab: FAB.VINYL, seam: SEAM.NONE });
+  for (let i = 1; i < n; i++) {
+    if (!(tr.fl[i] & F_GAP) || tr.fl[i - 1] & F_GAP) continue;
+    for (const o of [26, 17, 8]) f.geometry(chev, warn, frameMatrix(tr, i - o, 0, 0.04), 1);
+  }
+  const hw = tr.hw[n - 1] + SH;
+  f.box({ w: 2 * hw, h: 3.2, d: 2.4, r: 1, puff: 0.5, seg: 1.5, style: style({ color: pal.rail, fab: FAB.FLEECE, pat: PAT.STRIPES, pp: [1.4, ...col(pal.rail2)], seam: SEAM.STITCHED }), m: frameMatrix(tr, (n - 2) * DS, 0, 1.6) });
+  const m = new THREE.Mesh(f.build(), mat);
+  m.castShadow = true; m.receiveShadow = true;
+  group.add(m);
 }
 
 // a strip along samples i..j: prof(k) gives the cross-section points [pos, normal, t, panel height?] (clockwise

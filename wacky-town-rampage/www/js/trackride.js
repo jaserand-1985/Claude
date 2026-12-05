@@ -98,12 +98,12 @@ export class TrackRider {
     // the edges: cushioned rails, or off the side
     const ext = c.W * 0.5 * Math.abs(Math.cos(this.alpha)) + c.L * 0.5 * Math.abs(Math.sin(this.alpha));
     const lim = F.hw - ext, sd = Math.sign(this.d);
+    // running along a rail turns the nose to run with it
+    if (F.fl & F_RAIL && Math.abs(this.d) > lim - 0.5 && this.alpha * sd > 0) this.alpha -= sd * Math.min(Math.abs(this.alpha), dt * (0.6 + Math.abs(vt) * 0.05));
     if (Math.abs(this.d) > lim) {
       if (F.fl & F_RAIL) {
         this.d = sd * lim;
         const out = vb * sd;
-        // scraping along it turns the nose to run with it
-        if (this.alpha * sd > 0) this.alpha -= sd * Math.min(Math.abs(this.alpha), dt * (0.5 + Math.abs(vt) * 0.05));
         if (out > 0) {
           vb -= sd * out * 1.3; vt *= 1 - Math.min(0.25, out * 0.012);
           c.yawRate += -sd * Math.sign(vt) * Math.min(2, out * 0.25); // the rail turns the nose back in
@@ -144,6 +144,15 @@ export class TrackRider {
     if (L.s >= 0 && L.dist < 45) {
       this.hint = L.s; this.s = L.s;
       if (L.h > -1) { ux = L.Nx; uy = L.Ny; uz = L.Nz; }
+      // the rails reach up a little way into the air too, so a car flung sideways stays on the track
+      const lim = L.hw - 1.1;
+      if (L.fl & F_RAIL && L.h > -0.5 && L.h < 3.5 && Math.abs(L.d) > lim) {
+        const sd = Math.sign(L.d), back = Math.abs(L.d) - lim;
+        c.pos.x -= L.Bx * back * sd; c.pos.y -= L.By * back * sd; c.pos.z -= L.Bz * back * sd;
+        const out = (c.vel.x * L.Bx + c.vel.y * L.By + c.vel.z * L.Bz) * sd;
+        if (out > 0) { c.vel.x -= L.Bx * out * sd * 1.3; c.vel.y -= L.By * out * sd * 1.3; c.vel.z -= L.Bz * out * sd * 1.3; if (out > 2.5) this.bump(out, 'rail'); }
+        L.d = sd * lim;
+      }
       if (L.h <= 0 && L.h > -2.5 && Math.abs(L.d) < L.hw + 0.3 && (L.fl & F_SURF)) {
         const vn = c.vel.x * L.Nx + c.vel.y * L.Ny + c.vel.z * L.Nz;
         if (this.prevH > -0.6) { if (vn < 0.5) { this.land(L, -vn); return; } }

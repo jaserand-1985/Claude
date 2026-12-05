@@ -2,12 +2,13 @@
 // Speeds to design for: cars leave the start at 0, run 45 to 65 m/s on the straights and up to 80 maxed out.
 // Crests bend at a radius of about speed^2 / 15 before a car takes off over them, loops want 30+ m/s going in.
 
-export const PARK = { x: 0, z: 4200, y: 0 }; // far out past the countryside, beyond the camera's reach from town
+// Far out past the countryside (and any bigger world to come), well beyond the camera's reach from town.
+export const PARK = { x: 0, z: 12000, y: 0 };
 
 export const STUNT_TRACKS = {
   loom: {
     name: 'Loop-de-Loom',
-    at: [-180, 26, 3900], yaw: 0,
+    at: [PARK.x + 300, 26, PARK.z - 520], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 130 },
       { t: 'T', ang: -70, r: 190, bank: 14 },
@@ -38,7 +39,7 @@ export const STUNT_TRACKS = {
       { t: 'T', ang: -110, r: 90, bank: 30 },
       { t: 'S', len: 100 },
       { t: 'FIN' },
-      { t: 'S', len: 110 }
+      { t: 'S', len: 200 }
     ]
   }
 };
