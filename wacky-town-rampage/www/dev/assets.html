@@ -1,0 +1,130 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Wacky Town assets</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1f2b;color:#f4efe6;font:13px/1.35 system-ui,sans-serif}
+#side{position:absolute;left:0;top:0;bottom:0;width:360px;overflow:auto;background:#262938;border-right:1px solid #383c52}
+#c{position:absolute;left:360px;top:0;width:calc(100% - 360px);height:100%;display:block}
+h1{font-size:15px;margin:12px 12px 4px}
+.sum{margin:0 12px 10px;color:#c9c3b6}
+table{border-collapse:collapse;width:100%}
+td,th{padding:3px 8px;text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+th{color:#a7a3b3;font-weight:600;border-bottom:1px solid #383c52}
+tr.row{cursor:pointer} tr.row:hover{background:#30344a} tr.sel{background:#3a3f58}
+.green{color:#8fd6a0} .amber{color:#f2c14e} .red{color:#ff7a7a} .dim{color:#8d8a99}
+#bar{position:absolute;left:372px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+#bar button{background:#30344a;color:#f4efe6;border:1px solid #4a4f6a;border-radius:6px;padding:5px 10px;font:inherit;cursor:pointer}
+#bar button.on{background:#e84a5f;border-color:#e84a5f}
+#info{position:absolute;left:372px;bottom:10px;right:12px;background:rgba(29,31,43,.82);border-radius:8px;padding:8px 12px;max-width:620px}
+#info b{font-size:14px}
+</style>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/addons/"}}</script>
+</head><body>
+<div id="side"><h1>Asset registry</h1><p class="sum" id="sum">Building...</p><table id="list"></table></div>
+<canvas id="c"></canvas>
+<div id="bar"></div>
+<div id="info"></div>
+<script type="module">
+// Every registry asset (js/registry.js) at every level of detail, on a turntable under the game's three light
+// rigs, with its vertex count against its budget: green within budget, amber over it but no bigger than at
+// milestone 1 (it slims down when upgraded), red bigger than that. ?id=car.jumper&lod=0&tod=night&q=high
+// window.__assets holds the table for tools.
+import * as THREE from 'three';
+import { Gfx } from '../js/render.js';
+import { makeFabricTexture, makeSignAtlas, createPlushMaterial, PLUSH_UNIFORMS, FAB, SEAM } from '../js/fabric.js';
+import { PlushBuilder, style, TRS } from '../js/plushgeo.js';
+import { REGISTRY, TODAY, verdict, vertexCount } from '../js/registry.js';
+
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const canvas = $('c');
+const gfx = new Gfx(canvas, q.get('q') || 'high');
+PLUSH_UNIFORMS.uFabTex.value = makeFabricTexture(gfx.r);
+PLUSH_UNIFORMS.uSignTex.value = makeSignAtlas();
+const mats = { plain: createPlushMaterial(), tint: createPlushMaterial({ tint: true }) };
+const fit = () => { const w = innerWidth - 360, h = innerHeight; gfx.camera.aspect = w / h; gfx.camera.updateProjectionMatrix(); gfx.setSize(w, h, Math.min(2, devicePixelRatio || 1)); };
+
+// build everything once, for the counts
+const fmt = (n) => n.toLocaleString('en-US');
+const TINT = { car: '#3fb8af', ped: '#e84a5f', mark: '#7fc8f0', fx: '#f7a1c4' };
+const rows = REGISTRY.map((e) => {
+  const lods = e.lods.map((l, k) => {
+    const parts = l.build(), count = vertexCount(parts);
+    return { parts, count, budget: e.budget ? e.budget[k] ?? null : null, today: TODAY[e.id] ? TODAY[e.id][k] ?? null : null, verdict: verdict(e.id, k, count) };
+  });
+  return { e, lods };
+});
+window.__assets = rows.map(({ e, lods }) => ({ id: e.id, kind: e.kind, shadow: e.shadow, what: e.what, lods: lods.map(({ count, budget, today, verdict }) => ({ count, budget, today, verdict })) }));
+const tally = { green: 0, amber: 0, red: 0 };
+for (const r of rows) tally[r.lods.some((l) => l.verdict === 'red') ? 'red' : r.lods.some((l) => l.verdict === 'amber') ? 'amber' : 'green']++;
+$('sum').innerHTML = `${rows.length} assets: <span class="green">${tally.green} within budget</span>, <span class="amber">${tally.amber} over budget until upgraded</span>, <span class="red">${tally.red} over</span>.`;
+const cell = (l) => (l ? `<td class="${l.verdict}">${fmt(l.count)}</td><td class="dim">${l.budget != null ? fmt(l.budget) : ''}</td>` : '<td></td><td></td>');
+$('list').innerHTML = '<tr><th>Asset</th><th>LOD0</th><th>budget</th><th>LOD1</th><th>budget</th></tr>' +
+  rows.map((r, i) => `<tr class="row" data-i="${i}"><td>${r.e.id}</td>${cell(r.lods[0])}${cell(r.lods[1])}</tr>`).join('');
+
+// the stage: a felt floor, the asset on a turntable
+const floor = (() => {
+  const b = new PlushBuilder();
+  b.cyl({ r: 1, h: 0.1, rr: 0.03, n: 48, style: style({ color: '#cfc6b5', fab: FAB.FELT, seam: SEAM.STITCHED }), m: TRS(0, -0.05, 0) });
+  const m = new THREE.Mesh(b.build(), mats.plain); m.receiveShadow = true; return m;
+})();
+gfx.scene.add(floor);
+const pivot = new THREE.Group(), turn = new THREE.Group(); pivot.add(turn); gfx.scene.add(pivot); // pivot spins; turn centres the asset on it
+let cur = null, lodK = +(q.get('lod') || 0), tod = q.get('tod') || 'day';
+const box = new THREE.Box3(), tmp = new THREE.Box3(), ctr = new THREE.Vector3();
+function show(i) {
+  turn.clear();
+  cur = rows[i];
+  lodK = Math.min(lodK, cur.lods.length - 1);
+  const L = cur.lods[lodK], tintC = new THREE.Color(TINT[cur.e.id.split('.')[0]] || '#ffffff');
+  box.makeEmpty();
+  for (const p of L.parts) {
+    const m = new THREE.InstancedMesh(p.geo, mats.tint, 1);
+    m.setMatrixAt(0, p.m || new THREE.Matrix4());
+    m.setColorAt(0, p.c ? new THREE.Color(p.c[0], p.c[1], p.c[2]) : tintC);
+    m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+    turn.add(m);
+    p.geo.computeBoundingBox();
+    box.union(tmp.copy(p.geo.boundingBox).applyMatrix4(p.m || new THREE.Matrix4()));
+  }
+  box.getCenter(ctr);
+  const R = Math.max(0.5, box.getBoundingSphere(new THREE.Sphere()).radius);
+  turn.position.set(-ctr.x, 0, -ctr.z);
+  floor.position.y = box.min.y; floor.scale.set(R * 1.4, 1, R * 1.4);
+  const c = gfx.camera;
+  c.position.set(0, ctr.y + R * 0.9, R * 2.6); c.lookAt(0, ctr.y, 0);
+  c.near = Math.max(0.05, R * 0.05); c.updateProjectionMatrix();
+  gfx.followShadow(new THREE.Vector3(0, ctr.y, 0));
+  document.querySelectorAll('tr.row').forEach((tr) => tr.classList.toggle('sel', +tr.dataset.i === i));
+  const B = cur.lods.map((l, k) => `LOD${k} <span class="${l.verdict}">${fmt(l.count)}</span>${l.budget != null ? ` of ${fmt(l.budget)}` : ''}${l.today != null && l.today !== l.count ? ` (milestone 1: ${fmt(l.today)})` : ''}`).join(' &middot; ');
+  $('info').innerHTML = `<b>${cur.e.id}</b> &middot; ${cur.e.kind} &middot; shadow ${cur.e.shadow}<br>${cur.e.what}<br>${B}`;
+  bar();
+}
+function bar() {
+  const lodB = cur.lods.map((_, k) => `<button data-lod="${k}" class="${k === lodK ? 'on' : ''}">LOD${k}</button>`).join('');
+  const todB = ['day', 'sunset', 'night'].map((t) => `<button data-tod="${t}" class="${t === tod ? 'on' : ''}">${t}</button>`).join('');
+  $('bar').innerHTML = lodB + todB;
+}
+function setTod(t) { tod = t; gfx.setTimeOfDay(t); PLUSH_UNIFORMS.uNight.value = gfx.night; }
+$('list').addEventListener('click', (ev) => { const tr = ev.target.closest('tr.row'); if (tr) show(+tr.dataset.i); });
+$('bar').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.lod) { lodK = +b.dataset.lod; show(rows.indexOf(cur)); } else { setTod(b.dataset.tod); bar(); }
+});
+addEventListener('resize', fit);
+fit();
+setTod(tod);
+show(Math.max(0, rows.findIndex((r) => r.e.id === q.get('id'))));
+let last = performance.now();
+const spin = q.get('spin') !== '0';
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (spin) pivot.rotation.y += dt * 0.5;
+  PLUSH_UNIFORMS.uTime.value = now / 1000;
+  gfx.render(dt, 0.5, 0);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__ready = true;
+</script></body></html>

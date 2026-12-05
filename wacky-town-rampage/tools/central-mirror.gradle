@@ -1,0 +1,23 @@
+// Gradle init script for the APK workflow: read Maven Central through Google's public mirror of it.
+// Maven Central answers busy shared CI machines with "429 Too Many Requests", which fails the build before
+// it starts (https://central.sonatype.org/faq/429-error/). This rewrites every Maven Central repository,
+// as Gradle's own guide does for a company mirror (https://blog.gradle.org/maven-central-mirror); google()
+// and other repositories are left alone.
+//
+//     ./gradlew assembleDebug --init-script ../tools/central-mirror.gradle
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def central = ['repo.maven.apache.org', 'repo1.maven.org']
+def toMirror = { repos ->
+    repos.withType(MavenArtifactRepository).configureEach { r ->
+        if (r.name == ArtifactRepositoryContainer.DEFAULT_MAVEN_CENTRAL_REPO_NAME || r.url?.host in central) r.url = mirror
+    }
+}
+beforeSettings { s ->
+    toMirror(s.buildscript.repositories)
+    toMirror(s.pluginManagement.repositories)
+}
+settingsEvaluated { s -> toMirror(s.dependencyResolutionManagement.repositories) }
+beforeProject { p ->
+    toMirror(p.buildscript.repositories)
+    toMirror(p.repositories)
+}

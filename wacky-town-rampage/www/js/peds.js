@@ -6,6 +6,7 @@ import { PlushBuilder, style, TRS } from './plushgeo.js';
 import { FAB, PAT, SEAM } from './fabric.js';
 import { LX } from './town.js';
 import { clamp, wrapAngle } from './util.js';
+import { shadowPrefix, modelRadius } from './cull.js';
 
 const CLOTHES = ['#e84a5f', '#3d7fd9', '#2a9d8f', '#f2c14e', '#6a4c93', '#ff8a3d', '#90be6d', '#f7a1c4', '#7fc8f0', '#c3aed6', '#fff3dc'];
 const vinyl = (c) => style({ color: c, fab: FAB.VINYL, seam: SEAM.NONE });
@@ -25,7 +26,7 @@ function dollBase(b, skin, fab, shirtPat) {
   return { fur, furPlain };
 }
 
-const SPECIES = [
+export const SPECIES = [
   { name: 'bear', skin: '#a0704a', fab: FAB.TERRY, voice: 1.0, build(b) {
     const { furPlain } = dollBase(b, this.skin, this.fab);
     for (const sx of [-1, 1]) b.sphere({ r: 0.13, sz: 0.55, w: 8, h: 5, style: furPlain, m: TRS(sx * 0.27, 1.62, -0.02) });
@@ -77,9 +78,11 @@ export class Peds {
     this.meshes = SPECIES.map((S) => {
       const b = new PlushBuilder(); S.build(b);
       const m = new THREE.InstancedMesh(b.build(true), mats.tint, cap);
+      m.name = 'townsfolk:' + S.name;
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      shadowPrefix(m); m.userData.r = modelRadius(m.geometry) * 1.4; // room for squash and tumbles
       scene.add(m);
       return m;
     });
@@ -249,24 +252,40 @@ export class Peds {
 
   dizzy() { return this.list.filter((p) => p.state === 'dizzy'); }
 
-  render(cam) {
-    const counts = this.meshes.map(() => 0);
+  // Townsfolk within 130 m that are on screen or in the shadow box (cull.js), shadow box first.
+  render(cam, cull) {
+    const runs = this._runs || (this._runs = this.meshes.map(() => [[], []]));
+    for (const r of runs) { r[0].length = 0; r[1].length = 0; }
     for (const p of this.list) {
       if (p.state === 'off') continue;
       const dx = p.x - cam.x, dz = p.z - cam.z;
       if (dx * dx + dz * dz > 130 * 130) continue;
-      const m = this.meshes[p.sp];
-      const i = counts[p.sp];
-      if (i >= m.instanceMatrix.count) continue;
-      counts[p.sp]++;
-      const lying = Math.min(1, Math.abs(p.pitch) / 1.4);
-      _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); _q.setFromEuler(_e);
-      const sq = p.squash || 0;
-      _s.set(1 + sq * 0.4, 1 - sq, 1 + sq * 0.4);
-      _v.set(p.x, p.y + (p.bob || 0) + lying * 0.42, p.z);
-      _m4.compose(_v, _q, _s);
-      m.setMatrixAt(i, _m4); m.setColorAt(i, p.color);
+      const r = this.meshes[p.sp].userData.r;
+      const inS = !cull || cull.shadow(p.x, p.y, p.z, r);
+      if (!inS && !cull.view(p.x, p.y, p.z, r)) continue;
+      runs[p.sp][inS ? 0 : 1].push(p);
     }
-    this.meshes.forEach((m, k) => { m.count = counts[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
+    this.meshes.forEach((m, k) => {
+      const cap = m.instanceMatrix.count;
+      let i = 0;
+      for (const run of runs[k]) {
+        for (const p of run) {
+          if (i >= cap) break;
+          const lying = Math.min(1, Math.abs(p.pitch) / 1.4);
+          _e.set(p.pitch, p.yaw, p.roll, 'YXZ'); _q.setFromEuler(_e);
+          const sq = p.squash || 0;
+          _s.set(1 + sq * 0.4, 1 - sq, 1 + sq * 0.4);
+          _v.set(p.x, p.y + (p.bob || 0) + lying * 0.42, p.z);
+          _m4.compose(_v, _q, _s);
+          m.setMatrixAt(i, _m4); m.setColorAt(i, p.color); i++;
+        }
+        if (run === runs[k][0]) m.userData.shadowCount = i;
+      }
+      m.count = i;
+      if (i) {
+        m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, i * 16); m.instanceMatrix.needsUpdate = true;
+        m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, i * 3); m.instanceColor.needsUpdate = true;
+      }
+    });
   }
 }
