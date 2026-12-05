@@ -191,7 +191,7 @@ i.pz { display: block; width: calc(var(--u) * 3.6); height: calc(var(--u) * 4); 
 #touch .brake.on { background: rgba(247,161,196,0.9); }
 #touch .drift { right: calc(var(--u) * 27 + var(--sr)); bottom: calc(var(--u) * 30 + var(--sb)); width: calc(var(--u) * 15); height: calc(var(--u) * 15); font-size: calc(var(--u) * 3.2); background: rgba(195,174,214,0.65); }
 #touch .horn { left: calc(var(--u) * 21 + var(--sl)); bottom: calc(var(--u) * 33 + var(--sb)); width: calc(var(--u) * 12); height: calc(var(--u) * 12); font-size: calc(var(--u) * 2.8); }
-#touch .abil { right: calc(var(--u) * 5 + var(--sr)); bottom: calc(var(--u) * 39 + var(--sb)); width: calc(var(--u) * 17); height: calc(var(--u) * 17); font-size: calc(var(--u) * 3.4); color: rgba(42,45,67,0.5); background: conic-gradient(rgba(242,193,78,0.85) calc(var(--c, 0) * 1turn), rgba(255,243,220,0.45) 0); }
+#touch .abil { right: calc(var(--u) * 5 + var(--sr)); bottom: calc(var(--u) * 39 + var(--sb)); width: calc(var(--u) * 17); height: calc(var(--u) * 17); font-size: calc(var(--u) * 3.4); color: rgba(42,45,67,0.8); background: conic-gradient(rgba(242,193,78,0.85) calc(var(--c, 0) * 1turn), rgba(255,243,220,0.45) 0); }
 #touch .abil.ready { color: var(--ink); background: rgba(242,193,78,0.9); animation: abilpulse 1.2s ease-in-out infinite; }
 #touch .abil.live { background: rgba(255,138,61,0.9); color: #fff; }
 @keyframes abilpulse { 50% { box-shadow: 0 4px 0 rgba(0,0,0,0.18), 0 0 0 6px rgba(242,193,78,0.35); } }

@@ -169,7 +169,7 @@ export class UI {
     $('carName').textContent = base.name;
     $('carIdx').textContent = `${PLAYER_CARS.indexOf(type) + 1} / ${PLAYER_CARS.length}`;
     $('carBlurb').textContent = base.blurb;
-    $('carSpecial').innerHTML = A ? `<b>Special: ${A.name}.</b> ${A.blurb} (${this.touch ? 'the yellow button' : 'Q'})` : '';
+    $('carSpecial').innerHTML = A ? `<b>Special: ${A.name}.</b> ${A.blurb} (${this.touch ? 'the yellow button' : 'Q'}: use it any time, and half full does half as much)` : '';
     const mph = Math.round(s.top * MPH);
     const stats = [[`Speed <small>${mph} mph</small>`, (mph - 100) / 80], ['Pickup', s.accel / 26], ['Handling', (s.grip * 0.55 + s.steer * 0.2) / 1.75], ['Heft', s.mass / 2.3]];
     $('carStats').innerHTML = stats.map(([k, v]) => `<div class="stat"><span>${k}</span><div class="meter"><i style="width:${Math.round(clamp(v, 0.12, 1) * 100)}%"></i></div></div>`).join('');

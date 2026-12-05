@@ -33,6 +33,7 @@ export const ABILITIES = {
   shock: { name: 'Sprinkle Blast', short: 'Blast', blurb: 'A shockwave that knocks cars, cops and props flying.', cool: 11 }
 };
 export const PLAYER_CARS = ['jumper', 'zippy', 'sundae', 'hotdog'];
+const ABIL_MIN = 0.05; // a special this empty does nothing yet
 
 // ---------------------------------------------------------------- models
 const WHEEL_R = 0.46;
@@ -379,24 +380,26 @@ export class Car {
     this.steerVis = damp(this.steerVis, this.steer * 0.5, 14, dt);
   }
 
-  // The special: use it when charged. Returns true if it went off; the game turns its event into effects.
+  // The special: use it any time it has some charge. Full, it does it all; part-filled, it does that share of it
+  // (a shorter Nitro or Super Grip, a lower Spring Jump, a smaller Sprinkle Blast). Returns true if it went off;
+  // the game turns its event into effects.
   useAbility() {
     const A = this.abil;
-    if (!A || A.charge < 1 || this.sunk) return false;
-    const k = 1 + 0.1 * A.lvl; // Special upgrades: stronger
+    if (!A || A.active > 0 || A.charge < ABIL_MIN || this.sunk || this.wreckT > 0) return false;
+    const k = 1 + 0.1 * A.lvl, p = A.charge; // Special upgrades: stronger; p: how full it was
     switch (A.kind) {
       case 'jump':
         if (!this.onGround) return false;
-        this.onGround = false; this.vy = 11.5 * Math.sqrt(k); this.air = 0; this.slopeVy = 0; // height x k
+        this.onGround = false; this.vy = 11.5 * Math.sqrt(k * Math.max(p, 0.15)); this.air = 0; this.slopeVy = 0; // height x k x p
         this.squashV += 5; this.pitchV -= 2;
         break;
-      case 'nitro': A.active = 2.6 * k; break;
-      case 'grip': A.active = 4 * k; break;
-      case 'shock': this.squashV -= 6; break;
+      case 'nitro': A.active = 2.6 * k * p; break;
+      case 'grip': A.active = 4 * k * p; break;
+      case 'shock': this.squashV -= 6 * Math.max(p, 0.3); break;
       default: return false;
     }
     A.charge = 0;
-    this.events.push({ t: 'ability', kind: A.kind, k });
+    this.events.push({ t: 'ability', kind: A.kind, k, p });
     return true;
   }
   abilityTick(dt) {

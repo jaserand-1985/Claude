@@ -351,7 +351,7 @@ class Game {
     if (e.kind === 'jump') { F.stuffing(c.pos.x, c.pos.y + 0.3, c.pos.z, 8, 0.7, '#e8e4dc'); if (me) this.chase.bump(0.15); }
     else if (e.kind === 'nitro') { if (me) { this.chase.bump(0.2); this.ui.popup('NITRO!', '#ff8a3d'); } }
     else if (e.kind === 'grip') { F.sparkle(c.pos.x, c.pos.y + 1, c.pos.z, 16, '#90be6d'); if (me) this.ui.popup('SUPER GRIP!', '#90be6d'); }
-    else if (e.kind === 'shock') this.blast(c, 17 * e.k, 24 * e.k);
+    else if (e.kind === 'shock') { const p = Math.max(e.p ?? 1, 0.3); this.blast(c, 17 * e.k * p, 24 * e.k * p); }
   }
   // Sprinkle Blast: everything within r of the car gets shoved away from it, harder the closer it is.
   blast(src, r, power) {
