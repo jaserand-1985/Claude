@@ -47,12 +47,15 @@ const BOOKMARKS = {
   B13: { what: 'Fuzz chase with sirens', tod: 'night', chase: { x: -117.5, z: 132, h: 0 }, cops: [[-3.4, 11, Math.PI + 0.12], [2.4, 19, Math.PI - 0.2], [-2.2, 30, Math.PI]] },
   B14: { what: 'Patchwork Row street at night', tod: 'night', chase: { x: -117.5, z: 132, h: 0 } },
   B15: { what: 'Fluff Fair at night', tod: 'night', fair: true },
-  AER: { what: 'Whole town from the air (far chunks)', tod: 'day', cam: [40, 170, 420], look: [0, 0, 20] }
+  AER: { what: 'Whole town from the air (far chunks)', tod: 'day', cam: [40, 170, 420], look: [0, 0, 20] },
+  // not in the art bible's list yet: the Stunt Park, which only exists during a stunt race (stunttracks.js).
+  // Last, so the bookmarks before it see the same town state as before it was added.
+  B17: { what: 'Stunt Park start line, Loop-de-Loom', tod: 'day', stunt: 'loom' }
 };
 const IDS = opt('ids', Object.keys(BOOKMARKS).join(',')).split(',');
 
 // Runs in the page: set up one bookmark and step it. Returns what it did.
-function scene(id, B) {
+async function scene(id, B) {
   const g = window.__wtr, G = g.gfx, cam = G.camera;
   window.__seed(1000 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   g.endMode(); g.clearPreview(); g.fx.clear(); g.props.reset(); g.sprays.length = 0;
@@ -83,6 +86,12 @@ function scene(id, B) {
       const car = g.addCar('police', '#ffffff');       // endMode removes it before the next bookmark
       car.place(P.pos.x + fx * ahead + fz * side, P.pos.z + fz * ahead - fx * side, h + turn);
     }
+  } else if (B.stunt) {
+    // the race's own start: player and rivals on the grid during the countdown, chase camera behind
+    const { COURSES } = await import('/js/modes.js');
+    g.state = 'menu';
+    g.startMode('race', COURSES.find((c) => c.stunt === B.stunt));
+    g.sim(1.0, 1 / 30);
   } else if (B.garage) {
     g.settings.car = B.garage;
     g.toGarage();
