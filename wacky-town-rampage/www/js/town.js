@@ -115,10 +115,11 @@ export class Town {
     const dx = Math.abs(x - LX(ri)), dz = Math.abs(z - LX(rj));
     const inTown = fx > -0.1 && fx < N + 0.1 && fz > -0.1 && fz < N + 0.1;
     if (inTown && (dx < HR && ri >= 0 && ri <= N && this.roadAlongZ(ri, z) || dz < HR && rj >= 0 && rj <= N && this.roadAlongX(rj, x))) { out.h = 0; out.type = 'road'; return out; }
+    // the river, all the way out under the verge to the hedge (bridges and the jump ramp were caught above)
+    if (z > RIVER_Z0 && z < RIVER_Z1) { out.h = WATER_Y - 2; out.type = 'water'; return out; }
     const bi = Math.floor(fx), bj = Math.floor(fz);
     if (bi >= 0 && bi < N && bj >= 0 && bj < N) {
       const c = this.cells[bi][bj];
-      if (c.type === 'river' && z > RIVER_Z0 && z < RIVER_Z1) { out.h = WATER_Y - 2; out.type = 'water'; return out; }
       if (c.type === 'park') { out.h = CURB; out.type = 'grass'; return out; }
     }
     out.h = CURB; out.type = inTown ? 'walk' : 'grass';
