@@ -1,4 +1,6 @@
 // Menus and HUD: felt-and-stitches DOM screens on top of the 3D view.
+import { UPGRADES, MAX_LVL, bank, levels, price, buy, describe, tunedSpec, fmtPts } from './garage.js';
+import { ABILITIES, MPH } from './vehicles.js';
 import { feltSwatchURL } from './fabric.js';
 import { CARS, PLAYER_CARS } from './vehicles.js';
 import { COURSES } from './modes.js';
@@ -37,6 +39,9 @@ export class UI {
     $('carPrev').addEventListener('click', () => { this.g.sfx.click(); this.g.cycleCar(-1); });
     $('carNext').addEventListener('click', () => { this.g.sfx.click(); this.g.cycleCar(1); });
     $('carGo').addEventListener('click', () => { this.g.sfx.init(); this.g.sfx.click(); this.g.launch(); });
+    // garage tabs: the car (stats, special, colours) and its upgrades
+    this.gTab = 'car';
+    document.querySelectorAll('#gTabs b').forEach((b) => b.addEventListener('click', () => { this.g.sfx.click(); this.gTab = b.dataset.tab; this.garageTab(); }));
     $('bPause').addEventListener('click', () => this.g.act('pause'));
     $('bCam').addEventListener('click', () => this.g.act('camera'));
     // settings segments
@@ -154,11 +159,14 @@ export class UI {
 
   // ---- garage
   garage(type, color) {
-    const s = CARS[type];
-    $('carName').textContent = s.name;
+    const base = CARS[type], s = tunedSpec(type), A = ABILITIES[base.ability];
+    this.gType = type;
+    $('carName').textContent = base.name;
     $('carIdx').textContent = `${PLAYER_CARS.indexOf(type) + 1} / ${PLAYER_CARS.length}`;
-    $('carBlurb').textContent = s.blurb;
-    const stats = [['Speed', s.top / 46], ['Pickup', s.accel / 19], ['Handling', (s.grip * 0.55 + s.steer * 0.2) / 1.4], ['Heft', s.mass / 2.1]];
+    $('carBlurb').textContent = base.blurb;
+    $('carSpecial').innerHTML = A ? `<b>Special: ${A.name}.</b> ${A.blurb} (${this.touch ? 'the yellow button' : 'Q'})` : '';
+    const mph = Math.round(s.top * MPH);
+    const stats = [[`Speed <small>${mph} mph</small>`, (mph - 100) / 80], ['Pickup', s.accel / 26], ['Handling', (s.grip * 0.55 + s.steer * 0.2) / 1.75], ['Heft', s.mass / 2.3]];
     $('carStats').innerHTML = stats.map(([k, v]) => `<div class="stat"><span>${k}</span><div class="meter"><i style="width:${Math.round(clamp(v, 0.12, 1) * 100)}%"></i></div></div>`).join('');
     const cols = $('carColors'); cols.innerHTML = '';
     CAR_COLORS[type].forEach((c) => {
@@ -168,6 +176,33 @@ export class UI {
       b.addEventListener('click', () => { this.g.sfx.click(); this.g.pickColor(c); });
       cols.appendChild(b);
     });
+    this.upgrades(type);
+    this.garageTab();
+  }
+  garageTab() {
+    document.querySelectorAll('#gTabs b').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.gTab));
+    $('tabCar').hidden = this.gTab !== 'car';
+    $('tabUpg').hidden = this.gTab !== 'upg';
+  }
+  // the upgrade list: level pips, what the next level does, and a buy button with its price
+  upgrades(type) {
+    const L = levels(type), have = bank();
+    $('bankAmt').textContent = fmtPts(have);
+    let any = false;
+    $('upgList').innerHTML = UPGRADES.map((u) => {
+      const cost = price(L[u.id]), can = cost != null && have >= cost;
+      any = any || can;
+      const pips = Array.from({ length: MAX_LVL }, (_, k) => `<i class="${k < L[u.id] ? 'on' : ''}"></i>`).join('');
+      const what = u.id === 'special' && ABILITIES[CARS[type].ability] ? ABILITIES[CARS[type].ability].name : u.what;
+      return `<div class="upg"><div><span class="nm">${u.name}</span><span class="pips">${pips}</span></div>` +
+        `<div class="val">${what}: ${describe(type, u.id, L)}</div>` +
+        `<button data-up="${u.id}" ${can ? '' : 'disabled'}>${cost == null ? 'Maxed' : `${fmtPts(cost)} pts`}</button></div>`;
+    }).join('');
+    $('upgDot').hidden = !any;
+    $('upgList').querySelectorAll('button[data-up]').forEach((b) => b.addEventListener('click', () => {
+      if (buy(type, b.dataset.up)) { this.g.sfx.coin(); this.garage(type, this.g.carColor(type)); }
+      else this.g.sfx.click();
+    }));
   }
 
   // ---- in-game messages
@@ -216,6 +251,20 @@ export class UI {
     const bp = cops ? cops.bustProgress : 0;
     $('bust').classList.toggle('on', bp > 0.05);
     $('bustFill').style.width = `${Math.round(bp * 100)}%`;
+    this.abilityHud();
+  }
+  abilityHud() {
+    const P = this.g.player, A = P && P.abil, el = $('abil'), pad = $('abilPad');
+    el.hidden = !A; pad.hidden = !A;
+    if (!A) return;
+    const def = ABILITIES[A.kind], live = A.active > 0, ready = !live && A.charge >= 1;
+    const name = (this.touch ? '' : 'Q \u00b7 ') + def.short;
+    if (this._abName !== name) { $('abilName').textContent = name; $('abilTouch').textContent = def.short; this._abName = name; }
+    const c = live ? 1 : A.charge;
+    $('abilFill').style.width = `${Math.round(c * 100)}%`;
+    el.classList.toggle('ready', ready); el.classList.toggle('live', live);
+    pad.style.setProperty('--c', c.toFixed(3));
+    pad.classList.toggle('ready', ready); pad.classList.toggle('live', live);
   }
 
   results(r) {
@@ -225,6 +274,7 @@ export class UI {
     if (r.left) html += `<div>${r.left} to spare</div>`;
     html += `<div class="${r.isBest ? 'best' : ''}">${r.isBest ? 'New best time!' : `Best: ${r.best}`}</div>`;
     if (r.rows) html += '<table>' + r.rows.map((x) => `<tr class="${x.me ? 'me' : ''}"><td>${x.pos}.</td><td>${x.name}</td><td>${x.time}</td></tr>`).join('') + '</table>';
+    if (r.earned) html += `<div class="earned">+${fmtPts(r.earned)} points for upgrades${r.bonus ? ` (with a ${fmtPts(r.bonus)} first-win bonus)` : ''}</div>`;
     $('resBody').innerHTML = html;
     this.show('results');
   }

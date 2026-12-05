@@ -197,7 +197,8 @@ export class Driver {
     // speed: brake in time for the corners coming up
     let target = c.spec.top * (c.topMul || 1);
     let dist = Math.hypot(bx - px, bz - pz);
-    for (let k = this.ri; k < R.length && dist < 95; k++) {
+    const look = 40 + sp * sp / 24; // far enough ahead to brake from top speed in time
+    for (let k = this.ri; k < R.length && dist < look; k++) {
       const w = R[k];
       if (w.corner) {
         const vc = (w.corner > 1.9 ? 7 : lerp(25, 12.5, clamp((w.corner - 0.3) / 1.27, 0, 1))) * this.skill;

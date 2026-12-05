@@ -19,13 +19,16 @@ export class Cops {
     const cand = [];
     for (const n of T.nodes.values()) {
       const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z);
-      if (d < 75 || d > 150) continue;
+      if (d < 90 || d > 190) continue;
       if (g.traffic.frustum.containsPoint({ x: n.x, y: 1, z: n.z })) continue;
       cand.push(n);
     }
     if (!cand.length) return;
     const n = cand[Math.floor(Math.random() * cand.length)];
     const car = g.addCar('police', '#ffffff');
+    // the Fuzz keep up with however fast (and upgraded) your car is
+    car.topMul = Math.max(1, (P.spec.top * 0.98) / car.spec.top);
+    car.accMul = Math.max(1, P.spec.accel / car.spec.accel);
     const nb = n.adj.reduce((b, a) => (Math.hypot(a.x - P.pos.x, a.z - P.pos.z) < Math.hypot(b.x - P.pos.x, b.z - P.pos.z) ? a : b), n.adj[0]);
     car.place(n.x, n.z, Math.atan2(nb.x - n.x, nb.z - n.z));
     const d = new Driver(car, g.nav, { skill: 1.06 });
@@ -57,7 +60,7 @@ export class Cops {
       const car = c.car, d = Math.hypot(car.pos.x - P.pos.x, car.pos.z - P.pos.z);
       nearest = Math.min(nearest, d);
       // in sight and close: drive straight at you
-      c.driver.direct = d < 60 && g.nav.los(car.pos.x, car.pos.z, P.pos.x, P.pos.z) ? { x: P.pos.x + P.vel.x * 0.5, z: P.pos.z + P.vel.z * 0.5 } : null;
+      c.driver.direct = d < 80 && g.nav.los(car.pos.x, car.pos.z, P.pos.x, P.pos.z) ? { x: P.pos.x + P.vel.x * 0.5, z: P.pos.z + P.vel.z * 0.5 } : null;
       c.driver.update(dt, g.obstacles);
       if (c.driver.hopeless) c.driver.unstick();
       if (d < 7.5) close = true;
@@ -66,7 +69,7 @@ export class Cops {
     if (close && Math.abs(P.speed) < 3.5) this.bustT += dt; else this.bustT = Math.max(0, this.bustT - dt * 1.5);
     if (this.bustT > 2.0) { this.endChase(false); return; }
     // got away?
-    if (this.list.length && nearest > 95) this.escapeT += dt; else this.escapeT = Math.max(0, this.escapeT - dt * 2);
+    if (this.list.length && nearest > 130) this.escapeT += dt; else this.escapeT = Math.max(0, this.escapeT - dt * 2);
     if (this.escapeT > 7) this.endChase(true);
     this.nearest = nearest;
   }
