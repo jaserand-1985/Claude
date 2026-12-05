@@ -50,9 +50,17 @@
 <div id="garage" class="screen">
   <div class="panel cream stitch garagePanel">
     <h2 id="carName">Car</h2>
-    <p id="carBlurb"></p>
-    <div id="carStats"></div>
-    <div id="carColors"></div>
+    <div class="gTabs" id="gTabs"><b data-tab="car" class="on">Car</b><b data-tab="upg">Upgrades <i id="upgDot" hidden></i></b></div>
+    <div id="tabCar">
+      <p id="carBlurb"></p>
+      <p id="carSpecial"></p>
+      <div id="carStats"></div>
+      <div id="carColors"></div>
+    </div>
+    <div id="tabUpg" hidden>
+      <p class="bank">Points to spend: <b id="bankAmt">0</b></p>
+      <div id="upgList"></div>
+    </div>
     <div class="carNav">
       <button class="btn round red stitch" id="carPrev" aria-label="Previous car"><i class="tri l"></i></button>
       <span id="carIdx">1 / 4</span>
@@ -128,6 +136,7 @@
   <div id="big"></div>
   <div id="popups"></div>
   <div id="bust"><span>Busted in...</span><div><i id="bustFill"></i></div></div>
+  <div id="abil" hidden><i id="abilFill"></i><span id="abilName"></span></div>
 </div>
 <div id="toast"></div>
 
@@ -139,6 +148,7 @@
   <div class="pedal gas" data-ctl="gas"><span>Gas</span></div>
   <div class="pad drift" data-ctl="drift"><span>Drift</span></div>
   <div class="pad horn" data-ctl="horn"><span>Honk</span></div>
+  <div class="pad abil" data-ctl="ability" id="abilPad"><span id="abilTouch">Jump</span></div>
 </div>
 
 <!-- pause -->

@@ -8,16 +8,29 @@ import { WATER_Y } from './town.js';
 
 export const GRAV = 15;
 
-// Driving specs. accel m/s^2, top m/s, grip = lateral grip (g), steer = yaw rate at full lock (rad/s)
+// Driving specs. accel = m/s^2 off the line, top = top speed in m/s (x 2.237 for mph), pow = how long the pull
+// lasts (higher keeps pulling close to top speed), grip = lateral grip (g), steer = yaw rate at full lock (rad/s),
+// gears = gearbox (for the engine sound), ability = the car's special (ABILITIES below).
+// Stock top speeds run from 120 mph (Sundae Supreme) to 145 mph (Zippity); Engine upgrades take any car to 180.
+export const MPH = 2.237;
+export const TOP_MAX = 180 / MPH;
 export const CARS = {
-  jumper: { name: 'Puddle Jumper', blurb: 'Bouncy little all-rounder', color: '#3fb8af', accel: 15, top: 37, reverse: 9, brake: 30, grip: 1.6, steer: 2.25, steerFall: 0.012, drag: 0.012, roll: 0.6, mass: 1.0, length: 4.2, width: 2.1, bounce: 0.45, model: 'jumper' },
-  zippy: { name: 'Zippity', blurb: 'Fast and slippery', color: '#e84a5f', accel: 18, top: 44, reverse: 9, brake: 32, grip: 1.45, steer: 2.15, steerFall: 0.014, drag: 0.01, roll: 0.5, mass: 0.85, length: 4.4, width: 2.2, bounce: 0.4, model: 'zippy' },
-  sundae: { name: 'Sundae Supreme', blurb: 'Heavy ice-cream truck: shoves everything', color: '#f7a1c4', accel: 11.5, top: 33, reverse: 8, brake: 26, grip: 1.5, steer: 1.85, steerFall: 0.01, drag: 0.014, roll: 0.7, mass: 2.0, length: 5.4, width: 2.4, bounce: 0.35, model: 'sundae' },
-  hotdog: { name: 'Hot Dogger', blurb: 'A sausage on wheels. Drifts like a dream', color: '#f2a541', accel: 16, top: 40, reverse: 9, brake: 28, grip: 1.25, steer: 2.4, steerFall: 0.012, drag: 0.011, roll: 0.55, mass: 1.1, length: 4.8, width: 2.1, bounce: 0.5, model: 'hotdog' },
-  police: { name: 'Fuzz Cruiser', color: '#ffffff', accel: 15.5, top: 39, reverse: 9, brake: 30, grip: 1.6, steer: 2.2, steerFall: 0.012, drag: 0.012, roll: 0.6, mass: 1.3, length: 4.5, width: 2.15, bounce: 0.4, model: 'police' },
+  jumper: { name: 'Puddle Jumper', blurb: 'Bouncy little all-rounder, quickest off the line', color: '#3fb8af', accel: 17, pow: 2.2, top: 128 / MPH, reverse: 10, brake: 31, grip: 1.65, steer: 2.3, steerFall: 0.012, drag: 0.012, roll: 0.6, mass: 1.0, length: 4.2, width: 2.1, bounce: 0.5, model: 'jumper', gears: 7, ability: 'jump' },
+  zippy: { name: 'Zippity', blurb: 'The fastest of the lot, and slippery with it', color: '#e84a5f', accel: 15.5, pow: 3.4, top: 145 / MPH, reverse: 10, brake: 32, grip: 1.38, steer: 2.15, steerFall: 0.014, drag: 0.01, roll: 0.5, mass: 0.85, length: 4.4, width: 2.2, bounce: 0.4, model: 'zippy', gears: 10, ability: 'nitro' },
+  sundae: { name: 'Sundae Supreme', blurb: 'Heavy ice-cream truck: shoves everything', color: '#f7a1c4', accel: 12, pow: 2.6, top: 120 / MPH, reverse: 8, brake: 27, grip: 1.55, steer: 1.85, steerFall: 0.01, drag: 0.014, roll: 0.7, mass: 2.2, length: 5.4, width: 2.4, bounce: 0.35, model: 'sundae', gears: 6, ability: 'shock' },
+  hotdog: { name: 'Hot Dogger', blurb: 'A sausage on wheels. Drifts like a dream', color: '#f2a541', accel: 15.5, pow: 2.8, top: 135 / MPH, reverse: 9, brake: 29, grip: 1.25, steer: 2.45, steerFall: 0.012, drag: 0.011, roll: 0.55, mass: 1.1, length: 4.8, width: 2.1, bounce: 0.5, model: 'hotdog', gears: 8, ability: 'grip' },
+  police: { name: 'Fuzz Cruiser', color: '#ffffff', accel: 15.5, pow: 2.8, top: 130 / MPH, reverse: 9, brake: 30, grip: 1.6, steer: 2.2, steerFall: 0.012, drag: 0.012, roll: 0.6, mass: 1.3, length: 4.5, width: 2.15, bounce: 0.4, model: 'police', gears: 6 },
   sedan: { name: 'Sedan', color: '#7fc8f0', accel: 9, top: 26, reverse: 7, brake: 22, grip: 1.4, steer: 1.9, steerFall: 0.01, drag: 0.015, roll: 0.7, mass: 1.1, length: 4.4, width: 2.1, bounce: 0.4, model: 'sedan' },
   van: { name: 'Van', color: '#f2c14e', accel: 8, top: 24, reverse: 7, brake: 20, grip: 1.3, steer: 1.7, steerFall: 0.01, drag: 0.016, roll: 0.8, mass: 1.5, length: 4.8, width: 2.2, bounce: 0.35, model: 'van' },
   bus: { name: 'Bus', color: '#f2a541', accel: 6, top: 21, reverse: 6, brake: 18, grip: 1.3, steer: 1.4, steerFall: 0.01, drag: 0.018, roll: 0.9, mass: 3.2, length: 8.4, width: 2.5, bounce: 0.3, model: 'bus' }
+};
+
+// Specials. Each recharges over `cool` seconds once used; Special upgrades make them stronger and quicker to refill.
+export const ABILITIES = {
+  jump: { name: 'Spring Jump', short: 'Jump', blurb: 'Suspension jacks pop the car into the air, over traffic, cops and even the river.', cool: 4.5 },
+  nitro: { name: 'Nitro', short: 'Nitro', blurb: 'A blast of extra speed for a few seconds.', cool: 9 },
+  grip: { name: 'Super Grip', short: 'Grip', blurb: 'Sticky tyres for a few seconds: take corners flat out.', cool: 10 },
+  shock: { name: 'Sprinkle Blast', short: 'Blast', blurb: 'A shockwave that knocks cars, cops and props flying.', cool: 11 }
 };
 export const PLAYER_CARS = ['jumper', 'zippy', 'sundae', 'hotdog'];
 
@@ -143,13 +156,15 @@ export function wheelGeometry() {
 
 // A drivable car: model group + physics state.
 export class Car {
-  constructor(type, town, mats, color) {
+  // spec: the stats to drive with (the garage's upgraded copy for the player and rivals), else stock
+  constructor(type, town, mats, color, spec) {
     this.type = type;
-    this.spec = CARS[type];
+    this.spec = spec || CARS[type];
     this.town = town;
     this.color = new THREE.Color(color || this.spec.color);
     const built = buildCarGeometry(this.spec.model, color || this.spec.color, { tint: true, wheels: false, taxi: false });
     this.L = built.L; this.W = built.W;
+    built.geo.computeBoundingBox(); this.H = built.geo.boundingBox.max.y; // roof (or ice-cream cone) height
     this.group = new THREE.Group();
     this.body = new THREE.Group();
     // per-car colour: a one-instance instanced mesh so the tint attribute applies
@@ -176,6 +191,10 @@ export class Car {
     this.vy = 0; this.onGround = true; this.air = 0; this.slopeVy = 0;
     this.steer = 0; this.throttle = 0; this.brake = 0; this.handbrake = false;
     this.speed = 0; this.slip = 0; this.boost = 1; this.topMul = 1; this.accMul = 1;
+    this.boostAcc = 1; this.gripBoost = 1; this.yawBoost = 1;
+    // the special: charge 0..1 (ready at 1), how long its effect still runs, and its upgrade level
+    const ab = this.spec.ability;
+    this.abil = ab ? { kind: ab, charge: 1, active: 0, lvl: this.spec.abilityLvl || 0 } : null;
     this.pitch = 0; this.pitchV = 0; this.roll = 0; this.rollV = 0; this.squash = 0; this.squashV = 0;
     this.spin = 0; this.steerVis = 0;
     this.r = this.W * 0.5;
@@ -204,23 +223,32 @@ export class Car {
     let vl = this.vel.x * rx + this.vel.z * rz;
     const g = T.groundAt(this.pos.x, this.pos.z, this._g);
     this.surface = g.type;
+    this.abilityTick(dt);
     if (this.onGround) {
       let a = 0;
       const top = s.top * this.boost * this.topMul;
       if (this.throttle > 0) {
         if (vf < -0.5) a += s.brake * this.throttle;
-        else a += s.accel * this.accMul * this.throttle * clamp(1 - Math.pow(Math.max(vf, 0) / top, 3), 0, 1) * (this.boost > 1 ? 1.4 : 1);
+        else {
+          // full pull off the line, fading towards top speed (pow sets how late it fades)
+          const x = Math.max(vf, 0) / top;
+          a += s.accel * this.accMul * this.throttle * clamp(1 - Math.pow(x, s.pow || 3), 0, 1) * this.boostAcc;
+          if (x > 1) a -= (vf - top) * 1.2; // faster than this car can go (after a nitro, downhill): ease back
+        }
       }
       if (this.brake > 0) {
         if (vf > 0.6) a -= s.brake * this.brake;
         else a -= s.accel * 0.7 * this.brake * clamp(1 + vf / s.reverse, 0, 1);
       }
-      a -= vf * Math.abs(vf) * s.drag * 0.08 + vf * s.drag;
+      // air drag and engine braking when off the throttle (the drive curve above already tops out at top speed)
+      a -= (vf * Math.abs(vf) * s.drag * 0.08 + vf * s.drag) * (1 - this.throttle);
       if (this.throttle === 0 && this.brake === 0) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, s.roll * 3);
       let gripMul = 1;
       if (g.type === 'grass') { a -= vf * 0.35; gripMul = 0.85; }
       else if (g.type === 'pond') { a -= vf * 1.6; gripMul = 0.6; if (Math.abs(vf) > 4 && Math.random() < 0.5) this.events.push({ t: 'splash', s: Math.abs(vf), small: true }); }
       vf += a * dt;
+      const surfGrip = gripMul * this.yawBoost;
+      gripMul *= this.gripBoost; // Super Grip: the tyres hold far more sideways force than the nose can ask of them
       if (this.handbrake) { vf -= vf * 0.9 * dt; gripMul *= 0.28; }
       const maxLat = s.grip * gripMul * 9.8 * dt * (1 + Math.max(0, 6 - Math.abs(vf)) * 0.3);
       const dl = clamp(-vl, -maxLat, maxLat);
@@ -228,7 +256,9 @@ export class Car {
       this.slip = Math.abs(vl);
       const spd = Math.abs(vf);
       const steerScale = clamp(spd / 4, 0, 1) / (1 + spd * s.steerFall);
-      let target = this.steer * s.steer * steerScale * (vf < -0.3 ? -1 : 1);
+      // at speed the tyres can only turn the car as fast as their grip allows (with some arcade slack)
+      const yawMax = Math.min(s.steer * steerScale * this.yawBoost, spd > 1 ? 3.2 * s.grip * surfGrip * 9.8 / spd : 99);
+      let target = this.steer * yawMax * (vf < -0.3 ? -1 : 1);
       if (this.handbrake && spd > 5) target *= 1.55;
       this.yawRate = damp(this.yawRate, target, this.handbrake ? 6 : 11, dt);
     } else {
@@ -255,7 +285,8 @@ export class Car {
       } else {
         const ballistic = this.pos.y + this.slopeVy * dt - 0.5 * GRAV * dt * dt;
         if (gN.h < ballistic - 0.08 && (this.slopeVy > 1.5 || gN.h < this.pos.y - 0.6)) {
-          this.onGround = false; this.vy = this.slopeVy; this.air = 0;
+          // off a ramp: at 180 mph a ramp would throw the car out of town, so the climb is capped
+          this.onGround = false; this.vy = Math.min(this.slopeVy, 16); this.air = 0;
         } else {
           const dy = gN.h - this.pos.y;
           if (Math.abs(dy) < 0.2) this.slopeVy = damp(this.slopeVy, dy / dt, 20, dt);
@@ -298,6 +329,39 @@ export class Car {
     this.pitch = clamp(this.pitch, -0.3, 0.3); this.roll = clamp(this.roll, -0.25, 0.25); this.squash = clamp(this.squash, -0.4, 0.4);
     this.spin += vf * dt / WHEEL_R;
     this.steerVis = damp(this.steerVis, this.steer * 0.5, 14, dt);
+  }
+
+  // The special: use it when charged. Returns true if it went off; the game turns its event into effects.
+  useAbility() {
+    const A = this.abil;
+    if (!A || A.charge < 1 || this.sunk) return false;
+    const k = 1 + 0.1 * A.lvl; // Special upgrades: stronger
+    switch (A.kind) {
+      case 'jump':
+        if (!this.onGround) return false;
+        this.onGround = false; this.vy = 11.5 * Math.sqrt(k); this.air = 0; this.slopeVy = 0; // height x k
+        this.squashV += 5; this.pitchV -= 2;
+        break;
+      case 'nitro': A.active = 2.6 * k; break;
+      case 'grip': A.active = 4 * k; break;
+      case 'shock': this.squashV -= 6; break;
+      default: return false;
+    }
+    A.charge = 0;
+    this.events.push({ t: 'ability', kind: A.kind, k });
+    return true;
+  }
+  abilityTick(dt) {
+    const A = this.abil;
+    this.boost = 1; this.boostAcc = 1; this.gripBoost = 1; this.yawBoost = 1;
+    if (!A) return;
+    if (A.active > 0) {
+      A.active = Math.max(0, A.active - dt);
+      const k = 1 + 0.1 * A.lvl;
+      // Nitro: 20% over the car's top speed (upgrades make it last longer and pull harder, not go faster)
+      if (A.kind === 'nitro') { this.boost = 1.2; this.boostAcc = 1.9 * k; }
+      else if (A.kind === 'grip') { this.gripBoost = 4 * k; this.yawBoost = 1.3; }
+    } else if (A.charge < 1) A.charge = Math.min(1, A.charge + dt / (ABILITIES[A.kind].cool * (1 - 0.08 * A.lvl)));
   }
 
   circles() {

@@ -751,9 +751,10 @@ export class Town {
       if (zc > RIVER_Z0 - 6 && zc < RIVER_Z1 + 6) continue;
       get(s * (EDGE + 3), zc).solid.box({ w: 6, h: 5, d: len + 0.5, r: 1.6, puff: 0.6, seg: 5, style: hedge, m: TRS(s * (EDGE + 3), CURB + 2.2, zc) });
     }
+    // the hedge stops cars even in mid-air: at 180 mph a jump could otherwise clear it and leave town
     for (const s of [-1, 1]) {
-      this.addBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 6, 'hedge');
-      this.addBox(s > 0 ? EDGE : -EDGE - 6, -EDGE - 6, s > 0 ? EDGE + 6 : -EDGE, EDGE + 6, 6, 'hedge');
+      this.addBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 60, 'hedge');
+      this.addBox(s > 0 ? EDGE : -EDGE - 6, -EDGE - 6, s > 0 ? EDGE + 6 : -EDGE, EDGE + 6, 60, 'hedge');
     }
     // the countryside: patchwork quilt hills
     const far = new PlushBuilder();
@@ -761,8 +762,13 @@ export class Town {
     const R0 = EDGE + 6, R1 = 1100;
     for (const [x0, z0, x1, z1] of [[-R1, -R1, R1, -R0], [-R1, R0, R1, R1], [-R1, -R0, -R0, R0], [R0, -R0, R1, R0]]) far.flat({ x0, z0, x1, z1, y: -0.05, seg: 110, st: 'world', style: pw });
     const hr = new RNG(5);
+    // the hills are only scenery (no collision), so none may reach over the hedge onto the roads
+    const clearOf = EDGE + 26;
     for (let k = 0; k < 26; k++) {
-      const a = (k / 26) * Math.PI * 2 + hr.range(-0.1, 0.1), dist = hr.range(480, 760), r = hr.range(70, 150);
+      const a = (k / 26) * Math.PI * 2 + hr.range(-0.1, 0.1), d0 = hr.range(480, 760), r = hr.range(70, 150);
+      let dist = d0;
+      const ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a));
+      while (Math.hypot(Math.max(0, ca * dist - clearOf), Math.max(0, sa * dist - clearOf)) < r) dist += 5;
       far.sphere({ r, sy: hr.range(0.18, 0.4), w: 18, h: 6, topOnly: true, style: style({ color: hr.pick(['#ffffff', '#f4f0e0', '#e8f4dc']), fab: FAB.WEAVE, pat: PAT.PATCHWORK, pp: [30, 0, 0, 0], seam: SEAM.NONE, scale: 4 }), m: TRS(Math.cos(a) * dist, -2, Math.sin(a) * dist) });
     }
     this.farGeo = far.build();

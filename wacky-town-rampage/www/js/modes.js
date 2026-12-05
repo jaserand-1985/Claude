@@ -3,11 +3,12 @@
 // put in the world: checkpoint gates with balloons, the pointer arrow and the golden buttons.
 import * as THREE from 'three';
 import { PlushBuilder, style, TRS, col } from './plushgeo.js';
-import { FAB, PAT, SEAM, SHOP_NAMES } from './fabric.js';
+import { FAB, PAT, SEAM, SHOP_NAMES, createPlushMaterial } from './fabric.js';
 import { LX } from './town.js';
 import { PLAYER_CARS, CARS, collideCars } from './vehicles.js';
 import { Driver } from './nav.js';
 import { clamp, wrapAngle, store, fmtTime } from './util.js';
+import { earn, payout, tunedSpec, rivalLevels } from './garage.js';
 
 // Courses: checkpoints are mid-road points given in junction-grid units (one of i/j is x.5).
 export const COURSES = [
@@ -59,7 +60,7 @@ export function buildArrow() {
   const g = new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2, curveSegments: 1 });
   g.translate(0, 0, -0.16);
   // lie flat, pointing along +z
-  b.geometry(g, style({ color: '#ffd23f', fab: FAB.FELT, seam: SEAM.NONE, scale: 0.6 }), TRS(0, 0, 0, 0, Math.PI / 2), 1);
+  b.geometry(g, style({ color: '#ffad1f', fab: FAB.FELT, seam: SEAM.NONE, scale: 0.6 }), TRS(0, 0, 0, 0, Math.PI / 2), 1);
   return b.build(true);
 }
 export function buildButton() {
@@ -82,12 +83,17 @@ export class WorldMarks {
     this.balloons.count = 0; this.balloons.frustumCulled = false; this.balloons.castShadow = false;
     this.balloons.setColorAt(0, new THREE.Color('#ffd23f')); this.balloons.setColorAt(1, new THREE.Color('#ffffff'));
     scene.add(this.balloons);
-    this.arrow = mk(buildArrow(), mats.plain); this.arrow.castShadow = false;
+    // the pointer floats between the camera and the road ahead, so it is small and see-through, and drawn
+    // over everything (on the Sundae Supreme it sits in front of the ice-cream cone)
+    const arrowMat = createPlushMaterial();
+    arrowMat.transparent = true; arrowMat.opacity = 0.7; arrowMat.depthWrite = false; arrowMat.depthTest = false;
+    this.arrow = mk(buildArrow(), arrowMat); this.arrow.castShadow = false; this.arrow.renderOrder = 2;
     this.arrowYaw = 0;
     this.buttons = new THREE.InstancedMesh(buildButton(), mats.plain, 32);
     this.buttons.count = 0; this.buttons.castShadow = true; this.buttons.frustumCulled = false;
     scene.add(this.buttons);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._v = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1);
+    this._q2 = new THREE.Quaternion();
   }
   hideAll() { this.gate.visible = this.gate2.visible = this.finish.visible = this.start.visible = this.arrow.visible = false; this.balloons.count = 0; this.buttons.count = 0; }
   placeGate(mesh, cp) { mesh.visible = true; mesh.position.set(cp.x, cp.y, cp.z); mesh.rotation.set(0, cp.yaw, 0); }
@@ -102,14 +108,18 @@ export class WorldMarks {
     });
     this.balloons.instanceMatrix.needsUpdate = true;
   }
-  updateArrow(dt, car, tx, tz, t) {
+  // cam: the camera position. The arrow turns on a dial that leans towards the camera, so even pointing
+  // sideways it shows its face instead of a thin edge.
+  updateArrow(dt, car, tx, tz, t, cam) {
     const a = this.arrow; a.visible = true;
     const want = Math.atan2(tx - car.pos.x, tz - car.pos.z);
     this.arrowYaw = wrapAngle(this.arrowYaw + wrapAngle(want - this.arrowYaw) * Math.min(1, dt * 8));
-    a.position.set(car.pos.x, car.pos.y + 4.1 + Math.sin(t * 3) * 0.15, car.pos.z);
-    a.rotation.set(0, this.arrowYaw, 0, 'YXZ');
-    a.rotateX(0.38);
-    a.scale.setScalar(1.25);
+    a.position.set(car.pos.x, car.pos.y + Math.min(car.H || 2.4, 2.6) + 0.8 + Math.sin(t * 3) * 0.12, car.pos.z);
+    const view = cam ? Math.atan2(car.pos.x - cam.x, car.pos.z - cam.z) : car.heading;
+    this._e.set(0, view, 0); a.quaternion.setFromEuler(this._e);
+    this._e.set(-0.6, 0, 0); a.quaternion.multiply(this._q2.setFromEuler(this._e)); // far edge up: faces the camera
+    this._e.set(0, wrapAngle(this.arrowYaw - view), 0); a.quaternion.multiply(this._q2.setFromEuler(this._e));
+    a.scale.set(0.6, 0.42, 0.82); // narrow, flat and short (it was 1.25 all round)
   }
   setButtons(list, t) {
     let n = 0;
@@ -163,7 +173,7 @@ export class RaceMode {
       const types = PLAYER_CARS.filter((t) => t !== player.type);
       const skills = [0.93, 0.97, 0.9], bases = [0.92, 0.95, 0.9];
       types.forEach((type, k) => {
-        const car = g.addCar(type, CARS[type].color);
+        const car = g.addCar(type, CARS[type].color, tunedSpec(type, rivalLevels(player.type))); // as upgraded as yours
         put(car, [0, 1, 3][k]);
         const d = new Driver(car, g.nav, { skill: skills[k] });
         this.racers.push({ car, driver: d, name: RIVAL_NAMES[type], cp: 0, done: false, time: 0, prog: 0, base: bases[k] });
@@ -252,8 +262,18 @@ export class RaceMode {
     let isBest = false;
     if (!this.failed && me.done && (prev == null || me.time < prev)) { store.set(key, me.time); isBest = true; }
     const rows = this.kind === 'race' ? [...this.racers].sort((a, b) => (a.done && b.done ? a.time - b.time : a.done ? -1 : b.done ? 1 : b.prog - a.prog)).map((r, k) => ({ pos: k + 1, name: r.name, time: r.done ? fmtTime(r.time) : '--', me: !!r.me })) : null;
-    if (this.kind === 'race' && me.done && me.place === 1) store.set(`win.${this.course.id}`, true);
+    // points for the garage: by finishing place (or for beating the clock), a bonus for a first ever win
+    const ci = Math.max(0, COURSES.indexOf(this.course)), ok = !this.failed && me.done;
+    let earned = payout(this.kind, ci, me.place || 4, ok), bonus = 0;
+    if (this.kind === 'race' && me.done && me.place === 1) {
+      if (!store.get(`win.${this.course.id}`, false)) bonus = 1000 * (ci + 1);
+      store.set(`win.${this.course.id}`, true);
+    }
+    if (isBest && this.kind === 'clock') earned += 300;
+    earned += bonus;
+    earn(earned);
     return {
+      earned, bonus,
       title: this.failed ? "Time's up!" : this.kind === 'race' ? (me.place === 1 ? 'You won!' : `You came ${['1st', '2nd', '3rd', '4th'][me.place - 1]}`) : 'Beat the clock!',
       sub: this.course.name,
       time: me.done ? fmtTime(me.time) : '--', best: fmtTime(store.get(key, Infinity)), isBest, rows,
@@ -271,7 +291,7 @@ export class RaceMode {
       m.placeGate(last ? m.finish : m.gate, cur);
       if (nxt) m.placeGate(nxt === this.cps[this.cps.length - 1] ? m.finish : m.gate2, nxt);
       m.setBalloons(nxt ? [cur, nxt] : [cur], g.time);
-      m.updateArrow(dt, me.car, cur.x, cur.z, g.time);
+      m.updateArrow(dt, me.car, cur.x, cur.z, g.time, g.gfx.camera.position);
     } else { m.arrow.visible = false; m.balloons.count = 0; }
   }
 
@@ -322,13 +342,14 @@ export class JoyrideMode {
   add(pts, label, color = '#ffd23f') {
     const p = Math.round(pts * this.combo);
     this.score += p;
+    earn(p); // every point also goes to the garage bank
     this.g.ui.popup(`+${p} ${label}`, color);
     this.comboT = 3.2; this.combo = Math.min(5, this.combo + 0.25);
     if (this.score > this.best) { this.best = this.score; store.set('best.joyride', this.best); }
   }
   onSmash(prop, car) { if (car !== this.g.player) return; this.smashed++; this.add(prop.def.pts, prop.type === 'lamp' ? 'LAMP' : prop.type.toUpperCase()); this.g.cops.addHeat(3); }
   onKnock(tc, car) { if (car !== this.g.player) return; this.add(20, 'BUMP!', '#7fc8f0'); this.g.cops.addHeat(8); }
-  onBonk(p, car) { if (car !== this.g.player) return; this.g.ui.popup('Oops! Sorry!', '#f7a1c4'); this.g.cops.addHeat(14); }
+  onBonk(p, car) { if (car !== this.g.player) return; this.g.ui.popup('Oops! Sorry!', '#f7a1c4'); this.g.cops.addHeat(p.blast ? 5 : 14); }
   onLand(car, e) { if (car !== this.g.player || e.air < 0.9) return; this.add(Math.round(e.air * 45), e.air > 2 ? 'HUGE AIR!' : 'BIG AIR', '#8fd6b4'); }
   onBusted() {
     const lose = Math.max(50, Math.round(this.score * 0.2));

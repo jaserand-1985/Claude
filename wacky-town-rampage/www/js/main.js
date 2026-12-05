@@ -5,6 +5,7 @@ import { Gfx } from './render.js';
 import { makeFabricTexture, makeSignAtlas, createPlushMaterial, PLUSH_UNIFORMS } from './fabric.js';
 import { Town } from './town.js';
 import { Car, CARS, PLAYER_CARS, collideCars } from './vehicles.js';
+import { tunedSpec } from './garage.js';
 import { Props, FX } from './props.js';
 import { Traffic } from './traffic.js';
 import { Peds } from './peds.js';
@@ -78,8 +79,8 @@ class Game {
   }
 
   // ------------------------------------------------------------ cars
-  addCar(type, color) {
-    const c = new Car(type, this.town, this.mats, color);
+  addCar(type, color, spec) {
+    const c = new Car(type, this.town, this.mats, color, spec);
     this.scene.add(c.group); this.cars.push(c);
     return c;
   }
@@ -157,7 +158,7 @@ class Game {
     this.endMode();
     this.props.reset(); this.fx.clear();
     const type = this.settings.car;
-    this.player = this.addCar(type, this.carColor(type));
+    this.player = this.addCar(type, this.carColor(type), tunedSpec(type)); // with its garage upgrades
     this.mode = kind === 'joyride' ? new JoyrideMode(this) : new RaceMode(this, course, kind);
     this.mode.start();
     this.focus.copy(this.player.pos);
@@ -193,6 +194,7 @@ class Game {
       case 'resume': if (this.state === 'pause') { this.state = 'play'; this.ui.show(null); } break;
       case 'camera': if (this.state === 'play') { const m = this.chase.cycle(); this.ui.toast(['Chase cam', 'Far cam', 'Bumper cam'][m], 1200); } break;
       case 'horn': if (this.player && this.state === 'play') { this.sfx.horn(this.player.type); this.hornT = 0.6; } break;
+      case 'ability': if (this.player && this.state === 'play' && this.input.enabled && !this.player.useAbility() && this.player.abil) this.sfx.click(); break;
       case 'reset': if (this.player && (this.state === 'play' || this.state === 'pause')) { this.unstickPlayer(); this.act('resume'); } break;
       case 'restart': { const k = this.mode ? this.mode.kind : 'joyride', c = this.mode ? this.mode.course : null; this.startMode(k, c); break; }
       case 'again': { const k = this.mode ? this.mode.kind : 'joyride', c = this.mode ? this.mode.course : null; this.startMode(k, c); break; }
@@ -285,8 +287,8 @@ class Game {
     }
     if (this.mode && playing) this.mode.update(dt);
     if (playing) this.cops.update(dt);
-    // physics in small steps
-    const n = clamp(Math.ceil(dt * 60 - 0.01), 1, 4), h = dt / n;
+    // physics in small steps: 120 a second, so a car at 180 mph moves under 0.7 m a step and can't skip a post
+    const n = clamp(Math.ceil(dt * 120 - 0.01), 1, 8), h = dt / n;
     for (let s = 0; s < n; s++) {
       for (const c of this.cars) if (!c._sinkT && c !== this.preview) c.step(h);
       this.collide();
@@ -350,6 +352,63 @@ class Game {
     if (me) this.chase.bump(clamp(J / 30, 0, 0.6));
   }
 
+  // A special went off: its sound and sparkle, and for the Sprinkle Blast the shockwave itself.
+  abilityFx(c, e, me) {
+    const S = this.sfx, F = this.fx, d = Math.hypot(c.pos.x - this.focus.x, c.pos.z - this.focus.z);
+    if (me || d < 70) S.ability(e.kind, me ? 1 : clamp(1 - d / 70, 0.1, 1));
+    if (e.kind === 'jump') { F.stuffing(c.pos.x, c.pos.y + 0.3, c.pos.z, 8, 0.7, '#e8e4dc'); if (me) this.chase.bump(0.15); }
+    else if (e.kind === 'nitro') { if (me) { this.chase.bump(0.2); this.ui.popup('NITRO!', '#ff8a3d'); } }
+    else if (e.kind === 'grip') { F.sparkle(c.pos.x, c.pos.y + 1, c.pos.z, 16, '#90be6d'); if (me) this.ui.popup('SUPER GRIP!', '#90be6d'); }
+    else if (e.kind === 'shock') this.blast(c, 17 * e.k, 24 * e.k);
+  }
+  // Sprinkle Blast: everything within r of the car gets shoved away from it, harder the closer it is.
+  blast(src, r, power) {
+    const F = this.fx, P = this.player, me = src === P, x = src.pos.x, z = src.pos.z;
+    for (let k = 0; k < 40; k++) {
+      const a = (k / 40) * Math.PI * 2, v = 14 + Math.random() * 6;
+      F.spawn('star', x + Math.cos(a) * 2, src.pos.y + 0.8, z + Math.sin(a) * 2, Math.cos(a) * v, 2 + Math.random() * 2, Math.sin(a) * v, 0.3, ['#e84a5f', '#f2c14e', '#7fc8f0', '#90be6d', '#f7a1c4'][k % 5], 0.7, 2.5, 3);
+    }
+    F.stuffing(x, src.pos.y + 1, z, 16, 1.4);
+    if (me) this.chase.bump(0.5);
+    const push = (o, mass) => {
+      const dx = o.pos.x - x, dz = o.pos.z - z, d = Math.hypot(dx, dz);
+      if (d > r || d < 0.01) return 0;
+      const f = power * (1 - d / r) / Math.max(0.6, mass);
+      o.vel.x += (dx / d) * f; o.vel.z += (dz / d) * f;
+      o.yawRate += (Math.random() - 0.5) * f * 0.5;
+      return f;
+    };
+    for (const c of this.cars) {
+      if (c === src || c === this.preview || c._sinkT) continue;
+      const f = push(c, c.mass);
+      if (f > 0) { c.onGround = false; c.vy = Math.min(9, 2 + f * 0.3); c.air = 0; }
+    }
+    for (const t of this.traffic.cars) {
+      if (t.state === 'off') continue;
+      const was = t.state;
+      if (push(t, t.mass) > 0) { this.traffic.knock(t); if (was === 'drive' && this.mode && this.mode.onKnock) this.mode.onKnock(t, src); }
+    }
+    const q = [];
+    this.props.hash.query(x - r, z - r, x + r, z + r, q);
+    for (const p of q) {
+      if (p.state !== 0) continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      if (d > r) continue;
+      const v = power * (1 - d / r) * 0.8 + 6, shove = { vel: { x: (dx / (d || 1)) * v, z: (dz / (d || 1)) * v }, mass: 99, squashV: 0 };
+      this.props.launch(p, shove, v);
+      this.smash(p, src, v);
+    }
+    for (const p of this.peds.list) {
+      if (p.state !== 'walk' && p.state !== 'return') continue;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
+      if (d > r) continue;
+      const v = 10 * (1 - d / r) + 4;
+      this.peds.bonk(p, { vel: { x: (dx / (d || 1)) * v, z: (dz / (d || 1)) * v } });
+      const ev = this.peds.events[this.peds.events.length - 1];
+      if (ev && ev.t === 'bonk') { ev.car = src; ev.blast = true; } // so the mode counts it (gently)
+    }
+  }
+
   smash(p, car, sp) {
     const def = p.def;
     this.fx.stuffing(p.x, p.y + 1, p.z, 8 + Math.round(def.mass * 8), 0.8 + sp / 40);
@@ -375,6 +434,8 @@ class Game {
           if (e.s > 4 && (me || near > 0)) S.boing(e.s * (me ? 1 : near));
           if (e.s > 6) F.stuffing(c.pos.x, c.pos.y + 0.3, c.pos.z, 6, 0.6, '#e8e4dc');
           if (me) { this.chase.bump(clamp(e.s / 40, 0, 0.4)); if (this.mode && this.mode.onLand) this.mode.onLand(c, e); }
+        } else if (e.t === 'ability') {
+          this.abilityFx(c, e, me);
         } else if (e.t === 'splash' && !c._sinkT) {
           c._sinkT = 1.3;
           F.splash(c.pos.x, -1.3, c.pos.z, 30, 1.2);
@@ -397,6 +458,12 @@ class Game {
             else c.respawn();
           }
         }
+      }
+      // nitro flames and super-grip sparkles while a special runs
+      if (c.abil && c.abil.active > 0 && Math.random() < 0.8) {
+        const fx = Math.sin(c.heading), fz = Math.cos(c.heading), bx = c.pos.x - fx * c.L * 0.55, bz = c.pos.z - fz * c.L * 0.55;
+        if (c.abil.kind === 'nitro') for (const sx of [-0.45, 0.45]) F.spawn('puff', bx + fz * sx, c.pos.y + 0.6, bz - fx * sx, c.vel.x - fx * 9 + (Math.random() - 0.5) * 1.5, 0.4, c.vel.z - fz * 9 + (Math.random() - 0.5) * 1.5, 0.22 + Math.random() * 0.16, Math.random() < 0.5 ? '#ff8a3d' : '#ffd23f', 0.2, 2.5, 0);
+        else if (c.abil.kind === 'grip' && c.onGround) { const sx = (Math.random() < 0.5 ? -1 : 1) * c.W * 0.45; F.spawn('star', c.pos.x + fz * sx, c.pos.y + 0.2, c.pos.z - fx * sx, 0, 1.2, 0, 0.22, '#90be6d', 0.4, 2, 0); }
       }
       // tyre smoke when drifting hard
       if (c.onGround && c.slip > 6 && Math.abs(c.speed) > 6 && Math.random() < 0.5) {

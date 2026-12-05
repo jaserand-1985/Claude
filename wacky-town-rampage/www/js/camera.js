@@ -47,10 +47,10 @@ export class ChaseCam {
     const k = dt > 0 ? 1 - Math.exp(-(car.onGround ? 5.5 : 2.5) * dt) : 1;
     this.yaw = wrapAngle(this.yaw + wrapAngle(yaw - this.yaw) * k);
     this.y = dt > 0 ? damp(this.y, car.pos.y, car.onGround ? 7 : 3.5, dt) : car.pos.y;
-    let want = M.dist + clamp(sp, 0, 45) * 0.045;
+    let want = M.dist + clamp(sp, 0, 45) * 0.045 + clamp(sp - 45, 0, 40) * 0.03;
     // pull in when a building is in the way
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-    const h = M.h + clamp(sp, 0, 45) * 0.012;
+    const h = M.h + clamp(sp, 0, 80) * 0.012;
     for (let s = 2.5; s <= want; s += 1.0) {
       const t = s / want;
       if (this.blocked(car.pos.x - fx * s, this.y + 0.8 + (h - 0.8) * t, car.pos.z - fz * s)) { want = Math.max(3.2, s - 1.2); break; }
@@ -69,7 +69,7 @@ export class ChaseCam {
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     cam.lookAt(this.look);
-    const fovT = clamp((sp - 8) / 30, 0, 1) * 9 + (car.boost > 1 ? 6 : 0);
+    const fovT = clamp((sp - 8) / 30, 0, 1) * 9 + clamp((sp - 38) / 42, 0, 1) * 6 + (car.boost > 1 ? 6 : 0);
     this.fovAdd = dt > 0 ? damp(this.fovAdd, fovT, 3, dt) : fovT;
     cam.fov = baseFov + this.fovAdd;
     cam.updateProjectionMatrix();
