@@ -14,6 +14,10 @@ the only assets are three.js and two open-licence fonts.
   Fuzz come after you: shake them off to score, or get busted and pay a fine.
 - **Checkpoint Race**: you against three rivals on three courses. Any route between checkpoints
   is allowed, including the river jump and cutting through the park.
+- **Stunt Park** (the second tab of the course list): three felt roads high over a play mat, raced the
+  same way: Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops, a wall ride) and
+  Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps). Fall off and you are
+  put back at the last checkpoint.
 - **Beat the Clock**: the same courses, solo, against a time limit.
 
 ## Controls
@@ -54,6 +58,7 @@ and attaches it to a pre-release named after the branch.
 | `js/town.js` | Fluffington's layout, merged geometry per chunk, ground height and colliders |
 | `js/render.js` | renderer, sky, image lighting, tilt-shift, bloom and grading |
 | `js/vehicles.js` | plush car models and the arcade driving physics |
+| `js/trackgeo.js`, `js/trackride.js`, `js/stunttracks.js`, `js/stuntpark.js` | the Stunt Park: track pieces and their maths, driving on a track (loops, jumps, rails), the tracks, and the park's road, pillars and toys (`node tools/trackcheck.mjs <track>` checks a track for clashes, loop speeds and jump landings) |
 | `js/traffic.js`, `js/peds.js`, `js/props.js` | traffic, plush-animal townsfolk, breakable props and particle effects |
 | `js/nav.js`, `js/cops.js`, `js/modes.js` | road routing and AI drivers, the police, race / clock / joyride rules |
 | `js/main.js`, `js/ui.js`, `js/input.js`, `js/camera.js`, `js/audio.js`, `js/minimap.js` | game loop, menus and HUD, controls, cameras, synthesised sound, minimap |

@@ -11,6 +11,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 const FLOOR = 0.6; // the park floor (car origin height when lying on it)
+const RAIL_GIVE = 0.6; // the cushioned rails soak up part of a knock (so it dents and rips less)
 
 export class TrackRider {
   constructor(car, tr, grav, park) {
@@ -110,7 +111,7 @@ export class TrackRider {
           vb -= sd * out * 1.3; vt *= 1 - Math.min(0.25, out * 0.012);
           c.yawRate += -sd * Math.sign(vt) * Math.min(2, out * 0.25); // the rail turns the nose back in
           c.rollV -= sd * out * 0.04; c.squashV -= out * 0.1;
-          if (out > 2.5) this.bump(out, 'rail', F.Bx * sd, F.By * sd, F.Bz * sd);
+          if (out > 2.5) this.bump(out * RAIL_GIVE, 'rail', F.Bx * sd, F.By * sd, F.Bz * sd);
         }
       } else if (Math.abs(this.d) > F.hw + 0.4) { this.pose(F, vt, vb); this.leave(0); return; }
     }
@@ -156,7 +157,7 @@ export class TrackRider {
         const sd = Math.sign(L.d), back = Math.abs(L.d) - lim;
         c.pos.x -= L.Bx * back * sd; c.pos.y -= L.By * back * sd; c.pos.z -= L.Bz * back * sd;
         const out = (c.vel.x * L.Bx + c.vel.y * L.By + c.vel.z * L.Bz) * sd;
-        if (out > 0) { c.vel.x -= L.Bx * out * sd * 1.3; c.vel.y -= L.By * out * sd * 1.3; c.vel.z -= L.Bz * out * sd * 1.3; if (out > 2.5) this.bump(out, 'rail', L.Bx * sd, L.By * sd, L.Bz * sd); }
+        if (out > 0) { c.vel.x -= L.Bx * out * sd * 1.3; c.vel.y -= L.By * out * sd * 1.3; c.vel.z -= L.Bz * out * sd * 1.3; if (out > 2.5) this.bump(out * RAIL_GIVE, 'rail', L.Bx * sd, L.By * sd, L.Bz * sd); }
         L.d = sd * lim;
       }
       if (L.h <= 0 && L.h > -2.5 && Math.abs(L.d) < L.hw + 0.3 && (L.fl & F_SURF)) {

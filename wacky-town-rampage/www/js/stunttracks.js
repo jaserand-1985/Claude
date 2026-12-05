@@ -41,5 +41,90 @@ export const STUNT_TRACKS = {
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
+  },
+  bobbin: {
+    name: 'Bobbin Twister',
+    at: [PARK.x - 390, 24, PARK.z + 325], yaw: 90, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 120 },
+      { t: 'T', ang: 55, r: 160, bank: 12 },
+      { t: 'S', len: 60 },
+      // up a spiral round a giant cotton reel
+      { t: 'S', len: 40, pitch: 4.5 },
+      { t: 'T', ang: 360, r: 52, bank: 28, deco: 'reel' },
+      { t: 'S', len: 40, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 50 },
+      // over the lip (fast cars take off) and down the plunge
+      { t: 'S', len: 60, pitch: -22 },
+      { t: 'S', len: 30 },
+      { t: 'S', len: 60, pitch: 0 },
+      // two loops back to back
+      { t: 'S', len: 60, pad: true },
+      { t: 'L', r: 14, shift: 17 },
+      { t: 'S', len: 45 },
+      { t: 'L', r: 14, shift: 17 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      // a wall ride: a half turn banked nearly on its side
+      { t: 'T', ang: -180, r: 46, bank: 62 },
+      { t: 'S', len: 70 },
+      // two jumps
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 24, v: 40 },
+      { t: 'S', len: 90, pitch: 0 },
+      { t: 'S', len: 40 },
+      { t: 'S', len: 25, pitch: 7 },
+      { t: 'G', len: 20, v: 38 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' },
+      { t: 'T', ang: 100, r: 85, bank: 26 },
+      { t: 'S', len: 90 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  thimble: {
+    name: 'Thimble Thunder',
+    at: [PARK.x + 140, 30, PARK.z - 400], yaw: 0, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 110 },
+      { t: 'T', ang: 70, r: 140, bank: 16 },
+      // up the long ramp to a banked hairpin at the top
+      { t: 'S', len: 50, pitch: 10 },
+      { t: 'S', len: 150 },
+      { t: 'S', len: 50, pitch: 0 },
+      { t: 'T', ang: -150, r: 70, bank: 30 },
+      { t: 'CP' },
+      // the ski jump: down a steep slope, up a kicker, over a long gap and onto a slope going down
+      { t: 'S', len: 50, pitch: -18 },
+      { t: 'S', len: 50 },
+      { t: 'S', len: 45, pitch: 8 },
+      { t: 'G', len: 36, v: 46, deco: 'thimble' },
+      { t: 'S', len: 110, pitch: -9 },
+      { t: 'S', len: 60, pitch: 0 },
+      // the giant loop
+      { t: 'S', len: 60, pad: true },
+      { t: 'L', r: 19, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      // a slalom of banked bends
+      { t: 'T', ang: 50, r: 70, bank: 24 },
+      { t: 'T', ang: -100, r: 70, bank: 24 },
+      { t: 'T', ang: 50, r: 70, bank: 24 },
+      { t: 'S', len: 50 },
+      // stepping stones: two gaps with an island between
+      { t: 'S', len: 25, pitch: 6 },
+      { t: 'G', len: 18, v: 42 },
+      { t: 'S', len: 35, pitch: 6 },
+      { t: 'G', len: 18, v: 42 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' },
+      // a wall ride home
+      { t: 'T', ang: 180, r: 50, bank: 60 },
+      { t: 'S', len: 120 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
   }
 };
