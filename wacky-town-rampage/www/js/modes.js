@@ -22,7 +22,7 @@ export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Spri
 const CP_R = 10.5;
 
 // ---------------------------------------------------------------- world bits
-function buildGate(signName, finish) {
+export function buildGate(signName, finish) {
   const b = new PlushBuilder();
   const cane = style({ color: finish ? '#2a2d43' : '#e84a5f', fab: FAB.FELT, pat: PAT.STRIPES, pp: [0.5, ...col('#fff6e0')], seam: SEAM.NONE });
   for (const sx of [-1, 1]) {
@@ -45,14 +45,14 @@ function buildGate(signName, finish) {
   b.cyl({ r: 0.03, h: 13.4, rr: 0, n: 4, style: style({ color: '#fff6e0', fab: FAB.KNIT, seam: SEAM.NONE }), m: TRS(0, 6.45, 0, 0, 0, Math.PI / 2) });
   return b.build(true);
 }
-function buildBalloon() {
+export function buildBalloon() {
   const b = new PlushBuilder();
   b.sphere({ r: 2.4, sy: 1.15, w: 16, h: 12, gores: 8, style: style({ color: '#ffffff', fab: FAB.SATIN, seam: SEAM.STITCHED, tint: 1 }), m: TRS(0, 0, 0) });
   b.geometry(new THREE.ConeGeometry(0.4, 0.7, 8, 1), style({ color: '#ffffff', fab: FAB.SATIN, seam: SEAM.NONE, tint: 1 }), TRS(0, -2.85, 0, 0, Math.PI), 1);
   b.cyl({ r: 0.04, h: 17, rr: 0, n: 4, style: style({ color: '#fff6e0', fab: FAB.KNIT, seam: SEAM.NONE }), m: TRS(0, -11.7, 0) });
   return b.build(true);
 }
-function buildArrow() {
+export function buildArrow() {
   const b = new PlushBuilder();
   const sh = new THREE.Shape();
   sh.moveTo(-0.34, -0.9); sh.lineTo(0.34, -0.9); sh.lineTo(0.34, 0.15); sh.lineTo(0.85, 0.15); sh.lineTo(0, 1.1); sh.lineTo(-0.85, 0.15); sh.lineTo(-0.34, 0.15); sh.closePath();
@@ -62,7 +62,7 @@ function buildArrow() {
   b.geometry(g, style({ color: '#ffd23f', fab: FAB.FELT, seam: SEAM.NONE, scale: 0.6 }), TRS(0, 0, 0, 0, Math.PI / 2), 1);
   return b.build(true);
 }
-function buildButton() {
+export function buildButton() {
   const b = new PlushBuilder();
   const face = style({ color: '#ffc928', fab: FAB.VINYL, pat: PAT.BUTTON, pp: [0.26, 0.13, 0.95, 0], seam: SEAM.NONE });
   b.cyl({ r: 1.25, h: 0.34, rr: 0.15, n: 20, style: style({ color: '#ffc928', fab: FAB.VINYL, seam: SEAM.NONE }), cap: face, capBottom: face, m: TRS(0, 0, 0, 0, Math.PI / 2) });

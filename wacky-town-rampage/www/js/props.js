@@ -208,14 +208,18 @@ export class Props {
 }
 
 // ---------------------------------------------------------------- particles
+// puff: stuffing, smoke and spray; chip: felt scraps; star: sparkles
+export const FX_MODELS = {
+  puff(b) { b.sphere({ r: 0.5, w: 8, h: 6, style: style({ color: '#ffffff', fab: FAB.FLEECE, seam: SEAM.NONE, tint: 1, scale: 0.4 }) }); },
+  chip(b) { b.box({ w: 0.5, h: 0.12, d: 0.4, r: 0.05, puff: 0, seg: 1, style: style({ color: '#ffffff', fab: FAB.FELT, seam: SEAM.STITCH_ONLY, tint: 1 }) }); },
+  star(b) { b.geometry(new THREE.OctahedronGeometry(0.5, 0), style({ color: '#ffffff', fab: FAB.VINYL, pat: PAT.LAMP, pp: [0.8, 0.5, 0, 0], seam: SEAM.NONE, tint: 1 })); }
+};
+
 export class FX {
   constructor(scene, mats) {
-    const pb = new PlushBuilder();
-    pb.sphere({ r: 0.5, w: 8, h: 6, style: style({ color: '#ffffff', fab: FAB.FLEECE, seam: SEAM.NONE, tint: 1, scale: 0.4 }) });
-    const cb = new PlushBuilder();
-    cb.box({ w: 0.5, h: 0.12, d: 0.4, r: 0.05, puff: 0, seg: 1, style: style({ color: '#ffffff', fab: FAB.FELT, seam: SEAM.STITCH_ONLY, tint: 1 }) });
-    const sb = new PlushBuilder();
-    sb.geometry(new THREE.OctahedronGeometry(0.5, 0), style({ color: '#ffffff', fab: FAB.VINYL, pat: PAT.LAMP, pp: [0.8, 0.5, 0, 0], seam: SEAM.NONE, tint: 1 }));
+    const pb = new PlushBuilder(); FX_MODELS.puff(pb);
+    const cb = new PlushBuilder(); FX_MODELS.chip(cb);
+    const sb = new PlushBuilder(); FX_MODELS.star(sb);
     const mk = (geo, cap) => { const m = new THREE.InstancedMesh(geo, mats.tint, cap); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color()); m.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
     this.puffMesh = mk(pb.build(true), 320); this.puffMesh.castShadow = true;
     this.chipMesh = mk(cb.build(true), 220);

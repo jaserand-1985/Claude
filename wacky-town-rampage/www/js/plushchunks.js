@@ -24,7 +24,7 @@ export const POM_TRUNK_H = 3.9;  // the pompom tree trunk model's height; each c
 const white = (o) => style({ color: '#ffffff', seam: SEAM.NONE, ...o });
 
 // The models. Every one stands at the origin; y is height above the pavement unless noted.
-function buildModels() {
+export function buildModels() {
   const trunk = style({ color: '#8a5a3c', fab: FAB.CORD, seam: SEAM.CREASE, tint: 2 });
   const M = {};
   const mk = (fn) => { const b = new PlushBuilder(); fn(b); return b.build(true); };

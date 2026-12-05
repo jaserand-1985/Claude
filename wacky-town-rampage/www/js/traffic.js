@@ -6,7 +6,7 @@ import { HR, WATER_Y } from './town.js';
 import { clamp, wrapAngle, DynamicGrid } from './util.js';
 import { shadowPrefix, modelRadius } from './cull.js';
 
-const KINDS = [
+export const KINDS = [
   { model: 'sedan', weight: 5, colors: ['#7fc8f0', '#f7a1c4', '#8fd6b4', '#b39ddb', '#ffb38a', '#f2c14e', '#e8735a', '#9ad0ec', '#fff1d6', '#6fb98f', '#c3aed6'] },
   { model: 'sedan', taxi: true, weight: 1.4, colors: ['#ffd23f'] },
   { model: 'van', weight: 2, colors: ['#f2c14e', '#e84a5f', '#7fc8f0', '#fff3dc', '#90be6d', '#f4978e'] },

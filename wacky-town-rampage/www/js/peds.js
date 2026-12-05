@@ -26,7 +26,7 @@ function dollBase(b, skin, fab, shirtPat) {
   return { fur, furPlain };
 }
 
-const SPECIES = [
+export const SPECIES = [
   { name: 'bear', skin: '#a0704a', fab: FAB.TERRY, voice: 1.0, build(b) {
     const { furPlain } = dollBase(b, this.skin, this.fab);
     for (const sx of [-1, 1]) b.sphere({ r: 0.13, sz: 0.55, w: 8, h: 5, style: furPlain, m: TRS(sx * 0.27, 1.62, -0.02) });

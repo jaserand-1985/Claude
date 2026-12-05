@@ -90,6 +90,7 @@ and attaches it to a pre-release named after the branch.
 | `js/vehicles.js` | plush car models and the arcade driving physics |
 | `js/traffic.js`, `js/peds.js`, `js/props.js` | traffic, plush-animal townsfolk, breakable props and particle effects |
 | `js/nav.js`, `js/cops.js`, `js/modes.js` | road routing and AI drivers, the police, race / clock / joyride rules |
+| `js/registry.js` | every reusable asset with its levels of detail, vertex budget and shadow (see `dev/assets.html`) |
 | `js/main.js`, `js/ui.js`, `js/input.js`, `js/camera.js`, `js/audio.js`, `js/minimap.js` | game loop, menus and HUD, controls, cameras, synthesised sound, minimap |
-| `dev/` | test pages: fabric samples, the bare town, and the icon renderer |
+| `dev/` | test pages: fabric samples, the bare town, the icon renderer, and the asset viewer (`assets.html`: every registry asset on a turntable, vertex counts against budgets) |
 | `tools/` | headless screenshot and play-test scripts, icon and splash generator |
