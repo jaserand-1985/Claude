@@ -11,7 +11,7 @@ import { clamp, wrapAngle, store, fmtTime } from './util.js';
 import { earn, payout, tunedSpec, rivalLevels } from './garage.js';
 import { frameAt } from './trackgeo.js';
 import { TrackRider, TrackDriver } from './trackride.js';
-import { stuntPark, hidePark } from './stuntpark.js';
+import { stuntPark, cullPark, hidePark } from './stuntpark.js';
 import { STUNT_TRACKS } from './stunttracks.js';
 
 // Courses: checkpoints are mid-road points given in junction-grid units (one of i/j is x.5).
@@ -380,6 +380,7 @@ export class StuntRace extends RaceMode {
   update(dt) {
     super.update(dt);
     const g = this.g, me = this.myRacer();
+    cullPark(g.gfx.camera, g.gfx.quality === 'low' ? g.scene.fog.far : Infinity); // Low skips road past the fog
     if (me.done) { me.car.throttle = 0; me.car.brake = me.car.speed > 0.5 ? 0.7 : 0; } // pull up after the line
     for (const r of this.racers) {
       const R = r.car.trk;
