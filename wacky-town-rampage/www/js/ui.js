@@ -257,6 +257,18 @@ export class UI {
     $('bust').classList.toggle('on', bp > 0.05);
     $('bustFill').style.width = `${Math.round(bp * 100)}%`;
     this.abilityHud();
+    this.damageHud();
+  }
+  // how much stuffing is left: shown once the car has taken a knock, until it fluffs back up
+  damageHud() {
+    const P = this.g.player, el = $('dmgBar'), d = P ? P.dmg : 0, show = d > 0.02 && !(P && P.wreckT > 0);
+    if (el.hidden === show) el.hidden = !show;
+    if (!show) return;
+    const left = Math.round((1 - d) * 100);
+    if (left === this._dmgL) return;
+    this._dmgL = left;
+    $('dmgFill').style.width = `${left}%`;
+    el.classList.toggle('mid', left <= 60 && left > 30); el.classList.toggle('low', left <= 30);
   }
   abilityHud() {
     const P = this.g.player, A = P && P.abil, el = $('abil'), pad = $('abilPad');

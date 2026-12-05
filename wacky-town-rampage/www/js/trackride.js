@@ -55,6 +55,8 @@ export class TrackRider {
 
   step(dt) {
     const c = this.car;
+    // a bad number must never strand a car: put it back at the last checkpoint
+    if (!Number.isFinite(this.s + this.d + this.alpha + c.pos.x + c.pos.y + c.pos.z + c.vel.x + c.vel.y + c.vel.z + c.yawRate)) this.respawn();
     c.abilityTick(dt);
     if (this.padT > 0) { this.padT -= dt; c.boost = Math.max(c.boost, 1.12); c.boostAcc = Math.max(c.boostAcc, 2.4); }
     if (this.fell) this.lying(dt);
@@ -92,7 +94,7 @@ export class TrackRider {
     this.d += vb * dt;
     this.s += ds;
     if (this.s < 0) { this.s = 0; if (vt < 0) vt = -vt * 0.3; }
-    if (this.s > tr.len - 1) { this.s = tr.len - 1; if (vt > 0) { this.bump(vt, 'wall'); vt = -vt * 0.3; } }
+    if (this.s > tr.len - 1) { this.s = tr.len - 1; if (vt > 0) { this.bump(vt, 'wall', F.Tx, F.Ty, F.Tz); vt = -vt * 0.3; } }
     F = frameAt(tr, this.s, this.F);
     if (!(F.fl & F_SURF)) { this.pose(F, vt, vb); this.leave(0); return; } // off the lip of a gap
     // the edges: cushioned rails, or off the side
@@ -108,7 +110,7 @@ export class TrackRider {
           vb -= sd * out * 1.3; vt *= 1 - Math.min(0.25, out * 0.012);
           c.yawRate += -sd * Math.sign(vt) * Math.min(2, out * 0.25); // the rail turns the nose back in
           c.rollV -= sd * out * 0.04; c.squashV -= out * 0.1;
-          if (out > 2.5) this.bump(out, 'rail');
+          if (out > 2.5) this.bump(out, 'rail', F.Bx * sd, F.By * sd, F.Bz * sd);
         }
       } else if (Math.abs(this.d) > F.hw + 0.4) { this.pose(F, vt, vb); this.leave(0); return; }
     }
@@ -117,7 +119,11 @@ export class TrackRider {
     c.surface = 'road'; c.air = 0;
     this.lastS = this.s; this.hint = this.s;
   }
-  bump(s, kind) { const c = this.car; c.events.push({ t: 'hit', s, x: c.pos.x, z: c.pos.z, kind }); }
+  // a knock of s m/s; (dx, dy, dz) points from the car's middle to where it was hit
+  bump(s, kind, dx, dy, dz) {
+    const c = this.car, r = kind === 'rail' ? c.W * 0.5 : c.L * 0.5;
+    c.events.push({ t: 'hit', s, x: c.pos.x + dx * r, y: c.pos.y + dy * r + 0.6, z: c.pos.z + dz * r, kind });
+  }
 
   // leave the road with the current velocity, plus a pop up off it (a jump, a blast)
   leave(pop) {
@@ -150,7 +156,7 @@ export class TrackRider {
         const sd = Math.sign(L.d), back = Math.abs(L.d) - lim;
         c.pos.x -= L.Bx * back * sd; c.pos.y -= L.By * back * sd; c.pos.z -= L.Bz * back * sd;
         const out = (c.vel.x * L.Bx + c.vel.y * L.By + c.vel.z * L.Bz) * sd;
-        if (out > 0) { c.vel.x -= L.Bx * out * sd * 1.3; c.vel.y -= L.By * out * sd * 1.3; c.vel.z -= L.Bz * out * sd * 1.3; if (out > 2.5) this.bump(out, 'rail'); }
+        if (out > 0) { c.vel.x -= L.Bx * out * sd * 1.3; c.vel.y -= L.By * out * sd * 1.3; c.vel.z -= L.Bz * out * sd * 1.3; if (out > 2.5) this.bump(out, 'rail', L.Bx * sd, L.By * sd, L.Bz * sd); }
         L.d = sd * lim;
       }
       if (L.h <= 0 && L.h > -2.5 && Math.abs(L.d) < L.hw + 0.3 && (L.fl & F_SURF)) {
@@ -158,7 +164,7 @@ export class TrackRider {
         if (this.prevH > -0.6) { if (vn < 0.5) { this.land(L, -vn); return; } }
         else if (L.h > -2) { // came up short: off the front of the slab and down
           const vt = c.vel.x * L.Tx + c.vel.y * L.Ty + c.vel.z * L.Tz;
-          if (vt > 0) { c.vel.x -= L.Tx * vt * 1.3; c.vel.y -= L.Ty * vt * 1.3; c.vel.z -= L.Tz * vt * 1.3; this.bump(vt, 'wall'); }
+          if (vt > 0) { c.vel.x -= L.Tx * vt * 1.3; c.vel.y -= L.Ty * vt * 1.3; c.vel.z -= L.Tz * vt * 1.3; this.bump(vt, 'wall', L.Tx, L.Ty, L.Tz); }
         }
       }
       this.prevH = L.h;
