@@ -154,6 +154,29 @@ export function wheelGeometry() {
   return (_wheelGeo = b.build(true));
 }
 
+// ---------------------------------------------------------------- damage
+// Knocks dent the body; harder ones split a seam so stuffing pokes out and make the car slower and wobblier;
+// a huge one, or one too many, wrecks it: it bursts into stuffing and comes back fixed. Left alone for a while,
+// a car fluffs back up.
+// min: knocks below this (m/s of speed change) only dent; per: damage per m/s over it; wreck: one knock this
+// hard wrecks outright; slow: damage where the car starts to lose speed; heal: per second, after rest seconds.
+export const DMG = { min: 6, per: 1 / 75, wreck: 52, slow: 0.3, heal: 0.035, rest: 5 };
+// how hard each car is to hurt: the ice-cream truck shrugs knocks off, Zippity crumples
+const ARMOR = { jumper: 1.1, zippy: 0.85, sundae: 1.5, hotdog: 1.0, police: 1.0 };
+const MAX_TUFTS = 6;
+const DENT_SHADE = 2.4; // how much more a dent's slope tilts the light than it really would
+let _tuftGeo = null;
+// a split seam: a dark rip with puffs of stuffing bulging out of it (local +y = out of the body)
+function tuftGeometry() {
+  if (_tuftGeo) return _tuftGeo;
+  const b = new PlushBuilder();
+  const fluff = style({ color: '#fffdf6', fab: FAB.TERRY, seam: SEAM.NONE, scale: 0.4 });
+  b.sphere({ r: 0.34, sz: 0.16, w: 10, h: 5, style: style({ color: '#3a3346', fab: FAB.FELT, seam: SEAM.NONE }), m: TRS(0, 0, 0, 0, Math.PI / 2) });
+  for (const [x, y, z, r] of [[0, 0.1, 0, 0.2], [0.17, 0.05, 0.12, 0.15], [-0.15, 0.06, -0.13, 0.16], [0.05, 0.2, -0.04, 0.12]]) b.sphere({ r, w: 8, h: 6, style: fluff, m: TRS(x, y, z) });
+  return (_tuftGeo = b.build());
+}
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _s = new THREE.Vector3(), _sc = new THREE.Vector3(), _mt = new THREE.Matrix4();
+
 // A drivable car: model group + physics state.
 export class Car {
   // spec: the stats to drive with (the garage's upgraded copy for the player and rivals), else stock
@@ -204,6 +227,11 @@ export class Car {
     this.events = [];          // collision / landing / splash events for sound and effects
     this.safe = { x: 0, z: 0, h: 0, t: 0 };
     this._g = { h: 0, type: 'road' };
+    // damage: 0..1, the speed it leaves (dmgMul), seconds since the last knock, and the wreck countdown
+    this.mats = mats; this.bodyGeo = built.geo;
+    this.armor = ARMOR[type] ?? 1.2;
+    this.dmg = 0; this.dmgMul = 1; this.hitT = 99; this.wreckT = 0; this.wobT = Math.random() * 10; this.dentT = 0;
+    this.dentD = null; this.tufts = null; this.tuftList = [];
   }
 
   place(x, z, heading) {
@@ -217,6 +245,7 @@ export class Car {
 
   // fixed-step physics
   step(dt) {
+    this.wear(dt);
     if (this.trk) { this.trk.step(dt); return; } // on a stunt track: its own physics (trackride.js)
     const s = this.spec, T = this.town;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading), rx = -fz, rz = fx;
@@ -299,13 +328,13 @@ export class Car {
   drive(dt, vf, vl, gripMul, drag) {
     const s = this.spec;
     let a = 0;
-    const top = s.top * this.boost * this.topMul;
+    const top = s.top * this.boost * this.topMul * this.dmgMul;
     if (this.throttle > 0) {
       if (vf < -0.5) a += s.brake * this.throttle;
       else {
         // full pull off the line, fading towards top speed (pow sets how late it fades)
         const x = Math.max(vf, 0) / top;
-        a += s.accel * this.accMul * this.throttle * clamp(1 - Math.pow(x, s.pow || 3), 0, 1) * this.boostAcc;
+        a += s.accel * this.accMul * this.dmgMul * this.throttle * clamp(1 - Math.pow(x, s.pow || 3), 0, 1) * this.boostAcc;
         if (x > 1) a -= (vf - top) * 1.2; // faster than this car can go (after a nitro, downhill): ease back
       }
     }
@@ -331,6 +360,9 @@ export class Car {
     const yawMax = Math.min(s.steer * steerScale * this.yawBoost, spd > 1 ? 3.2 * s.grip * surfGrip * 9.8 / spd : 99);
     let target = this.steer * yawMax * (vf < -0.3 ? -1 : 1);
     if (this.handbrake && spd > 5) target *= 1.55;
+    // a battered car pulls one way and then the other
+    const wob = clamp((this.dmg - 0.5) * 2, 0, 1);
+    if (wob > 0 && spd > 3) target += Math.sin(this.wobT * 2.1) * Math.sin(this.wobT * 0.37 + 1) * wob * 0.22 * s.steer * steerScale;
     this.yawRate = damp(this.yawRate, target, this.handbrake ? 6 : 11, dt);
     this._vf = vf; this._vl = vl;
   }
@@ -431,6 +463,120 @@ export class Car {
     if (J > 2) this.events.push({ t: 'hit', s: J, x: cpx, z: cpz, kind: o ? o.kind : 'wall' });
   }
 
+  // A knock of s m/s (speed change) at world point (wx, wz). Light ones only dent; past DMG.min they hurt, and
+  // a hard one splits a seam. o: { mul: damage scale, noDent, y: the point's height if not the car's }. Returns true
+  // if this knock wrecked the car.
+  takeHit(s, wx, wz, o) {
+    if (this.wreckT > 0 || !(s > DMG.min * 0.6)) return false;
+    const mul = o && o.mul != null ? o.mul : 1, k = s / this.armor;
+    this.hitT = 0;
+    const over = Math.max(0, k - DMG.min) * mul;
+    // where on the body: the point in the car's own frame (any way up on a stunt track), at body height
+    this.group.updateMatrixWorld();
+    _v.set(wx, o && o.y != null ? o.y : this.pos.y, wz); this.group.worldToLocal(_v);
+    // onto the body's skin in that direction (a box the car's size is near enough); dead centre counts as the nose
+    let lx = _v.x, lz = _v.z; const l = Math.hypot(lx, lz), ux = l > 1e-3 ? lx / l : 0, uz = l > 1e-3 ? lz / l : 1;
+    const skin = Math.min(Math.abs(ux) > 1e-3 ? this.W * 0.5 / Math.abs(ux) : 99, Math.abs(uz) > 1e-3 ? this.L * 0.5 / Math.abs(uz) : 99);
+    lx = ux * skin; lz = uz * skin;
+    const ly = clamp(this.H * 0.4, 0.6, 1.1);
+    if (!(o && o.noDent)) this.dent(lx, ly, lz, clamp(k / 30, 0.12, 1));
+    if (over <= 0) return false;
+    const was = this.dmg;
+    this.dmg = Math.min(1, this.dmg + over * DMG.per);
+    if (this.dmg > 0.25 && over > 7 && this.tuftList.length < MAX_TUFTS) { this.addTuft(lx, ly, lz, clamp(over / 20, 0.8, 1.4)); this.events.push({ t: 'rip', s: over }); }
+    this.setDmgMul();
+    if (k * mul >= DMG.wreck || (this.dmg >= 1 && was < 1)) { this.wreck(); return true; }
+    return false;
+  }
+  setDmgMul() { this.dmgMul = 1 - 0.16 * clamp((this.dmg - DMG.slow) / (1 - DMG.slow), 0, 1); }
+  // push the body in around a local point (lx, ly, lz), deeper for harder knocks (k 0..1)
+  dent(lx, ly, lz, k) {
+    const geo = this.bodyGeo, P = geo.attributes.position, n = P.count;
+    if (!this.dentD) {
+      if (!this.dentP0) { this.dentP0 = P.array.slice(); this.dentN0 = geo.attributes.normal.array.slice(); }
+      this.dentD = new Float32Array(n * 3); this.dentG = new Float32Array(n * 3);
+    }
+    const D = this.dentD, G = this.dentG, P0 = this.dentP0, N0 = this.dentN0;
+    // in towards the middle of the car, level
+    let ix = -lx, iz = -lz; const il = Math.hypot(ix, iz) || 1; ix /= il; iz /= il;
+    const R = 0.8 + 0.6 * k, R2 = R * R, depth = 0.08 + 0.26 * k;
+    for (let i = 0; i < n; i++) {
+      const j = i * 3, x = P0[j], y = P0[j + 1], z = P0[j + 2];
+      const dx = x - lx, dy = y - ly, dz = z - lz, d2 = dx * dx + dy * dy * 0.64 + dz * dz;
+      if (d2 >= R2) continue;
+      if (x * ix + z * iz > 0) continue; // only the side facing the knock
+      const f = 1 - d2 / R2, w = f * f * depth;
+      let ex = D[j] + ix * w, ey = D[j + 1] - w * 0.25, ez = D[j + 2] + iz * w;
+      const el = Math.hypot(ex, ey, ez);
+      if (el > 0.42) { ex *= 0.42 / el; ey *= 0.42 / el; ez *= 0.42 / el; }
+      D[j] = ex; D[j + 1] = ey; D[j + 2] = ez;
+      // the dent's slope: skin that faces the knock tilts in towards the middle of the dent and catches the light
+      const face = -(N0[j] * ix + N0[j + 2] * iz);
+      if (face > 0) { const gs = 4 * f * depth / R2 * face; G[j] -= gs * dx; G[j + 1] -= gs * dy * 0.64; G[j + 2] -= gs * dz; }
+    }
+    this.applyDents();
+  }
+  // positions = undamaged + dents; normals tilt with the dents' slopes (exaggerated a little so they read)
+  applyDents() {
+    const geo = this.bodyGeo, P = geo.attributes.position, N = geo.attributes.normal, A = P.array, NA = N.array, P0 = this.dentP0, N0 = this.dentN0, D = this.dentD, G = this.dentG;
+    if (!D) { A.set(P0); NA.set(N0); } else {
+      for (let i = 0, n = A.length; i < n; i += 3) {
+        A[i] = P0[i] + D[i]; A[i + 1] = P0[i + 1] + D[i + 1]; A[i + 2] = P0[i + 2] + D[i + 2];
+        const ax = N0[i], ay = N0[i + 1], az = N0[i + 2];
+        let gx = G[i] * DENT_SHADE, gy = G[i + 1] * DENT_SHADE, gz = G[i + 2] * DENT_SHADE;
+        if (gx === 0 && gy === 0 && gz === 0) { NA[i] = ax; NA[i + 1] = ay; NA[i + 2] = az; continue; }
+        const gn = gx * ax + gy * ay + gz * az; gx -= gn * ax; gy -= gn * ay; gz -= gn * az; // along the skin only
+        const gl = Math.hypot(gx, gy, gz); if (gl > 1.2) { gx *= 1.2 / gl; gy *= 1.2 / gl; gz *= 1.2 / gl; }
+        const nx = ax + gx, ny = ay + gy, nz = az + gz, l = Math.hypot(nx, ny, nz) || 1;
+        NA[i] = nx / l; NA[i + 1] = ny / l; NA[i + 2] = nz / l;
+      }
+    }
+    P.needsUpdate = true; N.needsUpdate = true;
+  }
+  // a split seam with stuffing bulging out, at a local point on the body's skin
+  addTuft(lx, ly, lz, sc) {
+    if (!this.tufts) {
+      this.tufts = new THREE.InstancedMesh(tuftGeometry(), this.mats.plain, MAX_TUFTS);
+      this.tufts.count = 0; this.tufts.castShadow = false; this.tufts.frustumCulled = false;
+      this.body.add(this.tufts);
+    }
+    _s.set(lx, 0, lz); const l = _s.length() || 1; _s.divideScalar(l);
+    const out = l * 0.97 - 0.06; // (lx, lz) is on the skin; sit just inside it so the puffs bulge out
+    _v.set(_s.x * out, ly, _s.z * out);
+    _q.setFromUnitVectors(_up, _s).multiply(_q2.setFromAxisAngle(_up, Math.random() * Math.PI));
+    _mt.compose(_v, _q, _sc.set(sc, sc, sc));
+    this.tuftList.push({ at: this.dmg });
+    this.tufts.setMatrixAt(this.tuftList.length - 1, _mt);
+    this.tufts.count = this.tuftList.length; this.tufts.instanceMatrix.needsUpdate = true;
+  }
+  wreck() {
+    this.dmg = 1; this.wreckT = 1.8; this.setDmgMul();
+    this.vel.set(0, 0, 0); this.speed = 0; this.yawRate = 0;
+    this.events.push({ t: 'wreck' });
+  }
+  // good as new
+  repair() {
+    this.dmg = 0; this.dmgMul = 1; this.wreckT = 0; this.hitT = 99;
+    if (this.dentD) { this.dentD = this.dentG = null; this.applyDents(); }
+    this.tuftList.length = 0; if (this.tufts) this.tufts.count = 0;
+  }
+  // every step: the wobble clock, and fluffing back up once left alone for a while
+  wear(dt) {
+    this.wobT += dt; this.hitT += dt;
+    if (this.hitT < DMG.rest || this.wreckT > 0) return;
+    if (this.dmg > 0) {
+      this.dmg = Math.max(0, this.dmg - DMG.heal * dt); this.setDmgMul();
+      while (this.tuftList.length && this.tuftList[this.tuftList.length - 1].at - 0.2 > this.dmg) { this.tuftList.pop(); this.tufts.count = this.tuftList.length; }
+    }
+    if (this.dentD && (this.dentT += dt) > 0.4) {
+      this.dentT = 0;
+      const D = this.dentD, G = this.dentG; let big = 0;
+      for (let i = 0; i < D.length; i++) { D[i] *= 0.88; G[i] *= 0.88; const a = Math.abs(D[i]); if (a > big) big = a; }
+      if (big < 0.004) this.dentD = this.dentG = null;
+      this.applyDents();
+    }
+  }
+
   // after a dunk in the river: back to the last safe road spot
   respawn() {
     this.place(this.safe.x, this.safe.z, this.safe.h);
@@ -445,7 +591,8 @@ export class Car {
       g.quaternion.setFromRotationMatrix(_m);
     } else g.rotation.set(0, this.heading, 0);
     const b = this.body;
-    b.rotation.set(this.pitch + (this.onGround || R ? 0 : clamp(-this.vy * 0.015, -0.25, 0.25)), 0, this.roll, 'YXZ');
+    const jig = this.dmg > 0.5 ? (this.dmg - 0.5) * 0.06 * Math.min(1, Math.abs(this.speed) / 8) : 0; // a battered body rattles
+    b.rotation.set(this.pitch + (this.onGround || R ? 0 : clamp(-this.vy * 0.015, -0.25, 0.25)) + jig * Math.sin(this.wobT * 13), 0, this.roll + jig * Math.sin(this.wobT * 9.3), 'YXZ');
     const sq = this.squash;
     b.scale.set(1 - sq * 0.25, 1 + sq, 1 - sq * 0.25);
     b.position.y = Math.min(0, sq * 0.4);

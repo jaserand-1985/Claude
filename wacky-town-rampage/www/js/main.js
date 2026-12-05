@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Gfx } from './render.js';
 import { makeFabricTexture, makeSignAtlas, createPlushMaterial, PLUSH_UNIFORMS } from './fabric.js';
 import { Town } from './town.js';
-import { Car, CARS, PLAYER_CARS, collideCars } from './vehicles.js';
+import { Car, CARS, PLAYER_CARS, collideCars, DMG } from './vehicles.js';
 import { tunedSpec } from './garage.js';
 import { Props, FX } from './props.js';
 import { Traffic } from './traffic.js';
@@ -88,6 +88,7 @@ class Game {
     if (!c) return;
     this.scene.remove(c.group);
     c.body.children[0].geometry.dispose();
+    if (c.tufts) c.tufts.dispose();
     const i = this.cars.indexOf(c); if (i >= 0) this.cars.splice(i, 1);
     if (this.player === c) this.player = null;
   }
@@ -292,7 +293,7 @@ class Game {
     // physics in small steps: 120 a second, so a car at 180 mph moves under 0.7 m a step and can't skip a post
     const n = clamp(Math.ceil(dt * 120 - 0.01), 1, 8), h = dt / n;
     for (let s = 0; s < n; s++) {
-      for (const c of this.cars) if (!c._sinkT && c !== this.preview) c.step(h);
+      for (const c of this.cars) if (!c._sinkT && !c.wreckT && c !== this.preview) c.step(h);
       this.collide();
     }
     this.time += dt;
@@ -313,11 +314,12 @@ class Game {
   collide() {
     const cs = this.cars, T = this.traffic.cars;
     for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      if (cs[i].wreckT || cs[j].wreckT) continue;
       const J = collideCars(cs[i], cs[j]);
       if (J > 2.5) this.crash(cs[i], cs[j], J);
     }
     for (const c of cs) {
-      if (c === this.preview) continue;
+      if (c === this.preview || c.wreckT) continue;
       for (const t of T) {
         if (t.state === 'off') continue;
         const dx = t.pos.x - c.pos.x, dz = t.pos.z - c.pos.z;
@@ -352,6 +354,45 @@ class Game {
     if (d < 80) this.sfx.hit(me ? this.player.type : a.type, J * (me ? 1 : 0.6) * clamp(1 - d / 80, 0.2, 1));
     if (J > 5) this.fx.stuffing(x, y, z, Math.min(10, Math.round(J / 2)), 0.7);
     if (me) this.chase.bump(clamp(J / 30, 0, 0.6));
+    // the knock each car takes: whoever drove into the other gets off a little lighter, the player a little lighter
+    // still, and a bump with town traffic counts for less
+    if (!a.takeHit && !b.takeHit) return;
+    const nx = a.pos.x - b.pos.x, nz = a.pos.z - b.pos.z, nl = Math.hypot(nx, nz) || 1;
+    const inA = Math.max(0, J / a.mass - (a.vel.x * nx + a.vel.z * nz) / nl), inB = Math.max(0, J / b.mass + (b.vel.x * nx + b.vel.z * nz) / nl);
+    const share = inA + inB > 0.5 ? inA / (inA + inB) : 0.5;
+    for (const [c, o, sh] of [[a, b, share], [b, a, 1 - share]]) {
+      if (!c.takeHit) continue;
+      c.lastHitBy = o; c.lastHitAt = this.time;
+      c.takeHit(J / c.mass, x, z, { mul: (1.1 - 0.2 * sh) * (o.takeHit ? 1 : 0.6) * (c === this.player ? 0.7 : 1) });
+    }
+  }
+
+  // A car took one knock too many: it bursts into stuffing and scraps of its own colour, then comes back fixed.
+  wrecked(c, me, near) {
+    const F = this.fx, P = this.player, y = c.pos.y + 1;
+    F.stuffing(c.pos.x, y, c.pos.z, 34, 1.5);
+    F.scraps(c.pos.x, y, c.pos.z, 12, '#' + c.color.getHexString(), 1.2);
+    F.scraps(c.pos.x, y, c.pos.z, 4, '#2f3040', 1.1); // the wheels go too
+    if (me || near > 0) this.sfx.wreck(me ? 1 : near);
+    c.group.visible = false;
+    if (me) { this.ui.big('Wrecked!', 'bad'); this.chase.bump(0.8); }
+    // who gets the credit: whoever last knocked it about, if that was only a moment ago
+    const by = c.lastHitBy && this.time - c.lastHitAt < 3 ? c.lastHitBy : null;
+    const told = this.mode && this.mode.onWreck ? this.mode.onWreck(c, by) : false;
+    if (!me && !told && P && by === P) this.ui.popup(this.cops.list.some((k) => k.car === c) ? 'COP WRECKED!' : 'WRECKED THEM!', '#ff8a3d');
+  }
+  unwreck(c, me) {
+    c.wreckT = 0;
+    const cop = this.cops.list.find((k) => k.car === c);
+    if (cop) { this.removeCar(c); this.cops.list.splice(this.cops.list.indexOf(cop), 1); return; }
+    c.repair(); c.group.visible = true;
+    const racer = this.mode && this.mode.racers ? this.mode.racers.find((r) => r.car === c) : null;
+    if (me && this.mode && this.mode.respawnMe) this.mode.respawnMe();
+    else if (c.trk) c.trk.respawn();
+    else if (!me && racer && racer.driver) racer.driver.unstick();
+    else c.respawn();
+    if (me) this.chase.reset(c);
+    this.fx.stuffing(c.pos.x, c.pos.y + 1, c.pos.z, 12, 0.7);
   }
 
   // A special went off: its sound and sparkle, and for the Sprinkle Blast the shockwave itself.
@@ -381,9 +422,9 @@ class Game {
       return f;
     };
     for (const c of this.cars) {
-      if (c === src || c === this.preview || c._sinkT) continue;
+      if (c === src || c === this.preview || c._sinkT || c.wreckT) continue;
       const f = push(c, c.mass);
-      if (f > 0) { c.onGround = false; c.vy = Math.min(9, 2 + f * 0.3); c.air = 0; }
+      if (f > 0) { c.onGround = false; c.vy = Math.min(9, 2 + f * 0.3); c.air = 0; c.lastHitBy = src; c.lastHitAt = this.time; c.takeHit(f * 0.9, x, z, { mul: 0.8 }); }
     }
     for (const t of this.traffic.cars) {
       if (t.state === 'off') continue;
@@ -430,12 +471,20 @@ class Game {
       for (const e of c.events) {
         if (e.t === 'hit') {
           if (me || near > 0) S.hit(c.type, e.s * (me ? 1 : near * 0.6));
+          if (c.takeHit) c.takeHit(e.s, e.x, e.z, e.y != null ? { y: e.y } : undefined);
           if (e.s > 6) F.stuffing(e.x, c.pos.y + 1, e.z, Math.min(8, Math.round(e.s / 3)), 0.6);
           if (me) this.chase.bump(clamp(e.s / 35, 0, 0.5));
         } else if (e.t === 'land') {
           if (e.s > 4 && (me || near > 0)) S.land(c.type, e.s * (me ? 1 : near));
+          // a very hard landing bursts a seam somewhere
+          if (e.s > 15 && !c.trk && c.takeHit) { const a = Math.random() * 6.283; c.takeHit(DMG.min + (e.s - 15) * 1.5, c.pos.x + Math.sin(a) * 3, c.pos.z + Math.cos(a) * 3, { noDent: true }); }
           if (e.s > 6) F.stuffing(c.pos.x, c.pos.y + 0.3, c.pos.z, 6, 0.6, '#e8e4dc');
           if (me) { this.chase.bump(clamp(e.s / 40, 0, 0.4)); if (this.mode && this.mode.onLand) this.mode.onLand(c, e); }
+        } else if (e.t === 'rip') { // a seam split: stuffing puffs out
+          if (me || near > 0) S.rip(me ? 1 : near);
+          F.stuffing(c.pos.x, c.pos.y + 1, c.pos.z, 6, 0.5);
+        } else if (e.t === 'wreck') {
+          this.wrecked(c, me, near);
         } else if (e.t === 'ability') {
           this.abilityFx(c, e, me);
         } else if (e.t === 'pad') { // a speed pad on a stunt track
@@ -462,6 +511,13 @@ class Game {
             else c.respawn();
           }
         }
+      }
+      if (c.wreckT) {
+        c.wreckT -= dt; c.vel.set(0, 0, 0);
+        if (c.wreckT <= 0) this.unwreck(c, me);
+      } else if (c.dmg > 0.6 && Math.random() < (c.dmg - 0.6) * 0.5) {
+        // a badly battered car sheds stuffing as it goes
+        F.spawn('puff', c.pos.x + (Math.random() - 0.5) * c.W, c.pos.y + c.H * 0.6, c.pos.z + (Math.random() - 0.5) * c.W, c.vel.x * 0.3, 1 + Math.random(), c.vel.z * 0.3, 0.2 + Math.random() * 0.15, '#fffdf6', 0.9, 2.5, 1.5);
       }
       // nitro flames and super-grip sparkles while a special runs
       if (c.abil && c.abil.active > 0 && Math.random() < 0.8) {
@@ -552,7 +608,7 @@ class Game {
       this.mapT = (this.mapT || 0) + dt;
       if (this.mapT > 1 / 30) { this.mapT = 0; this.minimap.draw(P, this.mode ? this.mode.mapMarks() : [], this.time); }
     }
-    this.sfx.drive(P, this.state === 'play' || this.state === 'results', dt);
+    this.sfx.drive(P, (this.state === 'play' || this.state === 'results') && !(P && P.wreckT), dt); // no engine while in bits
     this.sfx.sirenLevel(this.state === 'play' ? this.cops.siren() : 0);
   }
 

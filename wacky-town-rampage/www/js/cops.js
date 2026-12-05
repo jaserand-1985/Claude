@@ -57,6 +57,7 @@ export class Cops {
     let nearest = 1e9, close = false;
     for (const c of this.list) {
       c.t += dt;
+      if (c.car.wreckT) continue; // burst: gone in a moment
       const car = c.car, d = Math.hypot(car.pos.x - P.pos.x, car.pos.z - P.pos.z);
       nearest = Math.min(nearest, d);
       // in sight and close: drive straight at you
@@ -66,7 +67,7 @@ export class Cops {
       if (d < 7.5) close = true;
     }
     // busted?
-    if (close && Math.abs(P.speed) < 3.5) this.bustT += dt; else this.bustT = Math.max(0, this.bustT - dt * 1.5);
+    if (close && Math.abs(P.speed) < 3.5 && !P.wreckT) this.bustT += dt; else this.bustT = Math.max(0, this.bustT - dt * 1.5);
     if (this.bustT > 2.0) { this.endChase(false); return; }
     // got away?
     if (this.list.length && nearest > 130) this.escapeT += dt; else this.escapeT = Math.max(0, this.escapeT - dt * 2);

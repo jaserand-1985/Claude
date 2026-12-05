@@ -435,6 +435,14 @@ export class JoyrideMode {
     this.score = Math.max(0, this.score - lose); this.combo = 1;
     this.g.ui.big('BUSTED!', 'bad'); this.g.ui.popup(`-${lose} fine`, '#e84a5f');
   }
+  // a car burst (by: the car that knocked it to bits, if one did): wrecking yourself costs the combo; wrecking a cop
+  // pays, and brings more of them
+  onWreck(car, by) {
+    const g = this.g;
+    if (car === g.player) { this.combo = 1; this.comboT = 0; return true; }
+    if (by === g.player && g.cops.list.some((k) => k.car === car)) { this.add(250, 'COP WRECKED!', '#ff8a3d'); g.cops.addHeat(20); return true; }
+    return false;
+  }
   onEscaped(level) { this.g.ui.big('Got away!', 'go'); this.add(150 * level, 'ESCAPE', '#8fd6b4'); }
   update(dt) {
     const g = this.g, P = g.player;

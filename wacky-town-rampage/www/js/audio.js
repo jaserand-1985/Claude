@@ -176,6 +176,8 @@ class EngineVoice {
     this.nAmp.gain.setTargetAtTime(ng * (1 - gate + gate * mu), t, 0.05);
     this.mN.gain.setTargetAtTime(ng * gate, t, 0.05);
   }
+  // a battered engine missing a beat
+  cough(t) { if (!this.on) return; const g = this.out.gain; g.cancelScheduledValues(t); g.setValueAtTime(0.15, t); g.setTargetAtTime(1, t + 0.07, 0.03); }
   stop(t) {
     this.out.gain.setTargetAtTime(0, t, 0.05);
     for (const s of this.srcs) s.stop(t + 0.4);
@@ -277,6 +279,7 @@ export class Sfx {
       this.beepT = (this.beepT ?? 0) - dt;
       if (this.beepT <= 0) { this.beepT = 0.75; this.osc('square', 1160, 1160, 0.32, 0.045); this.osc('sine', 2320, 2320, 0.32, 0.02); }
     } else this.beepT = 0;
+    if (car.dmg > 0.5 && Math.random() < dt * (car.dmg - 0.5) * 5) { this.voice.cough(t); this.noise(0.05, 0.09, 'bandpass', 650, 300, 0.01, 2); }
     this.lastThr = thr; this.lastBrk = car.brake || 0;
     const sp = Math.abs(car.speed);
     const slip = car.onGround ? clamp((car.slip - 3.2) / 6, 0, 1) : 0;
@@ -376,6 +379,14 @@ export class Sfx {
     else if (type === 'sundae') { this.osc('sine', 75, 30, 0.38, 0.6 * k); this.noise(0.2, 0.25 * k, 'lowpass', 600, 120); this.bell(k); }
     else if (type === 'hotdog') { this.osc('sine', 120, 210, 0.28, 0.2 * k); this.noise(0.2, 0.16 * k, 'bandpass', 380, 140, 0, 3); this.thump(s * 0.5); }
     else this.boing(s);
+  }
+  // a seam splitting: a quick crackly tear
+  rip(v = 1) { this.noise(0.22, 0.2 * v, 'bandpass', 3200, 900, 0, 3); this.noise(0.12, 0.12 * v, 'highpass', 2500, 1800, 0.06, 1); }
+  // a car bursting apart: a big soft whump, a long tear, and a cartoon pop of stuffing
+  wreck(v = 1) {
+    this.osc('sine', 95, 32, 0.55, 0.6 * v); this.noise(0.6, 0.35 * v, 'lowpass', 2200, 140);
+    this.noise(0.45, 0.18 * v, 'bandpass', 3600, 700, 0.04, 3);
+    this.osc('sine', 300, 1300, 0.12, 0.12 * v, 0.1); this.boing(10 * v);
   }
   bell(v = 1) { [2093, 2637, 2093].forEach((f, i) => this.osc('triangle', f, f, 0.25, 0.05 * v, i * 0.07)); }
   honk(d, kind) { const v = clamp(1 - d / 70, 0, 1) * 0.08; if (v < 0.005) return; const f = kind === 3 ? 260 : kind === 2 ? 340 : 470; this.osc('square', f, f, 0.12, v); this.osc('square', f, f, 0.16, v, 0.17); }
