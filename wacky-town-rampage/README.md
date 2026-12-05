@@ -75,7 +75,9 @@ fonts from Google Fonts, since the host only allows those.
 
 The Android app is a Capacitor wrapper around `www/`. Pushing changes under
 `wacky-town-rampage/` runs `.github/workflows/wacky-town-rampage.yml`, which builds a debug APK
-and attaches it to a pre-release named after the branch.
+and attaches it to a pre-release named after the branch. The build reads Maven Central through Google's
+public mirror of it (`tools/central-mirror.gradle`), since Maven Central turns busy shared build machines
+away with "429 Too Many Requests".
 
 ## Code map
 
@@ -93,4 +95,4 @@ and attaches it to a pre-release named after the branch.
 | `js/registry.js` | every reusable asset with its levels of detail, vertex budget and shadow (see `dev/assets.html`) |
 | `js/main.js`, `js/ui.js`, `js/input.js`, `js/camera.js`, `js/audio.js`, `js/minimap.js` | game loop, menus and HUD, controls, cameras, synthesised sound, minimap |
 | `dev/` | test pages: fabric samples, the bare town, the icon renderer, and the asset viewer (`assets.html`: every registry asset on a turntable, vertex counts against budgets) |
-| `tools/` | headless screenshot and play-test scripts, icon and splash generator |
+| `tools/` | headless screenshot and play-test scripts, icon and splash generator, the APK build's Maven Central mirror |

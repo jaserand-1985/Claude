@@ -49,11 +49,13 @@ jobs:
           npm install --no-audit --no-fund
           npx cap sync android
 
+      # Maven Central answers busy shared runners with "429 Too Many Requests"; the init script reads it
+      # through Google's public mirror of Maven Central instead (see tools/central-mirror.gradle).
       - name: Build debug APK
         working-directory: wacky-town-rampage/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --init-script ../tools/central-mirror.gradle
           cp app/build/outputs/apk/debug/app-debug.apk ../WackyTownRampage.apk
 
       - name: Upload APK as a build artifact
