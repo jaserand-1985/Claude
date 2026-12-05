@@ -217,6 +217,7 @@ export class Car {
 
   // fixed-step physics
   step(dt) {
+    if (this.trk) { this.trk.step(dt); return; } // on a stunt track: its own physics (trackride.js)
     const s = this.spec, T = this.town;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading), rx = -fz, rz = fx;
     let vf = this.vel.x * fx + this.vel.z * fz;
@@ -225,42 +226,11 @@ export class Car {
     this.surface = g.type;
     this.abilityTick(dt);
     if (this.onGround) {
-      let a = 0;
-      const top = s.top * this.boost * this.topMul;
-      if (this.throttle > 0) {
-        if (vf < -0.5) a += s.brake * this.throttle;
-        else {
-          // full pull off the line, fading towards top speed (pow sets how late it fades)
-          const x = Math.max(vf, 0) / top;
-          a += s.accel * this.accMul * this.throttle * clamp(1 - Math.pow(x, s.pow || 3), 0, 1) * this.boostAcc;
-          if (x > 1) a -= (vf - top) * 1.2; // faster than this car can go (after a nitro, downhill): ease back
-        }
-      }
-      if (this.brake > 0) {
-        if (vf > 0.6) a -= s.brake * this.brake;
-        else a -= s.accel * 0.7 * this.brake * clamp(1 + vf / s.reverse, 0, 1);
-      }
-      // air drag and engine braking when off the throttle (the drive curve above already tops out at top speed)
-      a -= (vf * Math.abs(vf) * s.drag * 0.08 + vf * s.drag) * (1 - this.throttle);
-      if (this.throttle === 0 && this.brake === 0) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, s.roll * 3);
-      let gripMul = 1;
-      if (g.type === 'grass') { a -= vf * 0.35; gripMul = 0.85; }
-      else if (g.type === 'pond') { a -= vf * 1.6; gripMul = 0.6; if (Math.abs(vf) > 4 && Math.random() < 0.5) this.events.push({ t: 'splash', s: Math.abs(vf), small: true }); }
-      vf += a * dt;
-      const surfGrip = gripMul * this.yawBoost;
-      gripMul *= this.gripBoost; // Super Grip: the tyres hold far more sideways force than the nose can ask of them
-      if (this.handbrake) { vf -= vf * 0.9 * dt; gripMul *= 0.28; }
-      const maxLat = s.grip * gripMul * 9.8 * dt * (1 + Math.max(0, 6 - Math.abs(vf)) * 0.3);
-      const dl = clamp(-vl, -maxLat, maxLat);
-      vl += dl;
-      this.slip = Math.abs(vl);
-      const spd = Math.abs(vf);
-      const steerScale = clamp(spd / 4, 0, 1) / (1 + spd * s.steerFall);
-      // at speed the tyres can only turn the car as fast as their grip allows (with some arcade slack)
-      const yawMax = Math.min(s.steer * steerScale * this.yawBoost, spd > 1 ? 3.2 * s.grip * surfGrip * 9.8 / spd : 99);
-      let target = this.steer * yawMax * (vf < -0.3 ? -1 : 1);
-      if (this.handbrake && spd > 5) target *= 1.55;
-      this.yawRate = damp(this.yawRate, target, this.handbrake ? 6 : 11, dt);
+      let gripMul = 1, drag = 0;
+      if (g.type === 'grass') { drag = 0.35; gripMul = 0.85; }
+      else if (g.type === 'pond') { drag = 1.6; gripMul = 0.6; if (Math.abs(vf) > 4 && Math.random() < 0.5) this.events.push({ t: 'splash', s: Math.abs(vf), small: true }); }
+      this.drive(dt, vf, vl, gripMul, drag);
+      vf = this._vf; vl = this._vl;
     } else {
       this.vy -= GRAV * dt;
       this.yawRate *= 1 - 0.6 * dt;
@@ -320,7 +290,53 @@ export class Car {
     // remember a safe spot on the road to come back to after a dunk
     this.safe.t += dt;
     if (this.onGround && this.surface === 'road' && this.safe.t > 1) this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading, t: 0 };
-    // body springs (visual squash, pitch and roll)
+    this.springs(dt, vf);
+  }
+
+  // Engine, brakes, drag, tyres and steering on the ground. vf, vl: speed forward and to the right; gripMul: how
+  // well this surface (or, on a stunt track, how hard the road presses) holds the tyres; drag: extra drag
+  // (grass, ponds). Leaves the new speeds in _vf and _vl, and sets yawRate and slip.
+  drive(dt, vf, vl, gripMul, drag) {
+    const s = this.spec;
+    let a = 0;
+    const top = s.top * this.boost * this.topMul;
+    if (this.throttle > 0) {
+      if (vf < -0.5) a += s.brake * this.throttle;
+      else {
+        // full pull off the line, fading towards top speed (pow sets how late it fades)
+        const x = Math.max(vf, 0) / top;
+        a += s.accel * this.accMul * this.throttle * clamp(1 - Math.pow(x, s.pow || 3), 0, 1) * this.boostAcc;
+        if (x > 1) a -= (vf - top) * 1.2; // faster than this car can go (after a nitro, downhill): ease back
+      }
+    }
+    if (this.brake > 0) {
+      if (vf > 0.6) a -= s.brake * this.brake;
+      else a -= s.accel * 0.7 * this.brake * clamp(1 + vf / s.reverse, 0, 1);
+    }
+    // air drag and engine braking when off the throttle (the drive curve above already tops out at top speed)
+    a -= (vf * Math.abs(vf) * s.drag * 0.08 + vf * s.drag) * (1 - this.throttle);
+    if (this.throttle === 0 && this.brake === 0) a -= Math.sign(vf) * Math.min(Math.abs(vf) / dt, s.roll * 3);
+    a -= vf * drag;
+    vf += a * dt;
+    const surfGrip = gripMul * this.yawBoost;
+    gripMul *= this.gripBoost; // Super Grip: the tyres hold far more sideways force than the nose can ask of them
+    if (this.handbrake) { vf -= vf * 0.9 * dt; gripMul *= 0.28; }
+    const maxLat = s.grip * gripMul * 9.8 * dt * (1 + Math.max(0, 6 - Math.abs(vf)) * 0.3);
+    const dl = clamp(-vl, -maxLat, maxLat);
+    vl += dl;
+    this.slip = Math.abs(vl);
+    const spd = Math.abs(vf);
+    const steerScale = clamp(spd / 4, 0, 1) / (1 + spd * s.steerFall);
+    // at speed the tyres can only turn the car as fast as their grip allows (with some arcade slack)
+    const yawMax = Math.min(s.steer * steerScale * this.yawBoost, spd > 1 ? 3.2 * s.grip * surfGrip * 9.8 / spd : 99);
+    let target = this.steer * yawMax * (vf < -0.3 ? -1 : 1);
+    if (this.handbrake && spd > 5) target *= 1.55;
+    this.yawRate = damp(this.yawRate, target, this.handbrake ? 6 : 11, dt);
+    this._vf = vf; this._vl = vl;
+  }
+
+  // body springs (visual squash, pitch and roll) and wheel spin, after each physics step
+  springs(dt, vf) {
     const accelVis = (vf - (this._lvf ?? vf)) / dt; this._lvf = vf;
     this.pitchV += (-this.pitch * 90 - this.pitchV * 9 - accelVis * 0.06) * dt;
     this.rollV += (-this.roll * 90 - this.rollV * 9 + this.yawRate * vf * 0.012) * dt;
@@ -422,11 +438,14 @@ export class Car {
   }
 
   sync(dt) {
-    const g = this.group;
+    const g = this.group, R = this.trk;
     g.position.copy(this.pos);
-    g.rotation.set(0, this.heading, 0);
+    if (R) { // on a stunt track the car can face any way, upside down in a loop included
+      _m.makeBasis(_x.set(R.n[1] * R.f[2] - R.n[2] * R.f[1], R.n[2] * R.f[0] - R.n[0] * R.f[2], R.n[0] * R.f[1] - R.n[1] * R.f[0]), _y.fromArray(R.n), _z.fromArray(R.f));
+      g.quaternion.setFromRotationMatrix(_m);
+    } else g.rotation.set(0, this.heading, 0);
     const b = this.body;
-    b.rotation.set(this.pitch + (this.onGround ? 0 : clamp(-this.vy * 0.015, -0.25, 0.25)), 0, this.roll, 'YXZ');
+    b.rotation.set(this.pitch + (this.onGround || R ? 0 : clamp(-this.vy * 0.015, -0.25, 0.25)), 0, this.roll, 'YXZ');
     const sq = this.squash;
     b.scale.set(1 - sq * 0.25, 1 + sq, 1 - sq * 0.25);
     b.position.y = Math.min(0, sq * 0.4);
@@ -436,8 +455,11 @@ export class Car {
   }
 }
 
+const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+
 // Shared collision response between two cars (each approximated by two circles).
 export function collideCars(a, b) {
+  if (a.trk || b.trk) return (a.trk || b.trk).collide(a, b); // stunt track cars (trackride.js)
   const ca = a.circles(), cb = b.circles();
   let best = null;
   const rs = a.r + b.r;

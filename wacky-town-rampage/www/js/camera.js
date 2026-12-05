@@ -2,6 +2,7 @@
 // through walls), and a slow orbit used behind the menus.
 import * as THREE from 'three';
 import { clamp, damp, wrapAngle, lerp } from './util.js';
+import { frameAt } from './trackgeo.js';
 
 const MODES = [
   { dist: 9.2, h: 3.5, look: 1.5, ahead: 4 },
@@ -20,7 +21,7 @@ export class ChaseCam {
   }
   cycle() { this.mode = (this.mode + 1) % MODES.length; return this.mode; }
   reset(car) {
-    this.yaw = car.heading; this.y = car.pos.y; this.d = MODES[this.mode].dist;
+    this.yaw = car.heading; this.y = car.pos.y; this.d = MODES[this.mode].dist; this.trkOn = false;
     this.update(0, car, 1);
   }
   bump(s) { this.shake = Math.min(1.2, this.shake + s); }
@@ -38,6 +39,8 @@ export class ChaseCam {
   }
 
   update(dt, car, baseFov) {
+    if (car.trk) return this.updateTrack(dt, car, baseFov);
+    this.cam.up.set(0, 1, 0);
     const M = MODES[this.mode];
     const sp = Math.hypot(car.vel.x, car.vel.z);
     this.t += dt;
@@ -69,10 +72,63 @@ export class ChaseCam {
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     cam.lookAt(this.look);
+    this.fov(dt, sp, car, baseFov);
+  }
+  fov(dt, sp, car, baseFov) {
+    const cam = this.cam;
     const fovT = clamp((sp - 8) / 30, 0, 1) * 9 + clamp((sp - 38) / 42, 0, 1) * 6 + (car.boost > 1 ? 6 : 0);
     this.fovAdd = dt > 0 ? damp(this.fovAdd, fovT, 3, dt) : fovT;
     cam.fov = baseFov + this.fovAdd;
     cam.updateProjectionMatrix();
+  }
+
+  // On a stunt track: on the road the camera sits behind the car along the road itself (so it stays inside a
+  // loop and turns over with it) and rolls with the road's banking; in the air it trails the flight path and
+  // eases back to level. Its offset from the car is smoothed, never its position, so it keeps up at any speed.
+  updateTrack(dt, car, baseFov) {
+    const M = MODES[this.mode], R = car.trk, cam = this.cam;
+    const O = this.toff || (this.toff = new THREE.Vector3()), U = this.tu || (this.tu = new THREE.Vector3());
+    const Fc = this._fc || (this._fc = {});
+    const sp = car.vel.length();
+    const want = M.dist + clamp(sp, 0, 45) * 0.045 + clamp(sp - 45, 0, 40) * 0.03;
+    const h = M.h + clamp(sp, 0, 80) * 0.012;
+    let tx, ty, tz, ux, uy, uz, lx, ly, lz;
+    if (R.grounded) {
+      frameAt(R.tr, Math.max(0, R.s - this.d), Fc);
+      const dd = R.d * 0.6;
+      tx = Fc.x + Fc.Bx * dd + Fc.Nx * h - car.pos.x; ty = Fc.y + Fc.By * dd + Fc.Ny * h - car.pos.y; tz = Fc.z + Fc.Bz * dd + Fc.Nz * h - car.pos.z;
+      ux = Fc.Nx; uy = Fc.Ny; uz = Fc.Nz;
+      const F = R.F; lx = F.Tx; ly = F.Ty; lz = F.Tz;
+    } else {
+      // the flight path's direction, levelled a little, and the car's up easing to the sky's
+      const l = Math.max(1, sp);
+      let dx = car.vel.x / l * 0.6 + R.f[0] * 0.4, dy = car.vel.y / l * 0.3 + R.f[1] * 0.4, dz = car.vel.z / l * 0.6 + R.f[2] * 0.4;
+      const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      ux = R.n[0] * 0.3; uy = R.n[1] * 0.3 + 0.7; uz = R.n[2] * 0.3;
+      const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+      tx = -dx * this.d + ux * h; ty = -dy * this.d + uy * h; tz = -dz * this.d + uz * h;
+      lx = dx; ly = dy; lz = dz;
+    }
+    if (dt === 0 || !this.trkOn) { O.set(tx, ty, tz); U.set(ux, uy, uz); this.d = want; this.trkOn = true; }
+    else {
+      this.d = damp(this.d, want, 2.2, dt);
+      const ko = 1 - Math.exp(-(R.grounded ? 9 : 3) * dt), ku = 1 - Math.exp(-(R.grounded ? 7 : 2.5) * dt);
+      O.x += (tx - O.x) * ko; O.y += (ty - O.y) * ko; O.z += (tz - O.z) * ko;
+      U.x += (ux - U.x) * ku; U.y += (uy - U.y) * ku; U.z += (uz - U.z) * ku; U.normalize();
+    }
+    cam.position.set(car.pos.x + O.x, car.pos.y + O.y, car.pos.z + O.z);
+    if (cam.position.y < 1.5) cam.position.y = 1.5; // the park floor
+    this.look.set(car.pos.x + lx * M.ahead + U.x * M.look, car.pos.y + ly * M.ahead + U.y * M.look, car.pos.z + lz * M.ahead + U.z * M.look);
+    this.t += dt;
+    if (this.shake > 0.001) {
+      const s = this.shake * 0.35;
+      cam.position.x += Math.sin(this.t * 47) * s; cam.position.y += Math.sin(this.t * 61 + 1) * s * 0.7;
+      this.shake = Math.max(0, this.shake - dt * 2.5);
+    }
+    this.yaw = car.heading; this.y = car.pos.y;
+    cam.up.copy(U);
+    cam.lookAt(this.look);
+    this.fov(dt, sp, car, baseFov);
   }
 }
 
@@ -83,6 +139,7 @@ export class OrbitCam {
   update(dt, baseFov) {
     this.a += dt * this.speed;
     const c = this.cam;
+    c.up.set(0, 1, 0);
     c.position.set(this.target.x + Math.sin(this.a) * this.r, this.target.y + this.h, this.target.z + Math.cos(this.a) * this.r);
     c.lookAt(this.target);
     c.fov = baseFov; c.updateProjectionMatrix();

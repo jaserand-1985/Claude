@@ -142,7 +142,7 @@ class Game {
     this.props.reset(); this.fx.clear();
     const type = this.settings.car;
     this.player = this.addCar(type, this.carColor(type), tunedSpec(type)); // with its garage upgrades
-    this.mode = kind === 'joyride' ? new JoyrideMode(this) : new RaceMode(this, course, kind);
+    this.mode = kind === 'joyride' ? new JoyrideMode(this) : RaceMode.make(this, course, kind);
     this.mode.start();
     this.focus.copy(this.player.pos);
     this.traffic.reset(this.player.pos.x, this.player.pos.z, null);
@@ -191,6 +191,7 @@ class Game {
     this.ui.results(r);
   }
   unstickPlayer() {
+    if (this.mode && this.mode.respawnMe) { this.mode.respawnMe(); return; } // a stunt track: back to the last checkpoint
     const P = this.player, n = this.town.nearestNode(P.pos.x, P.pos.z);
     const nb = n.adj[0];
     P.place(n.x, n.z, Math.atan2(nb.x - n.x, nb.z - n.z));
@@ -385,6 +386,8 @@ class Game {
           if (me) { this.chase.bump(clamp(e.s / 40, 0, 0.4)); if (this.mode && this.mode.onLand) this.mode.onLand(c, e); }
         } else if (e.t === 'ability') {
           this.abilityFx(c, e, me);
+        } else if (e.t === 'pad') { // a speed pad on a stunt track
+          if (me) { S.ability('nitro', 0.5); this.ui.popup('BOOST!', '#ffd23f'); this.chase.bump(0.12); }
         } else if (e.t === 'splash' && !c._sinkT) {
           c._sinkT = 1.3;
           F.splash(c.pos.x, -1.3, c.pos.z, 30, 1.2);

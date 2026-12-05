@@ -11,9 +11,13 @@ export class Minimap {
     const span = (EDGE + 20) * 2;
     this.S = Math.ceil(span * this.k);
     this.off = EDGE + 20;
-    this.base = this.drawBase();
+    this.base = this.townBase = this.drawBase();
+    this.ox = this.oz = this.off;
     this.resize();
   }
+  // another picture to drive over (a stunt track's), with its own offsets; useTown() puts the town back
+  setBase(canvas, ox, oz) { this.base = canvas; this.ox = ox; this.oz = oz; }
+  useTown() { this.base = this.townBase; this.ox = this.oz = this.off; }
   resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const r = this.cv.getBoundingClientRect();
@@ -66,7 +70,7 @@ export class Minimap {
     g.fillStyle = '#7cbf6c'; g.fillRect(0, 0, w, w);
     const rot = car.heading - Math.PI;
     g.translate(R, R + R * 0.22); g.rotate(rot); g.scale(scale, scale);
-    g.drawImage(this.base, -this.px(car.pos.x), -this.px(car.pos.z));
+    g.drawImage(this.base, -(car.pos.x + this.ox) * this.k, -(car.pos.z + this.oz) * this.k);
     g.restore();
     // markers, positioned by hand so off-map ones can sit on the rim
     const cs = Math.cos(rot), sn = Math.sin(rot), sk = scale * this.k;
