@@ -14,6 +14,10 @@ the only assets are three.js and two open-licence fonts.
   Fuzz come after you: shake them off to score, or get busted and pay a fine.
 - **Checkpoint Race**: you against three rivals on three courses. Any route between checkpoints
   is allowed, including the river jump and cutting through the park.
+- **Stunt Park** (the second tab of the course list): three felt roads high over a play mat, raced the
+  same way: Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops, a wall ride) and
+  Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps). Fall off and you are
+  put back at the last checkpoint.
 - **Beat the Clock**: the same courses, solo, against a time limit.
 
 ## Controls
@@ -90,6 +94,7 @@ away with "429 Too Many Requests".
 | `js/render.js` | renderer, sky, image lighting, tilt-shift, bloom and grading |
 | `js/tiers.js`, `js/perf.js`, `js/bench.js` | graphics levels and Auto's pick, frame cap, resolution controller, perf overlay, bench drive |
 | `js/vehicles.js` | plush car models and the arcade driving physics |
+| `js/trackgeo.js`, `js/trackride.js`, `js/stunttracks.js`, `js/stuntpark.js` | the Stunt Park: track pieces and their maths, driving on a track (loops, jumps, rails), the tracks, and the park's road, pillars and toys (`node tools/trackcheck.mjs <track>` checks a track for clashes, loop speeds and jump landings) |
 | `js/traffic.js`, `js/peds.js`, `js/props.js` | traffic, plush-animal townsfolk, breakable props and particle effects |
 | `js/nav.js`, `js/cops.js`, `js/modes.js` | road routing and AI drivers, the police, race / clock / joyride rules |
 | `js/registry.js` | every reusable asset with its levels of detail, vertex budget and shadow (see `dev/assets.html`) |

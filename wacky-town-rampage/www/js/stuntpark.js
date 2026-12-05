@@ -12,7 +12,9 @@ const CH = 48;        // metres of road per mesh chunk (so the camera can skip t
 const TH = 1.1;       // thickness of the road slab
 const SH = 0.75;      // the shoulder each side of the road, where the rails sit
 const PALETTES = {
-  loom: { side: '#3d7fd9', rail: '#e84a5f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#e84a5f', '#2a9d8f', '#f2c14e', '#7fc8f0', '#c3aed6'] }
+  loom: { side: '#3d7fd9', rail: '#e84a5f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#e84a5f', '#2a9d8f', '#f2c14e', '#7fc8f0', '#c3aed6'] },
+  bobbin: { side: '#8a63d2', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f7a1c4', thread: ['#f7a1c4', '#8a63d2', '#90be6d', '#f2c14e', '#7fc8f0'] },
+  thimble: { side: '#e8772e', rail: '#3d7fd9', rail2: '#fff6e0', pipe: '#90be6d', thread: ['#3d7fd9', '#e8772e', '#f2c14e', '#e84a5f', '#90be6d'] }
 };
 
 let cur = null;
@@ -25,7 +27,8 @@ export function stuntPark(scene, mats, id, grav) {
   const group = new THREE.Group();
   const pal = PALETTES[id] || PALETTES.loom;
   buildRoad(group, track, mats.plain, pal);
-  buildGround(group, track, mats.plain);
+  const decor = buildDecor(group, track, def, mats.plain, pal);
+  buildGround(group, track, mats.plain, decor);
   scene.add(group);
   cur = { id, track, group, map: drawMap(track) };
   return cur;
@@ -85,11 +88,11 @@ function buildRoad(group, tr, mat, pal) {
       if (!(tr.fl[i] & F_PAD) || (i > 0 && tr.fl[i - 1] & F_PAD)) continue;
       for (const o of [1.5, 5, 8.5]) b.geometry(chev, pad, frameMatrix(tr, i + o, 0, 0.04), 1);
     }
-    // cotton-reel pillars under the road
+    // cotton-reel pillars under the road (but never down through another stretch of it, as under a spiral)
     for (let i = c0; i < c1; i++) {
       if (i % 34 !== 17 || !(tr.fl[i] & F_SURF) || tr.fl[i] & F_LOOP || N[i * 3 + 1] < 0.85) continue;
       const x = P[i * 3], z = P[i * 3 + 2], top = P[i * 3 + 1] - TH * N[i * 3 + 1] - 0.15;
-      if (top < 3) continue;
+      if (top < 3 || roadBelow(tr, i, x, z, top)) continue;
       reel(b, x, z, top, rng.pick(pal.thread));
     }
     if (!b.vcount) continue;
@@ -165,8 +168,68 @@ function reel(b, x, z, top, thread) {
   b.cyl({ r: 2.0, h: 0.55, rr: 0.18, n: 16, style: wood, capBottom: wood, m: TRS(x, H - 0.28, z) });
 }
 
+// is there road (other than near sample i) under the point (x, z) and below height `top`?
+function roadBelow(tr, i, x, z, top) {
+  const P = tr.P;
+  for (let j = 0; j < tr.n; j += 2) {
+    if (Math.abs(j - i) < 40 || P[j * 3 + 1] > top + 1) continue;
+    const r = tr.hw[j] + SH + 3;
+    if ((P[j * 3] - x) ** 2 + (P[j * 3 + 2] - z) ** 2 < r * r) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- landmarks a piece asks for (deco)
+// 'reel': a giant cotton reel in the middle of a spiral; 'thimble': a giant thimble beside a jump.
+// Returns their footprints [x, z, r] so the toys keep clear of them.
+function buildDecor(group, tr, def, mat, pal) {
+  const b = new PlushBuilder(), out = [];
+  def.pieces.forEach((p, pi) => {
+    if (!p.deco) return;
+    let n = 0, cx = 0, cz = 0, top = 0;
+    for (let i = 0; i < tr.n; i++) if (tr.piece[i] === pi) { cx += tr.P[i * 3]; cz += tr.P[i * 3 + 2]; top = Math.max(top, tr.P[i * 3 + 1]); n++; }
+    if (!n) return;
+    cx /= n; cz /= n;
+    if (p.deco === 'reel') {
+      // in the middle of the spiral (the centre of its tightest part), as wide as the road round it allows
+      const turn = (i) => { const d = tr.yaw[i + 1] - tr.yaw[i]; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / Math.max(0.2, Math.cos(tr.pitch[i])); };
+      let kmax = 0, m = 0; cx = cz = 0;
+      for (let i = 0; i < tr.n - 1; i++) if (tr.piece[i] === pi) kmax = Math.max(kmax, turn(i));
+      for (let i = 0; i < tr.n - 1; i++) {
+        if (tr.piece[i] !== pi || turn(i) < kmax * 0.97) continue;
+        const bl = Math.hypot(tr.B[i * 3], tr.B[i * 3 + 2]) || 1, r = Math.sign(p.ang) / (turn(i) * bl);
+        cx += tr.P[i * 3] + tr.B[i * 3] * r; cz += tr.P[i * 3 + 2] + tr.B[i * 3 + 2] * r; m++;
+      }
+      cx /= m; cz /= m;
+      const H = top + 8;
+      let near = 1e9;
+      for (let i = 0; i < tr.n; i++) if (!(tr.fl[i] & F_GAP) && tr.P[i * 3 + 1] < H + 6) near = Math.min(near, Math.hypot(tr.P[i * 3] - cx, tr.P[i * 3 + 2] - cz) - tr.hw[i] - SH);
+      const R = Math.max(8, (near - 3) / 1.32);
+      const wood = style({ color: '#d9b48f', fab: FAB.FELT, seam: SEAM.STITCHED, scale: 3 });
+      b.cyl({ r: R, h: H - 6, rr: 0.5, n: 40, style: style({ color: pal.thread[0], fab: FAB.KNIT, seam: SEAM.NONE, scale: 5 }), cap: false, m: TRS(cx, H / 2, cz) });
+      for (const y of [1.6, H - 1.6]) b.cyl({ r: R * 1.32, h: 3.2, rr: 1, n: 44, style: wood, capBottom: wood, m: TRS(cx, y, cz) });
+      // the end of the thread trailing off round the reel
+      b.cyl({ r: R * 0.35, h: 0.8, rr: 0.3, n: 24, style: wood, m: TRS(cx, H + 0.4, cz) });
+      out.push([cx, cz, R * 1.32]);
+    } else if (p.deco === 'thimble') {
+      // beside the gap (to the left, so cars that fall short drop past it) and as tall as the jump
+      const i = tr.piece.indexOf(pi) + Math.floor(n / 2), r = 19, h = Math.max(30, top + 2), side = r + 18;
+      const x = cx + tr.B[i * 3] * side, z = cz + tr.B[i * 3 + 2] * side;
+      b.cyl({ r, h, rr: r * 0.4, n: 40, style: style({ color: '#cfd2dc', fab: FAB.VINYL, pat: PAT.DOTS, pp: [r * 0.1, r * 0.03, 0, 0], seam: SEAM.NONE }), m: TRS(x, h / 2, z) });
+      b.cyl({ r: r * 1.04, h: 2.4, rr: 0.8, n: 40, style: style({ color: '#b7bccb', fab: FAB.VINYL, seam: SEAM.NONE }), m: TRS(x, 1.2, z) });
+      out.push([x, z, r * 1.1]);
+    }
+  });
+  if (b.vcount) {
+    const m = new THREE.Mesh(b.build(), mat);
+    m.castShadow = true; m.receiveShadow = true;
+    group.add(m);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- the play mat and its toys
-function buildGround(group, tr, mat) {
+function buildGround(group, tr, mat, decor = []) {
   const b = new PlushBuilder();
   const R = 1500;
   b.flat({ x0: PARK.x - R, z0: PARK.z - R, x1: PARK.x + R, z1: PARK.z + R, y: 0, seg: 100, st: 'world', style: style({ color: '#ffffff', fab: FAB.WEAVE, pat: PAT.PATCHWORK, pp: [34, 0, 0, 0], seam: SEAM.NONE, scale: 4 }) });
@@ -179,7 +242,7 @@ function buildGround(group, tr, mat) {
   for (let k = 0; k < 140 && toys.length < 34; k++) {
     const a = rng.range(0, Math.PI * 2), dist = rng.range(60, 900), x = cx + Math.cos(a) * dist, z = cz + Math.sin(a) * dist;
     const r = rng.range(5, 14);
-    if (!clear(x, z, r) || toys.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < (t[2] + r + 6) ** 2)) continue;
+    if (!clear(x, z, r) || toys.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < (t[2] + r + 6) ** 2) || decor.some((t) => (t[0] - x) ** 2 + (t[1] - z) ** 2 < (t[2] + r + 10) ** 2)) continue;
     toys.push([x, z, r]);
     const kind = rng.int(0, 4), c = rng.pick(['#e84a5f', '#f2c14e', '#2a9d8f', '#7fc8f0', '#c3aed6', '#f7a1c4', '#90be6d', '#ff8a3d']);
     if (kind === 0) { // a ball of yarn
@@ -198,7 +261,7 @@ function buildGround(group, tr, mat) {
         b.sphere({ r: r * 0.09, w: 8, h: 6, style: style({ color: rng.pick(['#f2c14e', '#7fc8f0', '#fff6e0']), fab: FAB.VINYL, seam: SEAM.NONE }), m: TRS(x + Math.cos(pa) * pr, r * 1.1 + rng.range(0, r * 0.3), z + Math.sin(pa) * pr) });
       }
     } else { // a thimble
-      b.cyl({ r: r * 0.6, h: r * 1.1, rr: r * 0.25, n: 18, style: style({ color: '#cfd2dc', fab: FAB.VINYL, pat: PAT.DOTS, pp: [r * 0.12, r * 0.03, 0, 0], seam: SEAM.NONE }), m: TRS(x, r * 0.55, z, 0, Math.PI) });
+      b.cyl({ r: r * 0.6, h: r * 1.1, rr: r * 0.25, n: 18, style: style({ color: '#cfd2dc', fab: FAB.VINYL, pat: PAT.DOTS, pp: [r * 0.12, r * 0.03, 0, 0], seam: SEAM.NONE }), m: TRS(x, r * 0.55, z) });
     }
   }
   // soft quilted hills round the edge
