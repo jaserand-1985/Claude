@@ -1,0 +1,55 @@
+{
+  "name": "wacky-town-rampage-desktop",
+  "productName": "Wacky Town Rampage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Wacky Town Rampage for Windows: the web game in its own window",
+  "author": "Wacky Town Rampage",
+  "main": "main.js",
+  "scripts": {
+    "copy-game": "node -e \"require('fs').rmSync('www',{recursive:true,force:true});require('fs').cpSync('../www','www',{recursive:true})\"",
+    "start": "npm run copy-game && electron .",
+    "dist": "npm run copy-game && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.wackytown.rampage",
+    "productName": "Wacky Town Rampage",
+    "files": [
+      "main.js",
+      "www/**/*",
+      "!www/dev/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "www/icons/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "WackyTownRampage-Setup.exe",
+      "shortcutName": "Wacky Town Rampage",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": null
+  }
+}

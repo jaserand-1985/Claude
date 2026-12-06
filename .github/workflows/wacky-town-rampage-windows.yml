@@ -1,0 +1,50 @@
+name: Build Wacky Town Rampage for Windows
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["wacky-town-rampage/**", ".github/workflows/wacky-town-rampage-windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: wacky-town-rampage/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Electron and the packager
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the installer (the game copied in from ../www)
+        run: npm run dist
+
+      - name: Upload the installer as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WackyTownRampage-Windows
+          path: wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
+
+      - name: Publish the installer to a release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wacky-pc-${{ github.ref_name }}
+          name: Wacky Town Rampage for Windows (${{ github.ref_name }})
+          prerelease: true
+          make_latest: false
+          files: wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
+          body: |
+            Download **WackyTownRampage-Setup.exe** on your Windows 10 or 11 PC and open it. It installs the game for
+            you (no admin needed), puts a Wacky Town Rampage icon on the desktop and in the Start menu, and starts it.
+            Windows may say "Windows protected your PC" because the game isn't signed: click **More info**, then
+            **Run anyway**. To update, download and run the newest one; your garage and settings are kept.
+            F11 switches full screen on and off.

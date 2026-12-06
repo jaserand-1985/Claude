@@ -51,6 +51,13 @@ The Android app is a Capacitor wrapper around `www/`. Pushing changes under
 `wacky-town-rampage/` runs `.github/workflows/wacky-town-rampage.yml`, which builds a debug APK
 and attaches it to a pre-release named after the branch.
 
+The Windows version is an Electron wrapper in `desktop/`: `main.js` serves a copy of `www/` from inside the app
+on `app://game/` (so the modules load and saves persist) and tells Chromium to use the graphics card even
+where it would refuse an old driver. The same pushes run `.github/workflows/wacky-town-rampage-windows.yml`
+on a Windows runner, which builds `WackyTownRampage-Setup.exe` (a one-click installer, no admin needed) and
+attaches it to the pre-release `wacky-pc-<branch>`. To try it on any desktop: `cd desktop && npm ci && npm start`
+(`npm start -- --perf` shows the perf overlay).
+
 ## Code map
 
 | File | What it does |
