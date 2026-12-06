@@ -25,7 +25,9 @@ export const COURSES = [
   // the stunt park (stunt: which track; tier: how well it pays, as the town courses by their order)
   { id: 'loom', stunt: 'loom', tier: 1, name: 'Loop-de-Loom', blurb: 'A banked sweeper, a hill to fly off, a loop, a gap to jump and a hairpin.', clock: 45 },
   { id: 'bobbin', stunt: 'bobbin', tier: 2, name: 'Bobbin Twister', blurb: 'Spiral up round a giant cotton reel, plunge, loop twice, ride the wall and jump two gaps.', clock: 55 },
-  { id: 'thimble', stunt: 'thimble', tier: 3, name: 'Thimble Thunder', blurb: 'A ski jump past a giant thimble, a huge loop, a slalom, stepping-stone jumps and a wall ride.', clock: 55 }
+  { id: 'thimble', stunt: 'thimble', tier: 3, name: 'Thimble Thunder', blurb: 'A ski jump past a giant thimble, a huge loop, a slalom, stepping-stone jumps and a wall ride.', clock: 55 },
+  { id: 'button', stunt: 'button', tier: 3, name: 'Button Bounce', blurb: 'Camel humps, zigzag hairpins up a hill, islands on stacks of giant buttons, a wall ride and a loop.', clock: 55 },
+  { id: 'pincushion', stunt: 'pincushion', tier: 4, name: 'Pincushion Peak', blurb: 'A narrow ridge with nothing either side, a corkscrew down round a giant pincushion, a loop and a jump.', clock: 60 }
 ];
 for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };
@@ -369,7 +371,7 @@ export class StuntRace extends RaceMode {
     const M = this.park.map;
     g.minimap.setBase(M.canvas, M.ox, M.oz);
   }
-  reached(c, cp) { const R = c.trk; return !!R && !R.fell && R.s >= cp.s; }
+  reached(c, cp) { const R = c.trk; return !!R && !R.fell && !R.off && R.s >= cp.s; } // (not flying past it off the track)
   passed(r) { if (r.cp > 0) r.car.trk.safeS = this.cps[r.cp - 1].s; }
   progress(r) { return r.car.trk.s; }
   drive(r, dt) {
@@ -384,6 +386,7 @@ export class StuntRace extends RaceMode {
     if (me.done) { me.car.throttle = 0; me.car.brake = me.car.speed > 0.5 ? 0.7 : 0; } // pull up after the line
     for (const r of this.racers) {
       const R = r.car.trk;
+      if (R && R.wentOff) { R.wentOff = false; if (r.me && !r.done) { g.ui.big('Off the track!', 'bad'); g.sfx.fall(); } }
       if (!R || !R.respawned) continue;
       R.respawned = false;
       g.fx.stuffing(r.car.pos.x, r.car.pos.y + 1, r.car.pos.z, 10, 0.6);

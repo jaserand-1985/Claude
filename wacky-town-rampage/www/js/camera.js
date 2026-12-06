@@ -21,7 +21,7 @@ export class ChaseCam {
   }
   cycle() { this.mode = (this.mode + 1) % MODES.length; return this.mode; }
   reset(car) {
-    this.yaw = car.heading; this.y = car.pos.y; this.d = MODES[this.mode].dist; this.trkOn = false;
+    this.yaw = car.heading; this.y = car.pos.y; this.d = MODES[this.mode].dist; this.trkOn = false; this.watch = null;
     this.update(0, car, 1);
   }
   bump(s) { this.shake = Math.min(1.2, this.shake + s); }
@@ -87,6 +87,8 @@ export class ChaseCam {
   // eases back to level. Its offset from the car is smoothed, never its position, so it keeps up at any speed.
   updateTrack(dt, car, baseFov) {
     const M = MODES[this.mode], R = car.trk, cam = this.cam;
+    if ((R.off || R.fell) && this.trkOn) return this.watchFall(dt, car, baseFov); // (paused too, so it holds still)
+    this.watch = null;
     const O = this.toff || (this.toff = new THREE.Vector3()), U = this.tu || (this.tu = new THREE.Vector3());
     const Fc = this._fc || (this._fc = {});
     const sp = car.vel.length();
@@ -129,6 +131,19 @@ export class ChaseCam {
     cam.up.copy(U);
     cam.lookAt(this.look);
     this.fov(dt, sp, car, baseFov);
+  }
+  // Off the edge of a stunt track: the camera stays where the car went over, level, and watches it fall,
+  // zooming in as it gets further away. Back on the track, reset() puts it behind the car again.
+  watchFall(dt, car, baseFov) {
+    const cam = this.cam;
+    if (!this.watch) this.watch = cam.position.clone();
+    cam.position.copy(this.watch);
+    this.look.lerp(car.pos, 1 - Math.exp(-8 * dt));
+    cam.up.set(0, 1, 0);
+    cam.lookAt(this.look);
+    const zoom = THREE.MathUtils.radToDeg(2 * Math.atan(11 / Math.max(1, cam.position.distanceTo(car.pos))));
+    cam.fov = damp(cam.fov, clamp(zoom, 14, baseFov + this.fovAdd), 3, dt);
+    cam.updateProjectionMatrix();
   }
 }
 

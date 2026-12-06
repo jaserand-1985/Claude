@@ -68,7 +68,7 @@ export function describe(type, id, L = levels(type)) {
 
 // Race and clock payouts. Longer courses pay more; a first ever win pays a bonus.
 export function payout(kind, courseIdx, place, ok) {
-  const f = [1, 1.4, 2, 2.6][courseIdx] || 1;
+  const f = [1, 1.4, 2, 2.6, 3.2][courseIdx] || 1;
   if (kind === 'race') return ok ? Math.round([1500, 900, 600, 300][place - 1] * f) : 0;
   return ok ? Math.round(1200 * f) : Math.round(150 * f);
 }

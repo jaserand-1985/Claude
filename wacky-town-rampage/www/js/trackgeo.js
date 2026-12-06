@@ -8,7 +8,9 @@
 //   { t: 'L', r, shift, a? }             loop of average radius r that ends `shift` metres to the side (+ = left)
 //   { t: 'G', len, v }                   gap: no road for len metres, along the arc a car leaving at v m/s flies
 //   { t: 'CP' } / { t: 'FIN' }           checkpoint / finish line here
-// Any piece can also take rails: false, hw (half width), pad: true (a speed pad at its start).
+// Any piece can also take hw (half width), pad: true (a speed pad at its start) and rails: true or false.
+// Where a track has rails: false, its road has open edges a car can go over and fall off, except on loops
+// and wall rides (banked 45 degrees or more), which keep their rails unless a piece says otherwise.
 
 export const DS = 1;
 export const F_SURF = 1, F_RAIL = 2, F_LOOP = 4, F_PAD = 8, F_GAP = 16;
@@ -18,8 +20,9 @@ const sstepD = (x) => (x <= 0 || x >= 1 ? 0 : 6 * x * (1 - x));
 const RAMP = 0.22; // turns ease in and out over this share of their length
 
 // the piece as functions of x = u / len (0..1): yaw rate and pitch rate (rad per metre), bank, sideways drift
-function program(p, st, hwDef, g) {
-  const flags = p.t === 'G' ? F_GAP : F_SURF | (p.rails === false ? 0 : F_RAIL) | (p.t === 'L' ? F_LOOP : 0);
+function program(p, st, hwDef, g, railDef) {
+  const railed = p.rails ?? (p.t === 'L' || Math.abs(p.bank || 0) >= 45 ? true : railDef);
+  const flags = p.t === 'G' ? F_GAP : F_SURF | (railed ? F_RAIL : 0) | (p.t === 'L' ? F_LOOP : 0);
   const hw = p.hw ?? (p.t === 'L' ? Math.min(hwDef, 6.5) : hwDef);
   const th0 = st.th;
   const pitchTo = (len) => {
@@ -76,7 +79,7 @@ export function buildTrack(def, g = 15) {
   const hwDef = def.hw ?? 7;
   const st = { x: def.at[0], y: def.at[1], z: def.at[2], psi: (def.yaw || 0) * D2R, th: 0, ph: 0, dD: 0, hw: hwDef, fl: F_SURF | F_RAIL, pi: 0 };
   const raw = []; // per sample: x, y, z, psi, th, ph, dD, hw, flags, piece
-  const cps = [];
+  const cps = [], gaps = [];
   let finish = null, sig = 0, next = 0;
   const emit = (x, y, z, psi, th, ph, dD, hw, fl, pi) => { raw.push([x, y, z, psi, th, ph, dD, hw, fl, pi]); next += DS; };
   const fo = {};
@@ -84,7 +87,8 @@ export function buildTrack(def, g = 15) {
   def.pieces.forEach((p, pi) => {
     if (p.t === 'CP') { cps.push(sig); return; }
     if (p.t === 'FIN') { finish = sig; return; }
-    const pr = program(p, st, hwDef, g);
+    if (p.t === 'G') gaps.push({ s: sig, len: p.len, v: p.v });
+    const pr = program(p, st, hwDef, g, def.rails ?? true);
     const n = Math.max(1, Math.ceil(pr.len / 0.2)), h = pr.len / n;
     const hw0 = st.hw, padEnd = p.pad ? 10 : -1;
     for (let k = 0; k < n; k++) {
@@ -111,7 +115,7 @@ export function buildTrack(def, g = 15) {
   });
   const n = raw.length;
   const tr = {
-    n, len: (n - 1) * DS, cps, finish: finish ?? (n - 1) * DS - 60, name: def.name,
+    n, len: (n - 1) * DS, cps, gaps, finish: finish ?? (n - 1) * DS - 60, name: def.name,
     P: new Float64Array(n * 3), T: new Float32Array(n * 3), N: new Float32Array(n * 3), B: new Float32Array(n * 3),
     yaw: new Float32Array(n), pitch: new Float32Array(n), bank: new Float32Array(n), hw: new Float32Array(n), fl: new Uint8Array(n), piece: new Uint16Array(n),
     kn: new Float32Array(n), kg: new Float32Array(n)

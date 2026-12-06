@@ -14,10 +14,13 @@ the only assets are three.js and two open-licence fonts.
   Fuzz come after you: shake them off to score, or get busted and pay a fine.
 - **Checkpoint Race**: you against three rivals on three courses. Any route between checkpoints
   is allowed, including the river jump and cutting through the park.
-- **Stunt Park** (the second tab of the course list): three felt roads high over a play mat, raced the
-  same way: Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops, a wall ride) and
-  Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps). Fall off and you are
-  put back at the last checkpoint.
+- **Stunt Park** (the second tab of the course list): five felt roads high over a play mat, raced the
+  same way: Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops, a wall ride),
+  Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps), Button Bounce
+  (camel humps, zigzag hairpins, islands on stacks of giant buttons) and Pincushion Peak (a narrow ridge, a
+  corkscrew round a giant pincushion). The road edges are open: take a bend too fast or drift off line
+  and you fly off, and you are put back at the last checkpoint. Only the start grids, loops and wall
+  rides have rails.
 - **Beat the Clock**: the same courses, solo, against a time limit.
 
 ## Controls
