@@ -260,7 +260,7 @@ class Game {
   frame(ms, updMs, rndMs, now) {
     if (this.dyn.enabled) this.dyn.update(ms, ms / 1000, this.state === 'play' && !document.hidden);
     this.overlay.frame(ms, updMs, rndMs, now);
-    this.bench.frame(ms);
+    this.bench.frame(ms, updMs + rndMs);
   }
   applyTod() {
     this.gfx.setTimeOfDay(this.settings.tod);

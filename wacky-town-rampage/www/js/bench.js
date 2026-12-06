@@ -38,18 +38,20 @@ class Autopilot {
   }
 }
 
-// one measured stretch: frame intervals and pixel ratios
+// one measured stretch: frame intervals, pixel ratios, and the game's own main-thread time per frame (update and
+// render calls: near the frame interval, the processor is the limit; far under it, the graphics card)
 class Window {
-  constructor(name, sec, tod) { this.name = name; this.sec = sec; this.tod = tod; this.ms = []; this.dprSum = 0; this.t = 0; }
-  add(ms, dpr) { this.ms.push(ms); this.dprSum += dpr; }
+  constructor(name, sec, tod) { this.name = name; this.sec = sec; this.tod = tod; this.ms = []; this.cpu = []; this.dprSum = 0; this.t = 0; }
+  add(ms, dpr, cpu) { this.ms.push(ms); this.dprSum += dpr; if (cpu != null) this.cpu.push(cpu); }
   result() {
-    const a = this.ms.slice().sort((x, y) => x - y), n = a.length;
+    const a = this.ms.slice().sort((x, y) => x - y), n = a.length, c = this.cpu.slice().sort((x, y) => x - y);
     let sum = 0; for (const v of a) sum += v;
     const r2 = (v) => Math.round(v * 100) / 100;
     return {
       name: this.name, tod: this.tod, frames: n, seconds: r2(sum / 1000),
       fps: r2(n ? n / (sum / 1000) : 0), median: r2(percentile(a, 0.5)), p95: r2(percentile(a, 0.95)), p99: r2(percentile(a, 0.99)),
-      worst: r2(n ? a[n - 1] : 0), hitches: a.filter((v) => v > 50).length, dpr: r2(n ? this.dprSum / n : 0)
+      worst: r2(n ? a[n - 1] : 0), hitches: a.filter((v) => v > 50).length, dpr: r2(n ? this.dprSum / n : 0),
+      cpu: r2(percentile(c, 0.5)), cpu95: r2(percentile(c, 0.95))
     };
   }
 }
@@ -93,8 +95,8 @@ export class Bench {
   // a graphics level change made by Auto while the bench runs
   noteTier(from, to, why) { if (this.running) this.tierLog.push({ at: this.windows[this.wi].name, seconds: Math.round(this.windows[this.wi].t), from, to, why }); }
 
-  // every drawn frame: ms since the previous drawn frame
-  frame(ms) {
+  // every drawn frame: ms since the previous drawn frame, and the main-thread ms of its update and render
+  frame(ms, cpu) {
     if (!this.running) return;
     const g = this.g;
     if (g.mode !== this.mode) { this.abort(); return; }       // quit or restarted from the pause menu
@@ -102,7 +104,7 @@ export class Bench {
     const s = ms / 1000;
     if (this.skip > 0) { this.skip -= s; return; }
     const w = this.windows[this.wi];
-    w.add(ms, g.gfx.dpr);
+    w.add(ms, g.gfx.dpr, cpu);
     w.t += s;
     if ((this.tagT = (this.tagT || 0) + s) > 0.5) { this.tagT = 0; g.ui.benchTag(this.label()); }
     if (w.t < w.sec) return;
@@ -122,7 +124,7 @@ export class Bench {
     const g = this.g, G = g.gfx;
     const windows = this.windows.map((w) => w.result());
     const all = new Window('All', 0, '');
-    for (const w of this.windows) { for (const v of w.ms) all.ms.push(v); all.dprSum += w.dprSum; }
+    for (const w of this.windows) { for (const v of w.ms) all.ms.push(v); for (const v of w.cpu) all.cpu.push(v); all.dprSum += w.dprSum; }
     return {
       bench: this.kind, build: g.build, gpu: g.gpu, tier: this.saved.quality, tierEnd: G.quality,
       setting: g.settings.quality, cap: g.pacer.fps, screenHz: Math.round(1000 / g.pacer.raw),

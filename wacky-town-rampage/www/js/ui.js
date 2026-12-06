@@ -187,12 +187,13 @@ export class UI {
     $('benchResTitle').textContent = r.bench === 'long' ? 'Long run results' : 'Bench drive results';
     $('benchResDev').textContent = `${r.gpu || 'GPU name hidden'} \u00b7 ${TIERS[r.tier] ? TIERS[r.tier].name : r.tier}${r.tierEnd !== r.tier ? ` to ${TIERS[r.tierEnd] ? TIERS[r.tierEnd].name : r.tierEnd}` : ''} (${r.setting}) \u00b7 ${r.screen} \u00b7 screen ${r.screenHz} Hz, cap ${r.cap || 'off'} \u00b7 build ${r.build}`;
     const cell = (v, max) => `<td class="${max == null ? '' : v > max ? 'over' : 'ok'}">${v.toFixed(1)}</td>`;
-    const row = (w, cls = '') => `<tr class="${cls}"><td>${w.name}</td>${cell(w.median, 17.2)}${cell(w.p95, null)}${cell(w.p99, 25)}<td class="${w.hitches ? 'over' : 'ok'}">${w.hitches}</td><td>${w.dpr.toFixed(2)}</td><td>${w.fps.toFixed(1)}</td></tr>`;
+    const row = (w, cls = '') => `<tr class="${cls}"><td>${w.name}</td>${cell(w.median, 17.2)}${cell(w.p95, null)}${cell(w.p99, 25)}<td class="${w.hitches ? 'over' : 'ok'}">${w.hitches}</td><td>${w.dpr.toFixed(2)}</td><td>${w.fps.toFixed(1)}</td><td>${(w.cpu || 0).toFixed(1)}</td></tr>`;
     const nm = (t) => (TIERS[t] ? TIERS[t].name : t);
     const changes = r.tierChanges.length ? r.tierChanges.map((c) => `${nm(c.from)} to ${nm(c.to)} (${c.at}, ${c.seconds} s)`).join('; ') : 'none';
-    $('benchResBody').innerHTML = `<table><tr><th></th><th>Median ms</th><th>95% ms</th><th>99% ms</th><th>Hitches</th><th>Pixel ratio</th><th>FPS</th></tr>` +
+    $('benchResBody').innerHTML = `<table><tr><th></th><th>Median ms</th><th>95% ms</th><th>99% ms</th><th>Hitches</th><th>Pixel ratio</th><th>FPS</th><th>CPU ms</th></tr>` +
       r.windows.map((w) => row(w)).join('') + row(r.all, 'all') + '</table>' +
       `<p>Targets: median 16.7 ms, 99% 25 ms, no hitches over 50 ms. Level changes: ${changes}. ${r.laps} laps.</p>` +
+      `<p>CPU ms is the game's own work in a frame (median). If frames are slower than the target and CPU ms is close to the median, the processor holds it back; if it is well under, the graphics card does.</p>` +
       (r.load ? `<p>${loadText(r.load)}</p>` : '');
     this.show('benchRes');
   }
