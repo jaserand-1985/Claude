@@ -3,16 +3,19 @@
 // hills and loops (upside down at the top) all drive like a flat road whose frame turns under the car.
 // The road presses up on the tyres with what it takes to bend the car's path plus gravity; when that would
 // have to pull instead of push (a fast crest, too slow at the top of a loop) the car leaves the road and
-// flies until it meets the road again. Over an open edge (no rails there) it goes off the side, tumbling, and
-// once it comes down on the park floor or another stretch of road it is put back at its last checkpoint.
+// flies until it meets the road again. Cushion rails keep it on the road, but a car in the air higher than they
+// stand can sail over them: then it is off the track, tumbling, and once it comes down on the park floor or
+// another stretch of road it is put back at its last checkpoint. (A track can also leave its edges open.)
 // Also here: collisions between cars on the track, and the rivals' driver.
 import { frameAt, locate, DS, F_SURF, F_RAIL, F_LOOP, F_PAD } from './trackgeo.js';
+import { TYRE } from './vehicles.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 const FLOOR = 0.6; // the park floor (car origin height when lying on it)
 const RAIL_GIVE = 0.6; // the cushioned rails soak up part of a knock (so it dents and rips less)
+const RAIL_TOP = 2; // the rails stand a metre high: a car in the air clear above them (its wheels this high) goes over
 const LIE = 0.9; // seconds a car that fell lies where it came down before it is put back on the road
 const FALL_MAX = 3.2; // ... or seconds of falling, off the track, before it is put back anyway
 
@@ -23,7 +26,7 @@ export class TrackRider {
     this.s = 0; this.d = 0; this.alpha = 0; this.grounded = true;
     this.hint = 0; this.prevH = 0; this.padT = 0;
     this.fell = false; this.fallT = 0; this.respawned = false;
-    this.off = false; this.wentOff = false; this.tumble = 0; this.lieY = FLOOR; this.U = {};
+    this.off = false; this.wentOff = false; this.over = false; this.tumble = 0; this.lieY = FLOOR; this.U = {};
     this.safeS = 0; this.lastS = 0;
     this.f = [0, 0, 1]; this.n = [0, 1, 0];
     this.F = {}; this.L = {};
@@ -33,7 +36,7 @@ export class TrackRider {
   place(s, d, speed = 0) {
     const c = this.car, F = frameAt(this.tr, s, this.F);
     this.s = s; this.d = d; this.alpha = 0; this.grounded = true; this.fell = false; this.fallT = 0; this.padT = 0;
-    this.off = false; this.tumble = 0;
+    this.off = false; this.over = false; this.tumble = 0;
     c.vel.set(F.Tx * speed, F.Ty * speed, F.Tz * speed);
     c.yawRate = 0; c.vy = 0; c.onGround = true; c.air = 0; c.slip = 0; c.sunk = false;
     c.pitch = c.pitchV = c.roll = c.rollV = c.squash = c.squashV = 0;
@@ -169,16 +172,19 @@ export class TrackRider {
       if (L.h > -1) { ux = L.Nx; uy = L.Ny; uz = L.Nz; }
       // well below the road (beside it, or under the far side of a gap it fell short of): off the track
       if (!this.off && L.h < -3 && L.fl & F_SURF) this.goOff(Math.sign(L.d) || 1, Math.abs(c.vel.x * L.Bx + c.vel.y * L.By + c.vel.z * L.Bz));
-      // the rails reach up a little way into the air too, so a car flung sideways stays on the track
+      // the rails: a car flung sideways into them bounces back in, unless it gets to them higher in the air than
+      // they stand: then over it goes (and stays over, even once it drops below their top)
       const lim = L.hw - 1.1;
-      if (!this.off && L.fl & F_RAIL && L.h > -0.5 && L.h < 3.5 && Math.abs(L.d) > lim) {
+      if (Math.abs(L.d) <= lim) this.over = false;
+      else if (!this.off && !this.over && L.fl & F_RAIL && L.h >= RAIL_TOP) this.over = true;
+      if (!this.off && !this.over && L.fl & F_RAIL && L.h > -0.5 && L.h < RAIL_TOP && Math.abs(L.d) > lim) {
         const sd = Math.sign(L.d), back = Math.abs(L.d) - lim;
         c.pos.x -= L.Bx * back * sd; c.pos.y -= L.By * back * sd; c.pos.z -= L.Bz * back * sd;
         const out = (c.vel.x * L.Bx + c.vel.y * L.By + c.vel.z * L.Bz) * sd;
         if (out > 0) { c.vel.x -= L.Bx * out * sd * 1.3; c.vel.y -= L.By * out * sd * 1.3; c.vel.z -= L.Bz * out * sd * 1.3; if (out > 2.5) this.bump(out * RAIL_GIVE, 'rail', L.Bx * sd, L.By * sd, L.Bz * sd); }
         L.d = sd * lim;
       }
-      if (L.h <= 0 && L.h > -2.5 && Math.abs(L.d) < L.hw + 0.3 && (L.fl & F_SURF)) {
+      if (L.h <= 0 && L.h > -2.5 && Math.abs(L.d) < (this.over ? lim : L.hw + 0.3) && (L.fl & F_SURF)) {
         const vn = c.vel.x * L.Nx + c.vel.y * L.Ny + c.vel.z * L.Nz;
         if (this.prevH > -0.6) {
           if (vn < 0.5) {
@@ -358,6 +364,15 @@ export class TrackDriver {
       for (let i = Math.max(0, Math.floor(gp.s) - 160); i <= gp.s; i++) this.need[i] = Math.max(this.need[i], gp.v * 1.06);
       for (let i = Math.max(0, Math.floor(gp.s) - 70); i <= gp.s; i++) this.cap[i] = Math.min(this.cap[i], gp.v * 1.22);
     }
+    // straight and square at each take-off (a jump's lip, or a crest it will fly off): in the air it can't steer, so
+    // any sideways drift would carry it on, maybe over the rails
+    this.fly = new Uint8Array(tr.n);
+    const takeOff = (e) => this.fly.fill(1, Math.max(0, e - 70), e + 1);
+    for (const gp of tr.gaps) takeOff(Math.floor(gp.s));
+    for (let i = 0; i < tr.n; i++) {
+      const kn = tr.kn[i];
+      if (kn < -1e-4 && tr.fl[i] & F_SURF && !(tr.fl[i] & F_LOOP) && this.plan[i] * 1.06 > Math.sqrt((rider.G * Math.max(0.1, tr.N[i * 3 + 1])) / -kn)) takeOff(i);
+    }
     this.abT = 1 + Math.random() * 2;
   }
   setField() {}
@@ -374,7 +389,7 @@ export class TrackDriver {
     const hw = F.hw - 2.2;
     const dWant = clamp(this.lane + clamp(k * 260, -1, 1) * hw * 0.6, -hw, hw);
     const look = Math.max(8, Math.abs(vt) * 0.7);
-    const aWant = clamp(Math.atan2(dWant - r.d, look), -0.3, 0.3);
+    const aWant = this.fly[i] ? 0 : clamp(Math.atan2(dWant - r.d, look), -0.3, 0.3);
     const yawNeed = F.kg * vt + (aWant - r.alpha) * 3.2;
     c.steer = clamp(yawNeed / yawCap(c, Math.abs(vt)), -1, 1);
     if (vt < want - 0.5) { c.throttle = 1; c.brake = 0; }
@@ -402,7 +417,7 @@ function yawCap(c, spd) {
 
 // fastest sensible speed at each metre: what the tyres (and banking) hold in each bend, then braked for in time
 export function speedPlan(tr, spec, G) {
-  const n = tr.n, v = new Float32Array(n), mu = (spec.grip * 9.8 * 0.8) / G, top = spec.top * 1.3;
+  const n = tr.n, v = new Float32Array(n), mu = (spec.grip * TYRE * 9.8 * 0.8) / G, top = spec.top * 1.3;
   for (let i = 0; i < n; i++) {
     const kg = Math.abs(tr.kg[i]), kn = tr.kn[i], ny = tr.N[i * 3 + 1];
     let lim = top;

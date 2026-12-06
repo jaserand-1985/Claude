@@ -8,10 +8,9 @@ export const PARK = { x: 0, z: 12000, y: 0 };
 export const STUNT_TRACKS = {
   loom: {
     name: 'Loop-de-Loom',
-    rails: false, // open edges: too fast or off line and over you go (loops and wall rides keep theirs)
     at: [PARK.x + 300, 26, PARK.z - 520], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 130, rails: true }, // the start grid keeps its rails
+      { t: 'S', len: 130 },
       { t: 'T', ang: -70, r: 190, bank: 14 },
       { t: 'S', len: 50 },
       // a hill whose top throws fast cars into the air
@@ -46,13 +45,11 @@ export const STUNT_TRACKS = {
   },
   bobbin: {
     name: 'Bobbin Twister',
-    rails: false, // open edges: too fast or off line and over you go (loops and wall rides keep theirs)
     at: [PARK.x - 390, 24, PARK.z + 325], yaw: 90, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 120, rails: true }, // the start grid keeps its rails
+      { t: 'S', len: 120 },
       { t: 'T', ang: 55, r: 160, bank: 12 },
       { t: 'S', len: 60 },
-      { t: 'CP' }, // so a slide off the spiral doesn't mean the start again
       // up a spiral round a giant cotton reel
       { t: 'S', len: 40, pitch: 4.5 },
       { t: 'T', ang: 360, r: 52, bank: 28, deco: 'reel' },
@@ -90,10 +87,9 @@ export const STUNT_TRACKS = {
   },
   thimble: {
     name: 'Thimble Thunder',
-    rails: false, // open edges: too fast or off line and over you go (loops and wall rides keep theirs)
     at: [PARK.x + 140, 30, PARK.z - 400], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 110, rails: true }, // the start grid keeps its rails
+      { t: 'S', len: 110 },
       { t: 'T', ang: 70, r: 140, bank: 16 },
       // up the long ramp to a banked hairpin at the top (over a long crest, with room to brake after it)
       { t: 'S', len: 50, pitch: 10 },
@@ -136,10 +132,9 @@ export const STUNT_TRACKS = {
   },
   pincushion: {
     name: 'Pincushion Peak',
-    rails: false,
     at: [PARK.x - 530, 26, PARK.z - 675], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 110, rails: true }, // the start grid keeps its rails
+      { t: 'S', len: 110 },
       { t: 'T', ang: 60, r: 150, bank: 14 },
       { t: 'S', len: 60 },
       // up to the peak
@@ -147,7 +142,7 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 140 },
       { t: 'S', len: 90, pitch: 0 },
       { t: 'CP' },
-      // the ridge: a thin ribbon of road along the top with nothing either side
+      // the ridge: a thin ribbon of road along the top
       { t: 'S', len: 40, hw: 4.5 },
       { t: 'T', ang: 20, r: 200, bank: 8, hw: 4.5 },
       { t: 'T', ang: -40, r: 200, bank: 8, hw: 4.5 },
@@ -178,10 +173,9 @@ export const STUNT_TRACKS = {
   },
   button: {
     name: 'Button Bounce',
-    rails: false,
     at: [PARK.x - 220, 26, PARK.z - 600], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 110, rails: true }, // the start grid keeps its rails
+      { t: 'S', len: 110 },
       // two camel humps: fast cars fly off the tops
       { t: 'S', len: 50, pitch: 12 },
       { t: 'S', len: 50, pitch: -12 },
