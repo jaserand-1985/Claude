@@ -7,6 +7,9 @@ import { clamp, damp, wrapAngle, lerp } from './util.js';
 import { WATER_Y } from './town.js';
 
 export const GRAV = 15;
+// Every car's tyres hold half as much again sideways as its grip figure below says (so less sliding about); how
+// fast it can turn at speed still goes by the figure itself, so the steering feels the same.
+export const TYRE = 1.5;
 
 // Driving specs. accel = m/s^2 off the line, top = top speed in m/s (x 2.237 for mph), pow = how long the pull
 // lasts (higher keeps pulling close to top speed), grip = lateral grip (g), steer = yaw rate at full lock (rad/s),
@@ -370,7 +373,7 @@ export class Car {
     const surfGrip = gripMul * this.yawBoost;
     gripMul *= this.gripBoost; // Super Grip: the tyres hold far more sideways force than the nose can ask of them
     if (this.handbrake) { vf -= vf * 0.9 * dt; gripMul *= 0.28; }
-    const maxLat = s.grip * gripMul * 9.8 * dt * (1 + Math.max(0, 6 - Math.abs(vf)) * 0.3);
+    const maxLat = s.grip * TYRE * gripMul * 9.8 * dt * (1 + Math.max(0, 6 - Math.abs(vf)) * 0.3);
     const dl = clamp(-vl, -maxLat, maxLat);
     vl += dl;
     this.slip = Math.abs(vl);

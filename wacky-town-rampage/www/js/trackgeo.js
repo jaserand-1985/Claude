@@ -9,8 +9,9 @@
 //   { t: 'G', len, v }                   gap: no road for len metres, along the arc a car leaving at v m/s flies
 //   { t: 'CP' } / { t: 'FIN' }           checkpoint / finish line here
 // Any piece can also take hw (half width), pad: true (a speed pad at its start) and rails: true or false.
-// Where a track has rails: false, its road has open edges a car can go over and fall off, except on loops
-// and wall rides (banked 45 degrees or more), which keep their rails unless a piece says otherwise.
+// Every road has rails unless a track says rails: false, which leaves its edges open (a car can drive off
+// them) except on loops and wall rides (banked 45 degrees or more), which keep their rails unless a piece
+// says otherwise. No track does that at the moment: a car only leaves the road by flying over the rails.
 
 export const DS = 1;
 export const F_SURF = 1, F_RAIL = 2, F_LOOP = 4, F_PAD = 8, F_GAP = 16;

@@ -18,9 +18,8 @@ the only assets are three.js and two open-licence fonts.
   same way: Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops, a wall ride),
   Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps), Button Bounce
   (camel humps, zigzag hairpins, islands on stacks of giant buttons) and Pincushion Peak (a narrow ridge, a
-  corkscrew round a giant pincushion). The road edges are open: take a bend too fast or drift off line
-  and you fly off, and you are put back at the last checkpoint. Only the start grids, loops and wall
-  rides have rails.
+  corkscrew round a giant pincushion). Cushion rails line every road, but fly over them in the air (off
+  a jump, a crest or a Spring Jump) and you're off the track, and put back at the last checkpoint.
 - **Beat the Clock**: the same courses, solo, against a time limit.
 
 ## Controls
