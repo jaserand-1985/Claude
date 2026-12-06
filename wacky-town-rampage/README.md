@@ -92,6 +92,15 @@ on a Windows runner, which builds `WackyTownRampage-Setup.exe` (a one-click inst
 attaches it to the pre-release `wacky-pc-<branch>`. To try it on any desktop: `cd desktop && npm ci && npm start`
 (`npm start -- --perf` shows the perf overlay).
 
+Those per-branch builds are test builds (Settings shows "Test build abc1234"). A numbered release comes from
+`.github/workflows/wacky-town-rampage-release.yml`: run it from the Actions tab with a version number (like
+`1.2`, plus optional notes on what's new), or push a tag named `wacky-v1.2`. It builds the APK and the
+installer from the same commit through the two workflows above, stamps the number into the game (Settings
+shows "Version 1.2"), the APK's version name and the installer's version, and publishes both files as the
+release "Wacky Town Rampage 1.2", marked as the repo's latest. So these links always fetch the newest one:
+`https://github.com/jaserand-1985/Claude/releases/latest/download/WackyTownRampage.apk` and
+`.../releases/latest/download/WackyTownRampage-Setup.exe`. It refuses a number that's out already.
+
 ## Code map
 
 | File | What it does |

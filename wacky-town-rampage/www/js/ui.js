@@ -172,7 +172,12 @@ export class UI {
   }
 
   // ---- version label and the bench
-  setVersion(build) { $('ver').textContent = `Version 0.1${build && build !== 'dev' ? ` \u00b7 build ${build}` : ''}`; }
+  // a numbered release is stamped "1.2 abc1234" (see the Release workflow), a test build from any push just
+  // "abc1234", and the web game keeps "dev"
+  setVersion(build) {
+    const rel = /^(\d+(?:\.\d+){0,2}) (\w+)$/.exec(build || '');
+    $('ver').textContent = rel ? `Version ${rel[1]} \u00b7 build ${rel[2]}` : build && build !== 'dev' ? `Test build ${build}` : 'Web version';
+  }
   device() {
     const G = this.g.gfx;
     return `${this.g.gpu || 'GPU name hidden'} \u00b7 ${TIERS[G.quality].name} \u00b7 pixel ratio ${G.dpr.toFixed(2)} \u00b7 ${innerWidth}x${innerHeight} at ${+(window.devicePixelRatio || 1).toFixed(3)} \u00b7 build ${this.g.build}`;

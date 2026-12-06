@@ -5,6 +5,12 @@ on:
     branches: ["**"]
     paths: ["wacky-town-rampage/**", ".github/workflows/wacky-town-rampage-windows.yml"]
   workflow_dispatch:
+  # The Release workflow builds the installer through this one too, with a version number.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: write
@@ -22,12 +28,28 @@ jobs:
         with:
           node-version: 22
 
+      # A release build is stamped "1.2 abc1234"; any other build is stamped with just its commit.
       - name: Stamp the build (shown in Settings and in the bench results)
         shell: bash
-        run: git rev-parse --short=7 HEAD > ../www/build.txt
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sha=$(git rev-parse --short=7 HEAD)
+          if [ -n "$VERSION" ]; then echo "$VERSION $sha" > ../www/build.txt; else echo "$sha" > ../www/build.txt; fi
 
       - name: Install Electron and the packager
         run: npm ci --no-audit --no-fund
+
+      # Windows shows this in Installed apps; it wants three numbers, so 1.2 becomes 1.2.0.
+      - name: Give the installer the release's version number
+        if: ${{ inputs.version }}
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          v="$VERSION"
+          while [ "$(tr -cd . <<< "$v" | wc -c)" -lt 2 ]; do v="$v.0"; done
+          npm version "$v" --no-git-tag-version --allow-same-version
 
       - name: Build the installer (the game copied in from ../www)
         run: npm run dist
@@ -38,7 +60,9 @@ jobs:
           name: WackyTownRampage-Windows
           path: wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
 
+      # (a release build is published by the Release workflow instead)
       - name: Publish the installer to a release (direct download link)
+        if: ${{ !inputs.version }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: wacky-pc-${{ github.ref_name }}

@@ -1,0 +1,119 @@
+name: Release Wacky Town Rampage
+
+# A numbered release, like "Wacky Town Rampage 1.2": the Android app and the Windows installer built from the same
+# commit, published together as the newest release. Start one from the Actions tab (Run workflow, then type the
+# number), or by pushing a tag named like wacky-v1.2. Every push still makes the test builds as before.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number, like 1.0 or 1.2.1
+        required: true
+        type: string
+      notes:
+        description: What's new in it (optional)
+        required: false
+        type: string
+  push:
+    tags: ["wacky-v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wacky-town-rampage-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.check.outputs.number }}
+    steps:
+      - name: Check the version number, and that it isn't out already
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ inputs.version }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          v="${INPUT:-${TAG#wacky-v}}"
+          v="${v#[vV]}"
+          if ! [[ "$v" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}$ ]]; then
+            echo "::error::That isn't a version number. Use one like 1.0 or 1.2.1."
+            exit 1
+          fi
+          # (a release made by hand on the Releases page, with a new wacky-v tag, gets its files filled in)
+          if rel=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/wacky-v$v" 2>/dev/null); then
+            if [ -z "$TAG" ] || [ "$(jq '.assets | length' <<< "$rel")" != 0 ]; then
+              echo "::error::Wacky Town Rampage $v is out already. Use a higher number."
+              exit 1
+            fi
+          fi
+          if [ -z "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/wacky-v$v" --silent 2>/dev/null; then
+            echo "::error::The tag wacky-v$v is taken already. Use a higher number."
+            exit 1
+          fi
+          echo "number=$v" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    uses: ./.github/workflows/wacky-town-rampage.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+    secrets: inherit
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/wacky-town-rampage-windows.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+
+  publish:
+    needs: [version, android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect the Android app and the Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Write the release notes
+        env:
+          VERSION: ${{ needs.version.outputs.number }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          {
+            if [ -n "$NOTES" ]; then printf '### New in %s\n\n%s\n\n' "$VERSION" "$NOTES"; fi
+            cat <<'EOF'
+          ### Install
+
+          **Android:** open this page on your phone, tap **WackyTownRampage.apk**, then open the downloaded file.
+          Android asks once to allow installs from your browser.
+
+          **Windows 10 or 11:** download **WackyTownRampage-Setup.exe** and open it. It installs the game (no admin
+          needed), puts an icon on the desktop and in the Start menu, and starts it. If Windows says "Windows
+          protected your PC", click **More info**, then **Run anyway**. Your garage and settings are kept when you update.
+
+          **In a browser:** https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/
+
+          The newest release is always at https://github.com/jaserand-1985/Claude/releases/latest
+          EOF
+          } > notes.md
+          cat notes.md
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wacky-v${{ needs.version.outputs.number }}
+          target_commitish: ${{ github.sha }}
+          name: Wacky Town Rampage ${{ needs.version.outputs.number }}
+          body_path: notes.md
+          append_body: true
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            out/WackyTownRampage.apk
+            out/WackyTownRampage-Setup.exe
