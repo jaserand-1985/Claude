@@ -3,6 +3,7 @@ name: Release Wacky Town Rampage
 # A numbered release, like "Wacky Town Rampage 1.2": the Android app and the Windows installer built from the same
 # commit, published together as the newest release. Start one from the Actions tab (Run workflow, then type the
 # number), or by pushing a tag named like wacky-v1.2. Every push still makes the test builds as before.
+# Installed Windows releases update themselves from the latest.yml published here (see desktop/main.js).
 on:
   workflow_dispatch:
     inputs:
@@ -94,7 +95,8 @@ jobs:
 
           **Windows 10 or 11:** download **WackyTownRampage-Setup.exe** and open it. It installs the game (no admin
           needed), puts an icon on the desktop and in the Start menu, and starts it. If Windows says "Windows
-          protected your PC", click **More info**, then **Run anyway**. Your garage and settings are kept when you update.
+          protected your PC", click **More info**, then **Run anyway**. After that it keeps itself up to date: it downloads
+          each new release in the background and installs it when you close the game. Your garage and settings are kept.
 
           **In a browser:** https://jaserand-1985.github.io/Claude/wacky-town-rampage/www/
 
@@ -117,3 +119,4 @@ jobs:
           files: |
             out/WackyTownRampage.apk
             out/WackyTownRampage-Setup.exe
+            out/latest.yml

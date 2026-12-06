@@ -48,8 +48,17 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false
     },
-    "publish": null
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/jaserand-1985/Claude/releases/latest/download"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
   }
 }

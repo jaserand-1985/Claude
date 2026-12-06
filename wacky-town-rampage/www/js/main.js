@@ -671,6 +671,8 @@ async function boot() {
   // unlock audio on the first touch anywhere
   const unlock = () => { game.sfx.init(); removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); };
   addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+  // the Windows app says when it has downloaded a newer release (desktop/main.js); it installs when the game closes
+  addEventListener('wacky-update', (e) => ui.toast(`Version ${e.detail} is downloaded. It installs when you close the game.`, 7000));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (game.state === 'play') game.act('pause'); game.sfx.suspend(true); } else game.sfx.suspend(false);
   });

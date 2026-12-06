@@ -16,6 +16,17 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Every build is signed with this one key, so a new APK installs over the old app and keeps its saves
+    // (each build machine used to make up a key of its own, and Android refused the update). It's a debug
+    // key with the standard debug passwords: it isn't meant to be secret.
+    signingConfigs {
+        debug {
+            storeFile file('wacky-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

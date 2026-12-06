@@ -58,7 +58,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WackyTownRampage-Windows
-          path: wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
+          # latest.yml tells an installed release about a newer one (the Release workflow publishes it)
+          path: |
+            wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
+            wacky-town-rampage/desktop/dist/latest.yml
 
       # (a release build is published by the Release workflow instead)
       - name: Publish the installer to a release (direct download link)

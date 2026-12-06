@@ -49,6 +49,30 @@ function open() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   win.loadURL('app://game/index.html' + (process.argv.includes('--perf') ? '?perf=1' : ''));
+  keepUpdated(win);
+}
+
+// A numbered release (stamped "1.2 abc1234" in build.txt) keeps itself up to date from the newest release on
+// GitHub (see the publish setting in package.json): it looks when the game starts and every few hours, downloads
+// a newer one in the background, has the game say so, and installs it when the game is closed, so the next start
+// is the new version. Test builds from a push don't look, or they'd "update" back to an older release.
+function keepUpdated(win) {
+  let stamp = '';
+  try { stamp = fs.readFileSync(path.join(ROOT, 'build.txt'), 'utf8').trim(); } catch { /* no stamp: a test build */ }
+  if (!app.isPackaged || !/^\d+(\.\d+){0,2} \w+$/.test(stamp)) return;
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  // the installer's name has no version number in it, so fetch it whole rather than patch the old one
+  autoUpdater.disableDifferentialDownload = true;
+  autoUpdater.on('update-downloaded', (info) => {
+    const v = String(info.version).replace(/\.0$/, '');
+    if (!win.isDestroyed()) win.webContents.executeJavaScript(`dispatchEvent(new CustomEvent('wacky-update', { detail: ${JSON.stringify(v)} }))`).catch(() => {});
+  });
+  autoUpdater.on('error', (e) => console.log('Update check failed:', e && e.message));   // offline and the like: try again later
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 15000);
+  setInterval(check, 4 * 3600 * 1000);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
