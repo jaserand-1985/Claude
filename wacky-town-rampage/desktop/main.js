@@ -65,6 +65,7 @@ function keepUpdated(win) {
   autoUpdater.autoInstallOnAppQuit = true;
   // the installer's name has no version number in it, so fetch it whole rather than patch the old one
   autoUpdater.disableDifferentialDownload = true;
+  autoUpdater.disableWebInstaller = true;
   autoUpdater.on('update-downloaded', (info) => {
     const v = String(info.version).replace(/\.0$/, '');
     if (!win.isDestroyed()) win.webContents.executeJavaScript(`dispatchEvent(new CustomEvent('wacky-update', { detail: ${JSON.stringify(v)} }))`).catch(() => {});
