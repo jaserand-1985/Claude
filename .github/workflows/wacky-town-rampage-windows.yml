@@ -22,6 +22,10 @@ jobs:
         with:
           node-version: 22
 
+      - name: Stamp the build (shown in Settings and in the bench results)
+        shell: bash
+        run: git rev-parse --short=7 HEAD > ../www/build.txt
+
       - name: Install Electron and the packager
         run: npm ci --no-audit --no-fund
 
