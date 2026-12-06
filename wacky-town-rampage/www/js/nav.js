@@ -12,6 +12,7 @@ export class Nav {
 
   // The junctions that bound a position: one inside a junction, two along a road, else the block corners.
   anchors(x, z) {
+    if (!Number.isFinite(x + z)) return []; // nowhere (a bad number): no junctions, rather than a crash
     const T = this.town;
     const fx = x / P + N / 2, fz = z / P + N / 2;
     const ri = Math.round(fx), rj = Math.round(fz);
@@ -22,7 +23,7 @@ export class Nav {
     const out = [];
     const bi = Math.floor(fx), bj = Math.floor(fz);
     for (const [i, j] of [[bi, bj], [bi + 1, bj], [bi, bj + 1], [bi + 1, bj + 1]]) { const n = T.nodes.get(nodeKey(i, j)); if (n) out.push(n); }
-    if (!out.length) out.push(T.nearestNode(x, z));
+    if (!out.length) { const n = T.nearestNode(x, z); if (n) out.push(n); }
     return out;
   }
 
@@ -78,7 +79,7 @@ export class Nav {
       if (v < bv) { bv = v; best = a; }
     }
     const direct = Math.hypot(F.x - x, F.z - z);
-    if (direct <= bv + 2 && (direct < 14 || this.sameRoad(x, z, F.x, F.z))) { out.push({ x: F.x, z: F.z }); return out; }
+    if (!best || (direct <= bv + 2 && (direct < 14 || this.sameRoad(x, z, F.x, F.z)))) { out.push({ x: F.x, z: F.z }); return out; }
     let n = best; out.push({ x: n.x, z: n.z, n });
     for (let guard = 0; !F.anchors.has(n) && guard < 200; guard++) {
       let nx = null, nv = 1e9;
@@ -229,6 +230,7 @@ export class Driver {
   unstick() {
     const c = this.car;
     const n = this.nav.town.nearestNode(c.pos.x, c.pos.z);
+    if (!n) return;
     // face along the road that leads towards the target
     let best = n.adj[0], bv = 1e9;
     if (this.F) for (const a of n.adj) { const v = this.F.D[a.idx]; if (v < bv) { bv = v; best = a; } }

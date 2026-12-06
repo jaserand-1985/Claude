@@ -161,7 +161,7 @@ export function wheelGeometry() {
 // a car fluffs back up.
 // min: knocks below this (m/s of speed change) only dent; per: damage per m/s over it; wreck: one knock this
 // hard wrecks outright; slow: damage where the car starts to lose speed; heal: per second, after rest seconds.
-export const DMG = { min: 6, per: 1 / 75, wreck: 52, slow: 0.3, heal: 0.035, rest: 5 };
+export const DMG = { min: 6, per: 1 / 100, wreck: 65, slow: 0.3, heal: 0.035, rest: 5 };
 // how hard each car is to hurt: the ice-cream truck shrugs knocks off, Zippity crumples
 const ARMOR = { jumper: 1.1, zippy: 0.85, sundae: 1.5, hotdog: 1.0, police: 1.0 };
 const MAX_TUFTS = 6;
@@ -237,17 +237,35 @@ export class Car {
 
   place(x, z, heading) {
     this.pos.set(x, this.town.groundAt(x, z).h, z);
-    this.heading = heading; this.vel.set(0, 0, 0); this.yawRate = 0; this.vy = 0; this.onGround = true; this.air = 0;
+    this.heading = heading; this.vel.set(0, 0, 0); this.yawRate = 0; this.vy = 0; this.onGround = true; this.air = 0; this.slopeVy = 0;
     this.safe = { x, z, h: heading, t: 0 };
     this.sync(0);
   }
 
   get fwd() { return { x: Math.sin(this.heading), z: Math.cos(this.heading) }; }
 
+  // every number the physics and the body's springs carry still a real number?
+  finite() {
+    return Number.isFinite(this.pos.x + this.pos.y + this.pos.z + this.vel.x + this.vel.y + this.vel.z + this.vy + this.heading + this.yawRate +
+      this.slopeVy + this.pitch + this.pitchV + this.roll + this.rollV + this.squash + this.squashV + this.spin + this.dmg);
+  }
+  // A bad number (NaN, Infinity) must never strand a car or stop the game: settle the body and put the car back at
+  // its last safe road spot (on a stunt track, its last checkpoint).
+  recover() {
+    this.pitch = this.pitchV = this.roll = this.rollV = this.squash = this.squashV = this.spin = this.steerVis = 0;
+    this._lvf = undefined;
+    if (!Number.isFinite(this.dmg)) { this.dmg = 0; this.setDmgMul(); }
+    if (this.trk) { this.trk.respawn(); return; }
+    if (!Number.isFinite(this.safe.x + this.safe.z + this.safe.h)) this.safe = { x: 0, z: 0, h: 0, t: 0 };
+    this.respawn();
+  }
+
   // fixed-step physics
   step(dt) {
+    if (!(dt > 0)) return; // a frame that took no time (browsers do hand those over): nothing moves, and the physics divides by dt
+    if (!this.finite()) this.recover(); // a bad number from a knock or a special: put right before it spreads
     this.wear(dt);
-    if (this.trk) { this.trk.step(dt); return; } // on a stunt track: its own physics (trackride.js)
+    if (this.trk) { this.trk.step(dt); if (!this.finite()) this.recover(); return; } // on a stunt track: its own physics (trackride.js)
     const s = this.spec, T = this.town;
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading), rx = -fz, rz = fx;
     let vf = this.vel.x * fx + this.vel.z * fz;
@@ -319,8 +337,9 @@ export class Car {
     this.collideStatic();
     // remember a safe spot on the road to come back to after a dunk
     this.safe.t += dt;
-    if (this.onGround && this.surface === 'road' && this.safe.t > 1) this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading, t: 0 };
+    if (this.onGround && this.surface === 'road' && this.safe.t > 1 && Number.isFinite(this.pos.x + this.pos.z + this.heading)) this.safe = { x: this.pos.x, z: this.pos.z, h: this.heading, t: 0 };
     this.springs(dt, vf);
+    if (!this.finite()) this.recover(); // never let a bad number out of the physics
   }
 
   // Engine, brakes, drag, tyres and steering on the ground. vf, vl: speed forward and to the right; gripMul: how
