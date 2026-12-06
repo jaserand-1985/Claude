@@ -93,13 +93,21 @@ attaches it to the pre-release `wacky-pc-<branch>`. To try it on any desktop: `c
 (`npm start -- --perf` shows the perf overlay).
 
 Those per-branch builds are test builds (Settings shows "Test build abc1234"). A numbered release comes from
-`.github/workflows/wacky-town-rampage-release.yml`: run it from the Actions tab with a version number (like
-`1.2`, plus optional notes on what's new), or push a tag named `wacky-v1.2`. It builds the APK and the
-installer from the same commit through the two workflows above, stamps the number into the game (Settings
-shows "Version 1.2"), the APK's version name and the installer's version, and publishes both files as the
-release "Wacky Town Rampage 1.2", marked as the repo's latest. So these links always fetch the newest one:
-`https://github.com/jaserand-1985/Claude/releases/latest/download/WackyTownRampage.apk` and
-`.../releases/latest/download/WackyTownRampage-Setup.exe`. It refuses a number that's out already.
+`.github/workflows/wacky-town-rampage-release.yml`. To make one, put the new number at the end of the first
+line of `RELEASE.md` (the rest of the file is what's new) and push; or run the workflow from the Actions tab
+with the number; or make a release on the Releases page with a new tag named `wacky-v1.2`. It builds the APK
+and the installer from the same commit through the two workflows above, stamps the number into the game
+(Settings shows "Version 1.2"), the APK's version name and the installer's version, and publishes both files
+as the release "Wacky Town Rampage 1.2", marked as the repo's latest. So these links always fetch the newest
+one: `https://github.com/jaserand-1985/Claude/releases/latest/download/WackyTownRampage.apk` and
+`.../releases/latest/download/WackyTownRampage-Setup.exe`. A number that's out already is never made twice.
+
+Every APK is signed with `android/app/wacky-debug.keystore` (a debug key with the standard debug passwords,
+so not a secret), so a new APK installs over the old app and keeps its saves. An installed Windows release
+keeps itself up to date (`desktop/main.js`, with electron-updater): it reads `latest.yml` from the repo's
+latest release when it starts and every 4 hours, downloads a newer installer in the background, shows a note
+in the game, and installs it when the game is closed. Test builds don't check, or they'd go back to an older
+release.
 
 ## Code map
 

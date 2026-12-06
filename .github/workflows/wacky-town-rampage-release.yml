@@ -1,9 +1,13 @@
 name: Release Wacky Town Rampage
 
 # A numbered release, like "Wacky Town Rampage 1.2": the Android app and the Windows installer built from the same
-# commit, published together as the newest release. Start one from the Actions tab (Run workflow, then type the
-# number), or by pushing a tag named like wacky-v1.2. Every push still makes the test builds as before.
-# Installed Windows releases update themselves from the latest.yml published here (see desktop/main.js).
+# commit, published together as the newest release. Three ways to start one:
+#  - put the new number at the end of the first line of wacky-town-rampage/RELEASE.md (the rest of the file is
+#    what's new) and push it; a number that's out already is skipped, so fixing the notes later does nothing;
+#  - Run workflow on the Actions tab, with the number and what's new;
+#  - make a release on the Releases page with a new tag named like wacky-v1.2: this fills in its files.
+# Every push still makes the test builds as before. Installed Windows releases update themselves from the
+# latest.yml published here (see desktop/main.js).
 on:
   workflow_dispatch:
     inputs:
@@ -16,11 +20,14 @@ on:
         required: false
         type: string
   push:
+    branches: ["**"]
+    paths: ["wacky-town-rampage/RELEASE.md"]
     tags: ["wacky-v*"]
 
 permissions:
   contents: write
 
+# one release at a time, so the same number can't go out twice
 concurrency:
   group: wacky-town-rampage-release
   cancel-in-progress: false
@@ -30,35 +37,52 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       number: ${{ steps.check.outputs.number }}
+      go: ${{ steps.check.outputs.go }}
     steps:
-      - name: Check the version number, and that it isn't out already
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: wacky-town-rampage/RELEASE.md
+          sparse-checkout-cone-mode: false
+
+      - name: Find the version number, and check it isn't out already
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT: ${{ inputs.version }}
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          v="${INPUT:-${TAG#wacky-v}}"
+          if [ -n "$INPUT" ]; then v="$INPUT"; how=asked
+          elif [ -n "$TAG" ]; then v="${TAG#wacky-v}"; how=tag
+          else v=$(head -n 1 wacky-town-rampage/RELEASE.md | grep -oE '[0-9]+(\.[0-9]+){0,2}[[:space:]]*$' | tr -d '[:space:]'); how=file
+          fi
           v="${v#[vV]}"
           if ! [[ "$v" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}$ ]]; then
             echo "::error::That isn't a version number. Use one like 1.0 or 1.2.1."
             exit 1
           fi
-          # (a release made by hand on the Releases page, with a new wacky-v tag, gets its files filled in)
+          out=no
           if rel=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/wacky-v$v" 2>/dev/null); then
-            if [ -z "$TAG" ] || [ "$(jq '.assets | length' <<< "$rel")" != 0 ]; then
-              echo "::error::Wacky Town Rampage $v is out already. Use a higher number."
-              exit 1
-            fi
+            # a release made by hand on the Releases page, with a new wacky-v tag, gets its files filled in
+            if [ "$how" != tag ] || [ "$(jq '.assets | length' <<< "$rel")" != 0 ]; then out=yes; fi
+          elif [ "$how" != tag ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/wacky-v$v" --silent 2>/dev/null; then
+            out=yes
           fi
-          if [ -z "$TAG" ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/wacky-v$v" --silent 2>/dev/null; then
-            echo "::error::The tag wacky-v$v is taken already. Use a higher number."
+          if [ "$out" = yes ]; then
+            if [ "$how" = file ]; then
+              echo "Wacky Town Rampage $v is out already, so there's nothing to do."
+              echo "go=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Wacky Town Rampage $v is out already. Use a higher number."
             exit 1
           fi
+          echo "Making Wacky Town Rampage $v"
           echo "number=$v" >> "$GITHUB_OUTPUT"
+          echo "go=true" >> "$GITHUB_OUTPUT"
 
   android:
     needs: version
+    if: needs.version.outputs.go == 'true'
     uses: ./.github/workflows/wacky-town-rampage.yml
     with:
       version: ${{ needs.version.outputs.number }}
@@ -66,21 +90,28 @@ jobs:
 
   windows:
     needs: version
+    if: needs.version.outputs.go == 'true'
     uses: ./.github/workflows/wacky-town-rampage-windows.yml
     with:
       version: ${{ needs.version.outputs.number }}
 
   publish:
     needs: [version, android, windows]
+    if: needs.version.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: wacky-town-rampage/RELEASE.md
+          sparse-checkout-cone-mode: false
+
       - name: Collect the Android app and the Windows installer
         uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
 
-      # (started by a tag: the notes are the tag's own message, if it has one)
+      # what's new: as typed on the Actions tab, or the tag's own message, or the rest of RELEASE.md
       - name: Write the release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,9 +121,11 @@ jobs:
           if [ -z "$NOTES" ] && [ "$GITHUB_REF_TYPE" = tag ]; then
             obj=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')
             if [ -n "$obj" ]; then NOTES=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$obj" --jq .message); fi
+          elif [ -z "$NOTES" ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+            NOTES=$(tail -n +2 wacky-town-rampage/RELEASE.md | sed '/./,$!d')
           fi
           {
-            if [ -n "$NOTES" ]; then printf '### New in %s\n\n%s\n\n' "$VERSION" "$NOTES"; fi
+            if [ -n "$NOTES" ]; then printf '%s\n\n' "$NOTES"; fi
             cat <<'EOF'
           ### Install
 
