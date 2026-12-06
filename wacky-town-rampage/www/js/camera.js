@@ -82,9 +82,11 @@ export class ChaseCam {
     cam.updateProjectionMatrix();
   }
 
-  // On a stunt track: on the road the camera sits behind the car along the road itself (so it stays inside a
-  // loop and turns over with it) and rolls with the road's banking; in the air it trails the flight path and
-  // eases back to level. Its offset from the car is smoothed, never its position, so it keeps up at any speed.
+  // On a stunt track: on the road the camera sits behind the car and looks where the car points (with a little
+  // of its slide, as in town), turning as the car turns rather than as the road does. It keeps to the shape of
+  // the road behind the car, though (so it stays inside a loop and turns over with it), and rolls with the
+  // road's banking. In the air it trails the flight path and eases back to level. Its offset from the car is
+  // smoothed, never its position, so it keeps up at any speed.
   updateTrack(dt, car, baseFov) {
     const M = MODES[this.mode], R = car.trk, cam = this.cam;
     if ((R.off || R.fell) && this.trkOn) return this.watchFall(dt, car, baseFov); // (paused too, so it holds still)
@@ -96,11 +98,21 @@ export class ChaseCam {
     const h = M.h + clamp(sp, 0, 80) * 0.012;
     let tx, ty, tz, ux, uy, uz, lx, ly, lz;
     if (R.grounded) {
-      frameAt(R.tr, Math.max(0, R.s - this.d), Fc);
-      const dd = R.d * 0.6;
+      // the way the car points, measured from the road's own direction (0: straight along it, + to the left)
+      const F = R.F;
+      let rel = R.alpha;
+      if (sp > 4 && car.speed > 1) {
+        const vt = car.vel.x * F.Tx + car.vel.y * F.Ty + car.vel.z * F.Tz, vb = car.vel.x * F.Bx + car.vel.y * F.By + car.vel.z * F.Bz;
+        rel += wrapAngle(Math.atan2(vb, vt) - R.alpha) * 0.45;
+      }
+      this.rel = dt === 0 || !this.trkOn || !this.wasGrounded ? rel : wrapAngle(this.rel + wrapAngle(rel - this.rel) * (1 - Math.exp(-5.5 * dt)));
+      const cr = Math.cos(this.rel), sr = Math.sin(this.rel);
+      // straight behind the car along that way, on the road's curve (back along it, and across it)
+      frameAt(R.tr, Math.max(0, R.s - this.d * cr), Fc);
+      const dd = R.d - this.d * sr;
       tx = Fc.x + Fc.Bx * dd + Fc.Nx * h - car.pos.x; ty = Fc.y + Fc.By * dd + Fc.Ny * h - car.pos.y; tz = Fc.z + Fc.Bz * dd + Fc.Nz * h - car.pos.z;
       ux = Fc.Nx; uy = Fc.Ny; uz = Fc.Nz;
-      const F = R.F; lx = F.Tx; ly = F.Ty; lz = F.Tz;
+      lx = F.Tx * cr + F.Bx * sr; ly = F.Ty * cr + F.By * sr; lz = F.Tz * cr + F.Bz * sr;
     } else {
       // the flight path's direction, levelled a little, and the car's up easing to the sky's
       const l = Math.max(1, sp);
@@ -111,6 +123,7 @@ export class ChaseCam {
       tx = -dx * this.d + ux * h; ty = -dy * this.d + uy * h; tz = -dz * this.d + uz * h;
       lx = dx; ly = dy; lz = dz;
     }
+    this.wasGrounded = R.grounded;
     if (dt === 0 || !this.trkOn) { O.set(tx, ty, tz); U.set(ux, uy, uz); this.d = want; this.trkOn = true; }
     else {
       this.d = damp(this.d, want, 2.2, dt);

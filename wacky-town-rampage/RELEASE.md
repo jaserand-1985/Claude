@@ -1,7 +1,3 @@
-# Wacky Town Rampage 1.0
+# Wacky Town Rampage 1.1
 
-The first numbered release of Wacky Town Rampage.
-
-- **Windows:** the game now keeps itself up to date. When a new release comes out, it downloads in the background and installs when you close the game.
-- **Android:** from this release on, new versions install over the old app and keep your coins, upgrades and best times. If an older test version is on your phone, uninstall it once first.
-- Five Stunt Park tracks, graphics that adjust themselves to your computer, and 50% more tyre grip.
+- On the stunt tracks the camera now follows your car, not the road: it stays behind the car and turns when the car turns, slides included. In loops it still goes round with you, and when you fly off the track it still stays put and watches you fall.
