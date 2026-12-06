@@ -52,7 +52,9 @@ const BOOKMARKS = {
   // Last, so the bookmarks before them see the same town state as before they were added.
   B17: { what: 'Stunt Park start line, Loop-de-Loom', tod: 'day', stunt: 'loom' },
   B18: { what: 'Stunt Park start line, Bobbin Twister', tod: 'day', stunt: 'bobbin' },
-  B19: { what: 'Stunt Park start line, Thimble Thunder', tod: 'day', stunt: 'thimble' }
+  B19: { what: 'Stunt Park start line, Thimble Thunder', tod: 'day', stunt: 'thimble' },
+  B20: { what: 'Stunt Park start line, Button Bounce', tod: 'day', stunt: 'button' },
+  B21: { what: 'Stunt Park start line, Pincushion Peak', tod: 'day', stunt: 'pincushion' }
 };
 const IDS = opt('ids', Object.keys(BOOKMARKS).join(',')).split(',');
 
