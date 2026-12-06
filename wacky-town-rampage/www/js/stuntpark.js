@@ -14,7 +14,9 @@ const SH = 0.75;      // the shoulder each side of the road, where the rails sit
 const PALETTES = {
   loom: { side: '#3d7fd9', rail: '#e84a5f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#e84a5f', '#2a9d8f', '#f2c14e', '#7fc8f0', '#c3aed6'] },
   bobbin: { side: '#8a63d2', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f7a1c4', thread: ['#f7a1c4', '#8a63d2', '#90be6d', '#f2c14e', '#7fc8f0'] },
-  thimble: { side: '#e8772e', rail: '#3d7fd9', rail2: '#fff6e0', pipe: '#90be6d', thread: ['#3d7fd9', '#e8772e', '#f2c14e', '#e84a5f', '#90be6d'] }
+  thimble: { side: '#e8772e', rail: '#3d7fd9', rail2: '#fff6e0', pipe: '#90be6d', thread: ['#3d7fd9', '#e8772e', '#f2c14e', '#e84a5f', '#90be6d'] },
+  button: { side: '#2a9d8f', rail: '#f2a541', rail2: '#fff6e0', pipe: '#e84a5f', thread: ['#f2a541', '#2a9d8f', '#e84a5f', '#8a63d2', '#7fc8f0'] },
+  pincushion: { side: '#d6343f', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#d6343f', '#f2c14e', '#2a9d8f', '#7fc8f0', '#c3aed6'] }
 };
 
 let cur = null;
@@ -26,7 +28,7 @@ export function stuntPark(scene, mats, id, grav) {
   const track = buildTrack(def, grav);
   const group = new THREE.Group();
   const pal = PALETTES[id] || PALETTES.loom;
-  buildRoad(group, track, mats.plain, pal);
+  buildRoad(group, track, mats.plain, pal, new Set(def.pieces.flatMap((p, i) => (p.deco === 'buttons' ? [i] : []))));
   const decor = buildDecor(group, track, def, mats.plain, pal);
   buildGround(group, track, mats.plain, decor);
   scene.add(group);
@@ -49,7 +51,8 @@ export function dropPark(scene) {
 }
 
 // ---------------------------------------------------------------- the road
-function buildRoad(group, tr, mat, pal) {
+// noPillars: pieces held up by something else (their landmark)
+function buildRoad(group, tr, mat, pal, noPillars) {
   const road = style({ color: '#5e5b66', fab: FAB.CORD, pat: PAT.ROAD, pp: [0, 0, 1, 0], seam: SEAM.NONE, scale: 1.4 });
   const side = style({ color: pal.side, fab: FAB.FELT, seam: SEAM.STITCHED });
   const shoulder = style({ color: '#fff3dc', fab: FAB.FELT, seam: SEAM.STITCHED });
@@ -97,7 +100,7 @@ function buildRoad(group, tr, mat, pal) {
     }
     // cotton-reel pillars under the road (but never down through another stretch of it, as under a spiral)
     for (let i = c0; i < c1; i++) {
-      if (i % 34 !== 17 || !(tr.fl[i] & F_SURF) || tr.fl[i] & F_LOOP || N[i * 3 + 1] < 0.85) continue;
+      if (i % 34 !== 17 || !(tr.fl[i] & F_SURF) || tr.fl[i] & F_LOOP || N[i * 3 + 1] < 0.85 || noPillars.has(tr.piece[i])) continue;
       const x = P[i * 3], z = P[i * 3 + 2], top = P[i * 3 + 1] - TH * N[i * 3 + 1] - 0.15;
       if (top < 3 || roadBelow(tr, i, x, z, top)) continue;
       reel(b, x, z, top, rng.pick(pal.thread));
@@ -187,8 +190,9 @@ function roadBelow(tr, i, x, z, top) {
 }
 
 // ---------------------------------------------------------------- landmarks a piece asks for (deco)
-// 'reel': a giant cotton reel in the middle of a spiral; 'thimble': a giant thimble beside a jump.
-// Returns their footprints [x, z, r] so the toys keep clear of them.
+// 'reel': a giant cotton reel in the middle of a spiral; 'thimble': a giant thimble beside a jump; 'pincushion':
+// a giant tomato pincushion stuck with pins in the middle of a corkscrew; 'buttons': a stack of giant buttons
+// holding up a stretch of road (an island between jumps). Returns their footprints [x, z, r] so the toys keep clear.
 function buildDecor(group, tr, def, mat, pal) {
   const b = new PlushBuilder(), out = [];
   def.pieces.forEach((p, pi) => {
@@ -198,16 +202,8 @@ function buildDecor(group, tr, def, mat, pal) {
     if (!n) return;
     cx /= n; cz /= n;
     if (p.deco === 'reel') {
-      // in the middle of the spiral (the centre of its tightest part), as wide as the road round it allows
-      const turn = (i) => { const d = tr.yaw[i + 1] - tr.yaw[i]; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / Math.max(0.2, Math.cos(tr.pitch[i])); };
-      let kmax = 0, m = 0; cx = cz = 0;
-      for (let i = 0; i < tr.n - 1; i++) if (tr.piece[i] === pi) kmax = Math.max(kmax, turn(i));
-      for (let i = 0; i < tr.n - 1; i++) {
-        if (tr.piece[i] !== pi || turn(i) < kmax * 0.97) continue;
-        const bl = Math.hypot(tr.B[i * 3], tr.B[i * 3 + 2]) || 1, r = Math.sign(p.ang) / (turn(i) * bl);
-        cx += tr.P[i * 3] + tr.B[i * 3] * r; cz += tr.P[i * 3 + 2] + tr.B[i * 3 + 2] * r; m++;
-      }
-      cx /= m; cz /= m;
+      // in the middle of the spiral, as wide as the road round it allows
+      [cx, cz] = spiralCentre(tr, pi, p);
       const H = top + 8;
       let near = 1e9;
       for (let i = 0; i < tr.n; i++) if (!(tr.fl[i] & F_GAP) && tr.P[i * 3 + 1] < H + 6) near = Math.min(near, Math.hypot(tr.P[i * 3] - cx, tr.P[i * 3 + 2] - cz) - tr.hw[i] - SH);
@@ -225,6 +221,21 @@ function buildDecor(group, tr, def, mat, pal) {
       b.cyl({ r, h, rr: r * 0.4, n: 40, style: style({ color: '#cfd2dc', fab: FAB.VINYL, pat: PAT.DOTS, pp: [r * 0.1, r * 0.03, 0, 0], seam: SEAM.NONE }), m: TRS(x, h / 2, z) });
       b.cyl({ r: r * 1.04, h: 2.4, rr: 0.8, n: 40, style: style({ color: '#b7bccb', fab: FAB.VINYL, seam: SEAM.NONE }), m: TRS(x, 1.2, z) });
       out.push([x, z, r * 1.1]);
+    } else if (p.deco === 'pincushion') {
+      [cx, cz] = spiralCentre(tr, pi, p);
+      out.push(pincushion(b, tr, cx, cz));
+    } else if (p.deco === 'buttons') {
+      // under the middle of the island, from the floor up to the slab's underside
+      const i = tr.piece.indexOf(pi) + Math.floor(n / 2), ix = tr.P[i * 3], iz = tr.P[i * 3 + 2], topY = tr.P[i * 3 + 1] - TH;
+      const rng = new RNG(pi * 7 + 3);
+      const cols = ['#e84a5f', '#f2c14e', '#2a9d8f', '#7fc8f0', '#c3aed6', '#f7a1c4', '#90be6d', '#ff8a3d'];
+      for (let y = 0; y < topY - 0.2;) {
+        const h = Math.min(rng.range(1.6, 2.6), topY - y), r = rng.range(5, 6.4), c = rng.pick(cols);
+        const face = style({ color: c, fab: FAB.VINYL, pat: PAT.BUTTON, pp: [r * 0.2, r * 0.1, r, 0], seam: SEAM.NONE });
+        b.cyl({ r, h, rr: Math.min(0.6, h * 0.3), n: 28, style: style({ color: c, fab: FAB.VINYL, seam: SEAM.NONE }), cap: face, capBottom: face, m: TRS(ix + rng.range(-0.35, 0.35), y + h / 2, iz + rng.range(-0.35, 0.35), rng.range(0, 6.28)) });
+        y += h;
+      }
+      out.push([ix, iz, 7]);
     }
   });
   if (b.vcount) {
@@ -233,6 +244,71 @@ function buildDecor(group, tr, def, mat, pal) {
     group.add(m);
   }
   return out;
+}
+
+// the middle of a spiral (or corkscrew) piece: the centre of its tightest part
+function spiralCentre(tr, pi, p) {
+  const turn = (i) => { const d = tr.yaw[i + 1] - tr.yaw[i]; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / Math.max(0.2, Math.cos(tr.pitch[i])); };
+  let kmax = 0, m = 0, cx = 0, cz = 0;
+  for (let i = 0; i < tr.n - 1; i++) if (tr.piece[i] === pi) kmax = Math.max(kmax, turn(i));
+  for (let i = 0; i < tr.n - 1; i++) {
+    if (tr.piece[i] !== pi || turn(i) < kmax * 0.97) continue;
+    const bl = Math.hypot(tr.B[i * 3], tr.B[i * 3 + 2]) || 1, r = Math.sign(p.ang) / (turn(i) * bl);
+    cx += tr.P[i * 3] + tr.B[i * 3] * r; cz += tr.P[i * 3 + 2] + tr.B[i * 3 + 2] * r; m++;
+  }
+  return [cx / m, cz / m];
+}
+
+// A giant tomato pincushion at (cx, cz): as big as it can be and still keep clear of the road (and a car on it) at
+// every height, with a leafy green top and big pins stuck in it (any pin that would reach the road is left out).
+function pincushion(b, tr, cx, cz) {
+  const SY = 0.78, n = tr.n, P = tr.P;
+  const clear = (x, y, z, r) => {
+    for (let i = 0; i < n; i += 2) {
+      if (tr.fl[i] & F_GAP) continue;
+      if (Math.abs(P[i * 3 + 1] - y) < 5 && Math.hypot(P[i * 3] - x, P[i * 3 + 2] - z) < tr.hw[i] + SH + 3 + r) return false;
+    }
+    return true;
+  };
+  let R = 12;
+  for (let r = 60; r > 12; r--) {
+    const cy = r * SY;
+    let ok = true;
+    for (let i = 0; i < n && ok; i++) {
+      if (tr.fl[i] & F_GAP) continue;
+      // the widest the tomato is between just under the slab and a car's height above the road
+      const lo = P[i * 3 + 1] - TH - 0.6 - cy, hi = P[i * 3 + 1] + 3 - cy, k = lo > 0 ? lo : hi < 0 ? hi : 0;
+      const w = r * Math.sqrt(Math.max(0, 1 - (k / (r * SY)) ** 2));
+      if (w > 0 && Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) - tr.hw[i] - SH - 2.5 < w) ok = false;
+    }
+    if (ok) { R = r; break; }
+  }
+  const cy = R * SY * 0.97, topY = cy + R * SY;
+  b.sphere({ r: R, sy: SY, w: 40, h: 16, gores: 10, style: style({ color: '#d6343f', fab: FAB.SATIN, seam: SEAM.STITCHED, scale: 4 }), m: TRS(cx, cy, cz) });
+  // the leafy top and its stalk
+  const leaf = style({ color: '#5aa469', fab: FAB.FELT, seam: SEAM.STITCHED, scale: 2 });
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.2;
+    b.sphere({ r: R * 0.3, sx: 0.32, sy: 0.08, sz: 1, w: 12, h: 6, style: leaf, m: TRS(cx + Math.sin(a) * R * 0.2, topY - R * 0.02, cz + Math.cos(a) * R * 0.2, a, 0.3) });
+  }
+  b.cyl({ r: R * 0.05, h: R * 0.16, rr: R * 0.02, n: 12, style: leaf, m: TRS(cx, topY + R * 0.06, cz) });
+  // pins: steel shafts with bright round heads
+  const steel = style({ color: '#cfd2dc', fab: FAB.VINYL, seam: SEAM.NONE });
+  const heads = ['#f2c14e', '#7fc8f0', '#fff6e0', '#90be6d', '#c3aed6', '#f7a1c4', '#3d7fd9', '#ff8a3d'];
+  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  for (let k = 0; k < 9; k++) {
+    const a = k * 0.698 + 0.35, lat = 0.62 + (k % 3) * 0.14, el = 0.95 + (k % 4) * 0.13;
+    const bx = cx + Math.cos(lat) * R * Math.cos(a), by = cy + Math.sin(lat) * R * SY, bz = cz + Math.cos(lat) * R * Math.sin(a);
+    dir.set(Math.cos(el) * Math.cos(a), Math.sin(el), Math.cos(el) * Math.sin(a));
+    const L = R * 0.42, inside = R * 0.15, hr = R * 0.065;
+    const hx = bx + dir.x * (L + hr * 0.8), hy = by + dir.y * (L + hr * 0.8), hz = bz + dir.z * (L + hr * 0.8);
+    if (!clear(hx, hy, hz, hr) || !clear(bx + dir.x * L * 0.5, by + dir.y * L * 0.5, bz + dir.z * L * 0.5, 1)) continue;
+    q.setFromUnitVectors(up, dir);
+    const mid = new THREE.Vector3(bx + dir.x * (L - inside) / 2, by + dir.y * (L - inside) / 2, bz + dir.z * (L - inside) / 2);
+    b.cyl({ r: 0.25 + R * 0.01, h: L + inside, rr: 0.1, n: 8, style: steel, m: new THREE.Matrix4().compose(mid, q, one) });
+    b.sphere({ r: hr, w: 14, h: 9, style: style({ color: heads[k % heads.length], fab: FAB.VINYL, seam: SEAM.NONE }), m: TRS(hx, hy, hz) });
+  }
+  return [cx, cz, R + 4];
 }
 
 // ---------------------------------------------------------------- the play mat and its toys

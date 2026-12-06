@@ -382,6 +382,8 @@ export class Sfx {
   }
   // a seam splitting: a quick crackly tear
   rip(v = 1) { this.noise(0.22, 0.2 * v, 'bandpass', 3200, 900, 0, 3); this.noise(0.12, 0.12 * v, 'highpass', 2500, 1800, 0.06, 1); }
+  // off the edge of a stunt track: a slide whistle all the way down
+  fall() { const o = this.osc('sine', 1600, 330, 1.2, 0.08, 0, 0.03); if (o) this.wobble(o, 6.5, 22, 0, 1.2); this.osc('triangle', 800, 165, 1.2, 0.025, 0, 0.03); }
   // a car bursting apart: a big soft whump, a long tear, and a cartoon pop of stuffing
   wreck(v = 1) {
     this.osc('sine', 95, 32, 0.55, 0.6 * v); this.noise(0.6, 0.35 * v, 'lowpass', 2200, 140);
