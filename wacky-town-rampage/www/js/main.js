@@ -678,8 +678,11 @@ async function boot() {
   let last = performance.now();
   const info = gfx.r.info;
   const loop = (now) => {
-    if (!game.pacer.due(now)) { requestAnimationFrame(loop); return; }
-    const ms = Math.max(0, now - last), dt = Math.min(0.1, ms / 1000); last = now;
+    // ask for the next frame first: an error in this one still shows in the console, but can't stop the game
+    requestAnimationFrame(loop);
+    // a timestamp no later than the last frame's (browsers do hand those over) would be a frame with no time in it
+    if (now <= last || !game.pacer.due(now)) return;
+    const ms = now - last, dt = Math.min(0.1, ms / 1000); last = now;
     info.reset();                       // counts cover every pass of the frame (autoReset is off)
     const t0 = performance.now();
     if (game.state !== 'pause') game.update(dt);
@@ -692,7 +695,6 @@ async function boot() {
       game.load = { ms: steps[steps.length - 1][1], steps, earlier: earlier.map((e) => e.ms) };
       store.set('loads', [{ ms: game.load.ms, build: BUILD }, ...earlier].slice(0, 6));
     }
-    requestAnimationFrame(loop);
   };
   game.state = 'menu';
   // deep links for testing: ?play=joyride|race|clock&course=0&car=zippy
