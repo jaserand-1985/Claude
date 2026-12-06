@@ -106,8 +106,10 @@ Every APK is signed with `android/app/wacky-debug.keystore` (a debug key with th
 so not a secret), so a new APK installs over the old app and keeps its saves. An installed Windows release
 keeps itself up to date (`desktop/main.js`, with electron-updater): it reads `latest.yml` from the repo's
 latest release when it starts and every 4 hours, downloads a newer installer in the background, shows a note
-in the game, and installs it when the game is closed. Test builds don't check, or they'd go back to an older
-release.
+in the game, and installs it when the game is closed. An Android release can't install itself, so it asks the
+GitHub API for the latest release when it starts (`www/js/appupdate.js`) and, if it's newer, shows a note on the
+title screen with a Download button that opens the APK in the phone's browser. Test builds don't check, or
+they'd go back to an older release.
 
 ## Code map
 

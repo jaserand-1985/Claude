@@ -21,6 +21,7 @@ import { TIERS, autoTier, gpuName, tierBelow } from './tiers.js';
 import { Cull } from './cull.js';
 import { Pacer, DynRes, PerfOverlay } from './perf.js';
 import { Bench } from './bench.js';
+import { watchForUpdates } from './appupdate.js';
 import { $, store, clamp } from './util.js';
 
 const DEFAULTS = { quality: 'auto', steering: 'buttons', sound: true, music: true, tod: 'day', units: 'mph', car: 'jumper', colors: {} };
@@ -659,6 +660,7 @@ async function boot() {
   window.__wtr = game;
   game.build = BUILD;
   ui.setVersion(BUILD);
+  watchForUpdates(BUILD);   // (the Android app only: a note when a newer release is out)
   game.traffic.reset(-30, -30, null);
   game.peds.reset(-30, -30);
   game.orbitTitle();

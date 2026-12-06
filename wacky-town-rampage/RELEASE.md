@@ -1,3 +1,3 @@
-# Wacky Town Rampage 1.1
+# Wacky Town Rampage 1.2
 
-- On the stunt tracks the camera now follows your car, not the road: it stays behind the car and turns when the car turns, slides included. In loops it still goes round with you, and when you fly off the track it still stays put and watches you fall.
+- The Android app now tells you when a new version is out: a note on the title screen with a Download button. Tap it, open the downloaded file, and Android updates the game, keeping your coins, upgrades and best times. This works from 1.2 on, so install 1.2 from this page once.

@@ -64,7 +64,7 @@ i.tri.r { border-left: calc(var(--u) * 4.4) solid currentColor; margin-left: 0.2
 #title .foot[hidden] { display: none; }
 #title .foot.tip { display: flex; align-items: center; gap: 0.8em; max-width: 94vw; font-size: max(12px, calc(var(--u) * 3.4)); font-weight: 600; text-align: left; background: var(--felt-cream) center / 128px, var(--cream); box-shadow: 0 3px 0 rgba(0,0,0,0.2); padding: 0.35em 0.4em 0.35em 1em; }
 #title .foot.tip[hidden] { display: none; }
-#appTipCopy { flex: none; color: #fff; background: var(--red); border-radius: 99px; padding: 0.35em 1em; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 0 rgba(0,0,0,0.25); }
+#appTipCopy, #updTipGo { flex: none; color: #fff; background: var(--red); border-radius: 99px; padding: 0.35em 1em; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 0 rgba(0,0,0,0.25); }
 
 .heading { font-family: 'Luckiest Guy', sans-serif; font-weight: 400; font-size: calc(var(--u) * 8); color: #fff; -webkit-text-stroke: 0.04em var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 rgba(0,0,0,0.25); margin: 0 0 calc(var(--u) * 3); }
 
