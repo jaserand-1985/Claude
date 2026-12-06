@@ -80,11 +80,17 @@ jobs:
           path: out
           merge-multiple: true
 
+      # (started by a tag: the notes are the tag's own message, if it has one)
       - name: Write the release notes
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.number }}
           NOTES: ${{ inputs.notes }}
         run: |
+          if [ -z "$NOTES" ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            obj=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag") | .object.sha')
+            if [ -n "$obj" ]; then NOTES=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$obj" --jq .message); fi
+          fi
           {
             if [ -n "$NOTES" ]; then printf '### New in %s\n\n%s\n\n' "$VERSION" "$NOTES"; fi
             cat <<'EOF'
