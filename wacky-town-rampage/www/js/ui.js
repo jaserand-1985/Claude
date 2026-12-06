@@ -4,6 +4,7 @@ import { ABILITIES, MPH } from './vehicles.js';
 import { feltSwatchURL } from './fabric.js';
 import { CARS, PLAYER_CARS } from './vehicles.js';
 import { COURSES } from './modes.js';
+import { TIERS } from './tiers.js';
 import { $, store, fmtTime, clamp } from './util.js';
 
 export const CAR_COLORS = {
@@ -26,6 +27,14 @@ function inAppBrowser() {
     browser: ios ? 'Safari' : 'Chrome',
     tip: ios ? `${who} can't go full screen. For the best ride, open this page in Safari.` : `${who} can't go full screen. Tap \u22ee and pick Open in Chrome.`
   };
+}
+
+// "Load 3.4 s to the title (interface 0.3, fabrics 0.4, town 1.3, game 0.2, shaders 0.9, first frame 0.1);
+// earlier starts 5.1, 3.3 s": each step's own time, then the starts before this one, newest first.
+function loadText(L) {
+  const s = (ms) => (ms / 1000).toFixed(1);
+  const parts = L.steps.map(([name, t], i) => `${name} ${s(t - (i ? L.steps[i - 1][1] : 0))}`);
+  return `Load ${s(L.ms)} s to the title (${parts.join(', ')})` + (L.earlier.length ? `; earlier starts ${L.earlier.map(s).join(', ')} s` : '; first start of this install');
 }
 
 export class UI {
@@ -57,6 +66,19 @@ export class UI {
         this.syncSettings();
       }));
     });
+    // the bench: five quick taps on the version label in Settings
+    $('ver').addEventListener('click', () => {
+      const now = performance.now();
+      this.verTaps = now - (this.verT || 0) < 900 ? (this.verTaps || 0) + 1 : 1;
+      this.verT = now;
+      if (this.verTaps >= 5) { this.verTaps = 0; this.g.sfx.click(); this.openBench(); }
+    });
+    $('benchShort').addEventListener('click', () => { this.g.sfx.click(); this.g.bench.start('short'); });
+    $('benchLong').addEventListener('click', () => { this.g.sfx.click(); this.g.bench.start('long'); });
+    $('benchPerf').addEventListener('click', () => { this.g.sfx.click(); this.g.overlay.set(!this.g.overlay.on); this.openBench(); });
+    $('benchBack').addEventListener('click', () => { this.g.sfx.click(); this.show('settings'); });
+    $('benchCopy').addEventListener('click', () => { this.g.sfx.click(); if (this.g.bench.last) this.copyText(JSON.stringify(this.g.bench.last, null, 1), () => this.toast('Results copied.', 2000)); });
+    $('benchDone').addEventListener('click', () => { this.g.sfx.click(); this.show('title'); });
     this.lastHud = 0; this.popN = 0;
     this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     // full screen, in browsers only: the Android app already hides the system bars. Browsers allow it only from a
@@ -106,18 +128,20 @@ export class UI {
   copyLink() {
     this.g.sfx.click();
     const url = location.origin + location.pathname;
-    const done = () => this.toast(`Link copied. Paste it into ${this.inApp.browser}${this.inApp.browser === 'Chrome' ? ' to play full screen' : ''}.`, 4500);
+    this.copyText(url, () => this.toast(`Link copied. Paste it into ${this.inApp.browser}${this.inApp.browser === 'Chrome' ? ' to play full screen' : ''}.`, 4500));
+  }
+  copyText(text, done) {
     const fallback = () => {
       const t = document.createElement('textarea');
-      t.value = url; t.setAttribute('readonly', '');
+      t.value = text; t.setAttribute('readonly', '');
       t.style.cssText = 'position:fixed;left:0;top:0;opacity:0;user-select:text;-webkit-user-select:text;';
       document.body.appendChild(t); t.select();
       let ok = false;
       try { ok = document.execCommand('copy'); } catch (e) { /* copying not allowed */ }
       t.remove();
-      if (ok) done(); else this.toast(url, 9000);
+      if (ok) done(); else this.toast(text.length > 300 ? "Couldn't copy here: take a screenshot instead." : text, 9000);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
     else fallback();
   }
   lockLandscape() {
@@ -140,8 +164,38 @@ export class UI {
       const v = String(s[seg.dataset.key]);
       seg.querySelectorAll('b').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
     });
-    $('qualNote').textContent = s.quality === 'auto' ? `Auto picked ${this.g.gfx.quality.toUpperCase()} for this device.` : s.quality === 'low' ? 'Low: smoother on older phones.' : 'High: soft shadows, glow and tilt-shift blur.';
+    const G = this.g.gfx, T = TIERS[G.quality];
+    const notes = { high: 'High: soft shadows, glow and tilt-shift blur.', medium: 'Medium: crisp and smooth, without the glow and blur.', low: 'Low: smoother on older phones.' };
+    const edges = !G.aa && !T.composer ? ' Smoother edges after a restart.' : '';
+    $('qualNote').textContent = (s.quality === 'auto' ? `Auto picked ${T.name.toUpperCase()} for this device.` : notes[s.quality] || '') + edges;
     $('spdU').textContent = s.units === 'kmh' ? 'KM/H' : 'MPH';
+  }
+
+  // ---- version label and the bench
+  setVersion(build) { $('ver').textContent = `Version 0.1${build && build !== 'dev' ? ` \u00b7 build ${build}` : ''}`; }
+  device() {
+    const G = this.g.gfx;
+    return `${this.g.gpu || 'GPU name hidden'} \u00b7 ${TIERS[G.quality].name} \u00b7 pixel ratio ${G.dpr.toFixed(2)} \u00b7 ${innerWidth}x${innerHeight} at ${+(window.devicePixelRatio || 1).toFixed(3)} \u00b7 build ${this.g.build}`;
+  }
+  openBench() {
+    $('benchPerf').textContent = `Perf overlay: ${this.g.overlay.on ? 'On' : 'Off'}`;
+    $('benchDev').textContent = this.device();
+    this.show('benchMenu');
+  }
+  benchTag(text) { const el = $('benchTag'); el.hidden = !text; if (text) el.textContent = text; }
+  benchResult(r) {
+    $('benchResTitle').textContent = r.bench === 'long' ? 'Long run results' : 'Bench drive results';
+    $('benchResDev').textContent = `${r.gpu || 'GPU name hidden'} \u00b7 ${TIERS[r.tier] ? TIERS[r.tier].name : r.tier}${r.tierEnd !== r.tier ? ` to ${TIERS[r.tierEnd] ? TIERS[r.tierEnd].name : r.tierEnd}` : ''} (${r.setting}) \u00b7 ${r.screen} \u00b7 screen ${r.screenHz} Hz, cap ${r.cap || 'off'} \u00b7 build ${r.build}`;
+    const cell = (v, max) => `<td class="${max == null ? '' : v > max ? 'over' : 'ok'}">${v.toFixed(1)}</td>`;
+    const row = (w, cls = '') => `<tr class="${cls}"><td>${w.name}</td>${cell(w.median, 17.2)}${cell(w.p95, null)}${cell(w.p99, 25)}<td class="${w.hitches ? 'over' : 'ok'}">${w.hitches}</td><td>${w.dpr.toFixed(2)}</td><td>${w.fps.toFixed(1)}</td><td>${(w.cpu || 0).toFixed(1)}</td></tr>`;
+    const nm = (t) => (TIERS[t] ? TIERS[t].name : t);
+    const changes = r.tierChanges.length ? r.tierChanges.map((c) => `${nm(c.from)} to ${nm(c.to)} (${c.at}, ${c.seconds} s)`).join('; ') : 'none';
+    $('benchResBody').innerHTML = `<table><tr><th></th><th>Median ms</th><th>95% ms</th><th>99% ms</th><th>Hitches</th><th>Pixel ratio</th><th>FPS</th><th>CPU ms</th></tr>` +
+      r.windows.map((w) => row(w)).join('') + row(r.all, 'all') + '</table>' +
+      `<p>Targets: median 16.7 ms, 99% 25 ms, no hitches over 50 ms. Level changes: ${changes}. ${r.laps} laps.</p>` +
+      `<p>CPU ms is the game's own work in a frame (median). If frames are slower than the target and CPU ms is close to the median, the processor holds it back; if it is well under, the graphics card does.</p>` +
+      (r.load ? `<p>${loadText(r.load)}</p>` : '');
+    this.show('benchRes');
   }
 
   // ---- course list

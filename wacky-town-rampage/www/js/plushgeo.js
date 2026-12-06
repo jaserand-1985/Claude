@@ -20,6 +20,11 @@ export function style(o = {}) {
 }
 const DEFAULT_STYLE = style();
 
+// Far-detail copies of town chunks (seen beyond 100 to 160 m): rounded edges under FAR.edge metres
+// become sharp, rows along flat runs are FAR.seg times further apart (at least FAR.minSeg metres), and
+// cylinders and balls get FAR.around times the segments around (at least FAR.minAround).
+export const FAR = { edge: 0.3, seg: 3, minSeg: 8, around: 0.6, minAround: 5 };
+
 const FACES = {
   px: { n: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
   nx: { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
@@ -29,13 +34,20 @@ const FACES = {
   ny: { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] }
 };
 
-function axisSamples(half, r, seg) {
+// Sample positions along one axis of a box face: the rounded edges, then the flat middle every `seg` metres.
+// lean (town geometry): edges up to 0.25 m round get one row instead of two, and a thin side (a slab's
+// edge) gets one row down its middle instead of two rows a few centimetres apart.
+// far (the far-detail copy of a chunk): one row per rounded edge whatever its radius.
+function axisSamples(half, r, seg, lean, far) {
   const inner = Math.max(half - r, 0);
   const out = [];
-  const n = Math.max(1, Math.ceil((2 * inner) / seg));
-  const edge = r > 0.06 ? [0.42, 1] : r > 1e-4 ? [1] : [];
+  const edge = r > (far ? 1e9 : lean ? 0.25 : 0.06) ? [0.42, 1] : r > 1e-4 ? [1] : [];
   for (let k = edge.length - 1; k >= 0; k--) out.push(-inner - r * edge[k]);
-  for (let i = 0; i <= n; i++) out.push(-inner + (2 * inner * i) / n);
+  if (lean && 2 * inner <= Math.max(r, 0.1)) out.push(0);
+  else {
+    const n = Math.max(1, Math.ceil((2 * inner) / seg));
+    for (let i = 0; i <= n; i++) out.push(-inner + (2 * inner * i) / n);
+  }
   for (let k = 0; k < edge.length; k++) out.push(inner + r * edge[k]);
   const res = [];
   for (const v of out) if (!res.length || v - res[res.length - 1] > 1e-4) res.push(v);
@@ -44,6 +56,18 @@ function axisSamples(half, r, seg) {
 
 const _m3 = new THREE.Matrix3();
 const _v = new THREE.Vector3(), _n = new THREE.Vector3();
+
+// Float to half float, rounded to the nearest (three's DataUtils.toHalfFloat truncates).
+const _hf = new Float32Array(1), _hu = new Uint32Array(_hf.buffer);
+function toHalf(v) {
+  _hf[0] = v;
+  const x = _hu[0], s = (x >>> 16) & 0x8000, e = (x >>> 23) & 0xff, m = x & 0x7fffff;
+  if (e < 102) return s;                         // rounds to zero
+  if (e > 142) return s | 0x7bff;                // past the largest half: clamp
+  if (e < 113) { const sh = 126 - e; return s | (((m | 0x800000) + (1 << (sh - 1))) >> sh); } // subnormal
+  return s | (((e - 112) << 10) + ((m + 0x1000) >> 13)); // a carry into the exponent rounds up correctly
+}
+function halves(src) { const out = new Uint16Array(src.length); for (let i = 0; i < src.length; i++) out[i] = toHalf(src[i]); return out; }
 
 export function TRS(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
   const m = new THREE.Matrix4();
@@ -57,6 +81,8 @@ export class PlushBuilder {
     this.pos = []; this.nrm = []; this.col = []; this.st = []; this.pan = []; this.fab = []; this.pat = []; this.tint = [];
     this.idx = [];
     this.groundY = null; // when set, vertices near this height get darker (contact occlusion)
+    this.lean = false;   // town geometry: fewer rows where they don't show (see axisSamples)
+    this.far = false;    // far-detail copy of a town chunk: coarser still (see FAR below)
   }
   get vcount() { return this.pos.length / 3; }
 
@@ -82,9 +108,12 @@ export class PlushBuilder {
   _box(o) {
     const hx = o.w / 2, hy = o.h / 2, hz = o.d / 2;
     const half = [hx, hy, hz];
-    const r = Math.min(o.r ?? Math.min(hx, hy, hz) * 0.35, hx * 0.999, hy * 0.999, hz * 0.999);
+    let r = Math.min(o.r ?? Math.min(hx, hy, hz) * 0.35, hx * 0.999, hy * 0.999, hz * 0.999);
     const puff = o.puff ?? 0;
-    const seg = o.seg ?? 2.5;
+    let seg = o.seg ?? 2.5;
+    if (this.far) { if (r < FAR.edge) r = 0; seg = Math.max(seg * FAR.seg, FAR.minSeg); }
+    // lean ground (no contact darkening to grade): a slab whose puff is too small to see needs no middle rows
+    if (this.lean && this.groundY === null && puff <= 0.1) seg = Math.max(seg, 2 * Math.max(hx, hy, hz) + 1);
     const m = o.m || null;
     if (m) _m3.getNormalMatrix(m);
     const nm = m ? _m3.clone() : null;
@@ -97,7 +126,7 @@ export class PlushBuilder {
       const F = FACES[key];
       const ai = F.u.findIndex((x) => x !== 0), bi = F.v.findIndex((x) => x !== 0), ni = F.n.findIndex((x) => x !== 0);
       const hu = half[ai], hv = half[bi], hn = half[ni];
-      const as = axisSamples(hu, r, seg), bs = axisSamples(hv, r, seg);
+      const as = axisSamples(hu, r, seg, this.lean, this.far), bs = axisSamples(hv, r, seg, this.lean, this.far);
       const start = this.vcount;
       const p = [0, 0, 0], q = [0, 0, 0], nn = [0, 0, 0];
       for (let j = 0; j < bs.length; j++) for (let i = 0; i < as.length; i++) {
@@ -131,15 +160,16 @@ export class PlushBuilder {
     PlushBuilder.stats.cyl = (PlushBuilder.stats.cyl || 0) - this.vcount; try { return this._cyl(o); } finally { PlushBuilder.stats.cyl += this.vcount; }
   }
   _cyl(o) {
-    const R = o.r, H = o.h, rr = Math.min(o.rr ?? R * 0.25, R * 0.9, H * 0.49);
-    const n = o.n ?? 16;
+    const R = o.r, H = o.h;
+    let rr = Math.min(o.rr ?? R * 0.25, R * 0.9, H * 0.49), n = o.n ?? 16, segL = o.seg ?? 1.2;
+    if (this.far) { if (rr < FAR.edge) rr = 0; n = Math.max(FAR.minAround, Math.round(n * FAR.around)); segL = Math.max(segL * FAR.seg, FAR.minSeg); }
     const m = o.m || null; if (m) _m3.getNormalMatrix(m); const nm = m ? _m3.clone() : null;
     const S = o.style || DEFAULT_STYLE;
     // side profile: from bottom rim around the rounded edge, up the side, around the top edge
     const prof = [];
     const arcN = rr > 0.08 ? 2 : rr > 1e-4 ? 1 : 0;
     for (let k = 0; k <= arcN; k++) { const th = -Math.PI / 2 + (k / Math.max(arcN, 1)) * (Math.PI / 2); prof.push([R - rr + Math.cos(th) * rr, -H / 2 + rr + Math.sin(th) * rr, Math.cos(th), Math.sin(th)]); }
-    const sideN = Math.max(1, Math.ceil((H - 2 * rr) / (o.seg ?? 1.2)));
+    const sideN = Math.max(1, Math.ceil((H - 2 * rr) / segL));
     for (let k = 1; k < sideN; k++) prof.push([R, -H / 2 + rr + ((H - 2 * rr) * k) / sideN, 1, 0]);
     for (let k = 0; k <= arcN; k++) { const th = (k / Math.max(arcN, 1)) * (Math.PI / 2); prof.push([R - rr + Math.cos(th) * rr, H / 2 - rr + Math.sin(th) * rr, Math.cos(th), Math.sin(th)]); }
     if (arcN === 0) { prof.length = 0; prof.push([R, -H / 2, 1, 0]); for (let k = 1; k < sideN; k++) prof.push([R, -H / 2 + (H * k) / sideN, 1, 0]); prof.push([R, H / 2, 1, 0]); }
@@ -178,7 +208,9 @@ export class PlushBuilder {
   }
   _sphere(o) {
     const R = o.r, sx = o.sx ?? 1, sy = o.sy ?? 1, sz = o.sz ?? 1;
-    const gores = o.gores ?? 0, segW = o.w ?? 12, segH = o.h ?? 7;
+    const gores = o.gores ?? 0;
+    let segW = o.w ?? 12, segH = o.h ?? 7;
+    if (this.far) { segW = Math.max(FAR.minAround, Math.round(segW * FAR.around)); segH = Math.max(3, Math.round(segH * FAR.around)); }
     const m = o.m || null; if (m) _m3.getNormalMatrix(m); const nm = m ? _m3.clone() : null;
     const S = o.style || DEFAULT_STYLE;
     const panels = Math.max(1, gores);
@@ -234,7 +266,7 @@ export class PlushBuilder {
   // Ground-level rectangle (y up) subdivided so lighting and fog stay smooth.
   // o: { x0, z0, x1, z1, y, style, st: 'world' | 'local', along: 'x'|'z', seg, panel: bool, m }
   flat(o) {
-    const seg = o.seg ?? 12;
+    const seg = this.far ? 1e4 : o.seg ?? 12;
     const nx = Math.max(1, Math.ceil((o.x1 - o.x0) / seg)), nz = Math.max(1, Math.ceil((o.z1 - o.z0) / seg));
     const S = o.style || DEFAULT_STYLE;
     const W = o.x1 - o.x0, D = o.z1 - o.z0;
@@ -273,7 +305,7 @@ export class PlushBuilder {
       const tr0 = new THREE.Matrix4().makeTranslation(0, -t / 2, L / 2); // ridge end at the origin
       const tr1 = new THREE.Matrix4().makeTranslation(0, o.h, 0);
       m.multiplyMatrices(base, tr1).multiply(yaw).multiply(rot).multiply(tr0);
-      this.box({ w: o.w + over * 2, h: t, d: L, r: t * 0.45, puff: t * 0.35, seg: 2, style: o.style, m });
+      this.box({ w: o.w + over * 2, h: t, d: L, r: t * 0.45, puff: t * 0.35, seg: this.far ? 1e3 : this.lean ? 3 : 2, style: o.style, m });
     }
     const gs = o.gable || o.style;
     for (const sx of [1, -1]) {
@@ -288,7 +320,8 @@ export class PlushBuilder {
     }
     if (o.ridge !== false) {
       const rm = new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().makeTranslation(0, o.h + 0.05, 0)).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2));
-      this.cyl({ r: t * 0.75, h: o.w + over * 2 + 0.1, rr: t * 0.5, n: 10, style: o.ridge || o.style, m: rm, capBottom: o.ridge || o.style });
+      // the ridge roll is straight, so lean builds give it no rows along its length
+      this.cyl({ r: t * 0.75, h: o.w + over * 2 + 0.1, rr: t * 0.5, n: this.lean ? 8 : 10, seg: this.lean ? 1e3 : undefined, style: o.ridge || o.style, m: rm, capBottom: o.ridge || o.style });
     }
     return this;
   }
@@ -306,11 +339,40 @@ export class PlushBuilder {
     return this;
   }
 
+  // Add another builder's geometry to this one.
+  append(b) {
+    const base = this.vcount;
+    for (const k of ['pos', 'nrm', 'col', 'st', 'pan', 'fab', 'pat', 'tint']) { const a = this[k], src = b[k]; for (let i = 0; i < src.length; i++) a.push(src[i]); }
+    for (let i = 0; i < b.idx.length; i++) this.idx.push(b.idx[i] + base);
+    return this;
+  }
+
+  // Largest half-size of the vertex bounds along any axis (metres).
+  halfExtent() {
+    const P = this.pos; let e = 0;
+    for (let k = 0; k < 3; k++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = k; i < P.length; i += 3) { const v = P[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi >= lo) e = Math.max(e, (hi - lo) / 2);
+    }
+    return e;
+  }
+
+  // Vertex colours go to the GPU as 8-bit sRGB (the plush shader decodes them; fabric.js VERT_COLOR).
+  _colors() {
+    const n = this.vcount, out = new Uint8Array(n * 4), c = this.col;
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) { const v = Math.min(1, Math.max(0, c[i * 3 + k])); out[i * 4 + k] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); }
+      out[i * 4 + 3] = 255;
+    }
+    return new THREE.BufferAttribute(out, 4, true);
+  }
+
   build(withTint = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('color', this._colors());
     g.setAttribute('aST', new THREE.Float32BufferAttribute(this.st, 2));
     g.setAttribute('aPanel', new THREE.Float32BufferAttribute(this.pan, 2));
     g.setAttribute('aFab', new THREE.Uint8BufferAttribute(this.fab, 4));
@@ -320,5 +382,55 @@ export class PlushBuilder {
     g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
+  }
+
+  // Town chunks: 40 bytes a vertex instead of 72. Positions are 16-bit, relative to a centre and scaled by
+  // `step` metres per unit (one step for every chunk, centres on the same grid, so neighbouring chunks
+  // meet exactly); the mesh carries the centre and scale. Normals 8-bit, colours 8-bit sRGB, panel sizes
+  // and pattern numbers half floats; panel coordinates stay full floats (roads use world metres).
+  // Returns { geo, center: [x, y, z], scale }.
+  buildPacked(step) {
+    const n = this.vcount, P = this.pos, scale = step * 32767;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const center = [0, 1, 2].map((k) => Math.round((lo[k] + hi[k]) / 2 / step) * step);
+    const pos = new Int16Array(n * 4), nrm = new Int8Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      const q = Math.round((P[i * 3 + k] - center[k]) / step);
+      if (q < -32767 || q > 32767) throw new Error('chunk too big for 16-bit positions');
+      pos[i * 4 + k] = q;
+      nrm[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, this.nrm[i * 3 + k])) * 127);
+    }
+    const pan = halves(this.pan), pat = halves(this.pat);
+    // Windows: the shader fits floor(panel size / bay) windows across and floor(height / floor height) up.
+    // Keep the count that full floats give, and keep the half-float ratio clear of a whole number so that
+    // no GPU's rounding tips it over (a nudge of one or two half-float steps in the panel size).
+    for (let i = 0; i < n; i++) {
+      if (this.fab[i * 4 + 1] !== PAT.WINDOWS) continue;
+      for (let k = 0; k < 2; k++) {
+        const P = this.pan[i * 2 + k], c = this.pat[i * 4 + k];
+        if (!(P > 0 && c > 0)) continue;
+        const want = Math.floor(Math.fround(Math.fround(P) / Math.fround(c)));
+        if (want < 1) continue;
+        const ch = THREE.DataUtils.fromHalfFloat(pat[i * 4 + k]);
+        let h = pan[i * 2 + k];
+        for (let t = 0; t < 8; t++) {
+          const r = THREE.DataUtils.fromHalfFloat(h) / ch;
+          if (r < want + 2e-4) h++; else if (r > want + 1 - 2e-4) h--; else break;
+        }
+        pan[i * 2 + k] = h;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 4, true));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+    g.setAttribute('color', this._colors());
+    g.setAttribute('aST', new THREE.Float32BufferAttribute(this.st, 2));
+    g.setAttribute('aPanel', new THREE.Float16BufferAttribute(pan, 2));
+    g.setAttribute('aFab', new THREE.Uint8BufferAttribute(this.fab, 4));
+    g.setAttribute('aPat', new THREE.Float16BufferAttribute(pat, 4));
+    g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    return { geo: g, center, scale };
   }
 }

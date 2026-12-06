@@ -4,6 +4,7 @@
 // here, what is solid, where are the roads).
 import * as THREE from 'three';
 import { PlushBuilder, style, TRS, col } from './plushgeo.js';
+import { Pieces, PieceSet, DualBuilder } from './plushchunks.js';
 import { FAB, PAT, SEAM, SHOP_NAMES } from './fabric.js';
 import { RNG, SpatialHash, clamp, hash2 } from './util.js';
 
@@ -23,6 +24,22 @@ const AWN = ['#e84a5f', '#2a9d8f', '#3d5a80', '#f2a541', '#6a4c93', '#43aa8b'];
 const WALL_FABS = [FAB.FELT, FAB.FELT, FAB.FLEECE, FAB.WEAVE, FAB.KNIT, FAB.TWILL, FAB.CORD];
 
 export const nodeKey = (i, j) => i * 64 + j;
+
+// Chunk meshes pick their index run just before each draw (see Town.build), or none at all when the chunk's
+// box is off screen (main pass) or outside the shadow box (shadow pass): three's own test uses the bounding
+// sphere, which is loose round a 120 m chunk. A start past the end makes three skip the draw.
+// Static town geometry lives on the GPU only: once a buffer is uploaded its CPU copy is dropped (about 20 MB
+// of JavaScript memory). Nothing reads it back (collision uses the town's own spatial hash); a lost WebGL
+// context reloads the page instead of re-uploading (render.js). geometry.userData.bytes keeps the size.
+function releaseAfterUpload(geo) {
+  let bytes = geo.index ? geo.index.array.byteLength : 0;
+  const drop = function () { this.array = null; };
+  for (const a of Object.values(geo.attributes)) { bytes += a.array.byteLength; a.onUpload(drop); }
+  if (geo.index) geo.index.onUpload(drop);
+  geo.userData.bytes = bytes;
+}
+function chunkRange() { const u = this.userData, c = u.chunk, r = c.lod ? u.lod1 : u.lod0; if (c.inView) this.geometry.setDrawRange(r[0], r[1]); else this.geometry.setDrawRange(1e9, 0); }
+function chunkShadowRange() { const u = this.userData, r = u.shadow; if (u.chunk.inShadow) this.geometry.setDrawRange(r[0], r[1]); else this.geometry.setDrawRange(1e9, 0); }
 
 export class Town {
   constructor(seed = 7) {
@@ -161,7 +178,12 @@ export class Town {
       const cx = Math.floor((x + EDGE + 60) / CHUNK), cz = Math.floor((z + EDGE + 60) / CHUNK);
       const k = cx * 100 + cz;
       let c = chunks.get(k);
-      if (!c) { c = { ground: new PlushBuilder(), solid: new PlushBuilder() }; c.solid.groundY = CURB; chunks.set(k, c); }
+      if (!c) {
+        // every shape is sewn twice: the full chunk and its far-detail copy (plushchunks.js)
+        c = { key: k, ground: new DualBuilder(), solid: new DualBuilder(CURB), pieces: [], lod: 0, mesh: null };
+        c.ground.chunk = c.solid.chunk = c;
+        chunks.set(k, c);
+      }
       return c;
     };
     this._get = get;
@@ -171,16 +193,45 @@ export class Town {
     this.buildOutskirts(get);
     this.buildSignals(get);
     this.buildRamps(get);
+    // One mesh per chunk holding both levels of detail; its index runs are ground0, solid0, solid1, ground1.
+    // The main pass draws ground0 + solid0 (LOD0) or solid1 + ground1 (LOD1); the shadow pass always draws
+    // solid1, the far-detail buildings, as the shadow casters (the ground casts none).
     this.meshes = [];
+    const sewn = [];
+    let ext = 0;
     for (const c of chunks.values()) {
-      for (const [kind, b] of [['ground', c.ground], ['solid', c.solid]]) {
-        if (!b.vcount) continue;
-        const m = new THREE.Mesh(b.build(), mat);
-        m.receiveShadow = true; m.castShadow = kind === 'solid';
-        m.matrixAutoUpdate = false; m.updateMatrix();
-        scene.add(m); this.meshes.push(m);
-      }
+      const all = new PlushBuilder();
+      const g0 = c.ground.lod0, s0 = c.solid.lod0, s1 = c.solid.lod1, g1 = c.ground.lod1;
+      all.append(g0); all.append(s0); const iS0 = all.idx.length;
+      all.append(s1); const iS1 = all.idx.length;
+      all.append(g1); const iEnd = all.idx.length;
+      const verts = [g0.vcount + s0.vcount, s1.vcount + g1.vcount, s1.vcount]; // LOD0, LOD1, shadow casters
+      c.ground = c.solid = null; // the builders' arrays are no longer needed
+      if (!iEnd) { c.box = new THREE.Box3(); continue; }
+      ext = Math.max(ext, all.halfExtent());
+      sewn.push({ c, all, iS0, iS1, iEnd, verts });
     }
+    // 16-bit positions on one grid for the whole town (PlushBuilder.buildPacked): the biggest chunk sets the
+    // step, and every chunk's centre sits on the grid, so neighbouring chunks share their grid points.
+    const step = (ext + 1) / 32767;
+    for (const { c, all, iS0, iS1, iEnd, verts } of sewn) {
+      const { geo, center, scale } = all.buildPacked(step);
+      releaseAfterUpload(geo);
+      const m = new THREE.Mesh(geo, mat);
+      m.name = 'chunk';
+      m.receiveShadow = true; m.castShadow = iS1 > iS0;
+      m.position.set(center[0], center[1], center[2]); m.scale.setScalar(scale);
+      m.matrixAutoUpdate = false; m.updateMatrix();
+      m.userData = { chunk: c, lod0: [0, iS0], lod1: [iS0, iEnd - iS0], shadow: [iS0, iS1 - iS0], verts, tris: [iS0 / 3, (iEnd - iS0) / 3] };
+      m.onBeforeRender = chunkRange; m.onBeforeShadow = chunkShadowRange;
+      scene.add(m); this.meshes.push(m); c.mesh = m;
+      c.box = geo.boundingBox.clone().applyMatrix4(m.matrix);
+      for (const p of c.pieces) c.box.expandByPoint(new THREE.Vector3(p.m[12], p.m[13], p.m[14]));
+      c.box.expandByScalar(4);
+    }
+    this.chunks = [...chunks.values()];
+    this.pieces = new PieceSet(scene, mat.userData.tinted || mat, this.chunks);
+    this.pieces.fill(this.chunks);
     this.buildAnimated(scene, mat);
     return this;
   }
@@ -350,32 +401,32 @@ export class Town {
     }
   }
 
+  // Trees are instanced near the camera (plushchunks.js); the chunk keeps where each one stands.
+  // The random numbers are drawn in the same order as when trees were sewn into the chunks.
   tree(S, x, z, rng, kind) {
     kind = kind || (rng.chance(0.25) ? 'pine' : 'pom');
-    const trunk = style({ color: '#8a5a3c', fab: FAB.CORD, seam: SEAM.CREASE });
+    const list = S.chunk.pieces;
     if (kind === 'pine') {
       const h = rng.range(6, 8.5);
-      S.cyl({ r: 0.35, h: 1.6, rr: 0.1, n: 8, style: trunk, m: TRS(x, CURB + 0.8, z) });
       const g = rng.pick(['#3f8f5a', '#4c9a63', '#2f7d55']);
-      for (let k = 0; k < 3; k++) {
-        const r = (1 - k * 0.26) * 2.4, y = CURB + 1.5 + k * 1.5;
-        S.sphere({ r, sy: 0.75, w: 9, h: 5, topOnly: false, style: style({ color: g, fab: FAB.KNIT, seam: SEAM.NONE, scale: 0.7 }), m: TRS(x, y + r * 0.4, z, rng.range(0, 6)) });
-      }
-      S.sphere({ r: 0.35, w: 8, h: 5, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(x, CURB + 1.5 + 3 * 1.5 + 0.6, z) });
+      const yaws = [rng.range(0, 6), rng.range(0, 6), rng.range(0, 6)];
+      Pieces.pine(list, S.lod1, x, z, g, yaws);
       this.addCircle(x, z, 0.6, h, 'tree');
       this.ao.push({ cx: x, cz: z, r: 2.2 });
       return;
     }
     const h = rng.range(3.2, 4.6);
-    S.cyl({ r: 0.38, h, rr: 0.12, n: 7, style: trunk, m: TRS(x, CURB + h / 2, z) });
     const g = rng.pick(['#5fb85a', '#6cc25e', '#4ea84a', '#88c057', '#7cc46e']);
     const R = rng.range(2.0, 2.8);
-    S.sphere({ r: R, w: 11, h: 7, style: style({ color: g, fab: FAB.TERRY, seam: SEAM.NONE, scale: 0.75 }), m: TRS(x, CURB + h + R * 0.6, z) });
-    if (rng.chance(0.6)) S.sphere({ r: R * 0.65, w: 8, h: 5, style: style({ color: g, fab: FAB.TERRY, seam: SEAM.NONE, scale: 0.75 }), m: TRS(x + rng.range(-1.2, 1.2), CURB + h + R * 1.3, z + rng.range(-1.2, 1.2)) });
+    let top = null;
+    if (rng.chance(0.6)) { const tx = x + rng.range(-1.2, 1.2); top = [tx, z + rng.range(-1.2, 1.2)]; }
+    const apples = [];
     if (rng.chance(0.3)) for (let k = 0; k < 4; k++) { // felt apples / blossoms
       const a = rng.range(0, 6.28), e = rng.range(-0.3, 0.9);
-      S.sphere({ r: 0.24, w: 5, h: 3, style: style({ color: rng.pick(['#e84a5f', '#ffd166', '#f7a1c4']), fab: FAB.FELT, seam: SEAM.NONE }), m: TRS(x + Math.cos(a) * Math.cos(e) * R, CURB + h + R * 0.6 + Math.sin(e) * R, z + Math.sin(a) * Math.cos(e) * R) });
+      const c = rng.pick(['#e84a5f', '#ffd166', '#f7a1c4']);
+      apples.push([x + Math.cos(a) * Math.cos(e) * R, CURB + h + R * 0.6 + Math.sin(e) * R, z + Math.sin(a) * Math.cos(e) * R, c]);
     }
+    Pieces.pom(list, S.lod1, x, z, h, g, R, top, apples);
     this.addCircle(x, z, 0.7, h + R, 'tree');
     this.ao.push({ cx: x, cz: z, r: R * 0.9 });
   }
@@ -657,19 +708,9 @@ export class Town {
   buildSignals(get) {
     for (const n of this.nodes.values()) {
       if (n.deg < 3) continue;
-      const C = get(n.x, n.z);
       const px = n.x + HR + 1.4, pz = n.z + HR + 1.4;
-      const pole = style({ color: '#3a3f55', fab: FAB.CORD, seam: SEAM.NONE });
-      C.solid.cyl({ r: 0.18, h: 4.6, rr: 0.06, n: 8, style: pole, m: TRS(px, CURB + 2.3, pz) });
-      C.solid.box({ w: 1.0, h: 2.4, d: 1.0, r: 0.25, puff: 0.08, seg: 2, style: style({ color: '#f2c14e', fab: FAB.FELT, seam: SEAM.STITCHED }), m: TRS(px, CURB + 5.4, pz) });
-      // bulbs: east-west traffic looks at the +x/-x faces, north-south at +z/-z
-      for (const [fx, fz, axis] of [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]]) {
-        for (let k = 0; k < 3; k++) {
-          const y = CURB + 6.15 - k * 0.72;
-          const m = TRS(px + fx * 0.52, y, pz + fz * 0.52, Math.atan2(fx, fz), Math.PI / 2);
-          C.solid.cyl({ r: 0.26, h: 0.12, rr: 0, n: 8, style: style({ color: '#ffffff', fab: FAB.VINYL, pat: PAT.SIGNAL, pp: [axis, k, n.phase, 0], seam: SEAM.NONE }), cap: style({ color: '#ffffff', fab: FAB.VINYL, pat: PAT.SIGNAL, pp: [axis, k, n.phase, 0], seam: SEAM.NONE }), m });
-        }
-      }
+      const C = get(n.x, n.z);
+      Pieces.signal(C.pieces, C.solid.lod1, px, pz, n.phase); // instanced near the camera (plushchunks.js)
       this.addCircle(px, pz, 0.35, 6, 'pole');
     }
   }
@@ -742,23 +783,30 @@ export class Town {
     this.animObjs = [];
     for (const a of this.anim) {
       if (a.type !== 'wheel') continue;
-      const b = new PlushBuilder();
-      const rim = style({ color: '#e84a5f', fab: FAB.FELT, seam: SEAM.STITCHED });
-      for (const sz of [-1.6, 1.6]) {
-        b.geometry(new THREE.TorusGeometry(a.r, 0.35, 8, 48), rim, TRS(0, 0, sz), 6);
+      // the wheel, and a far-detail copy shown beyond the level's LOD0 radius (updateLOD)
+      const sew = (far) => {
+        const b = new PlushBuilder();
+        if (far) b.lean = b.far = true;
+        const rim = style({ color: '#e84a5f', fab: FAB.FELT, seam: SEAM.STITCHED });
+        for (const sz of [-1.6, 1.6]) {
+          b.geometry(new THREE.TorusGeometry(a.r, 0.35, far ? 5 : 8, far ? 24 : 48), rim, TRS(0, 0, sz), 6);
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            b.box({ w: 0.28, h: a.r, d: 0.28, r: 0.1, puff: 0, seg: 6, style: style({ color: '#fff3dc', fab: FAB.CORD, seam: SEAM.NONE }), m: TRS(0, 0, sz, 0, 0, ang).multiply(TRS(0, a.r / 2, 0)) });
+          }
+        }
         for (let k = 0; k < 12; k++) {
           const ang = (k / 12) * Math.PI * 2;
-          b.box({ w: 0.28, h: a.r, d: 0.28, r: 0.1, puff: 0, seg: 6, style: style({ color: '#fff3dc', fab: FAB.CORD, seam: SEAM.NONE }), m: TRS(0, 0, sz, 0, 0, ang).multiply(TRS(0, a.r / 2, 0)) });
+          b.sphere({ r: 0.45, w: 8, h: 5, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(Math.sin(ang) * a.r, Math.cos(ang) * a.r, 1.9) });
+          b.sphere({ r: 0.45, w: 8, h: 5, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(Math.sin(ang) * a.r, Math.cos(ang) * a.r, -1.9) });
         }
-      }
-      for (let k = 0; k < 12; k++) {
-        const ang = (k / 12) * Math.PI * 2;
-        b.sphere({ r: 0.45, w: 8, h: 5, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(Math.sin(ang) * a.r, Math.cos(ang) * a.r, 1.9) });
-        b.sphere({ r: 0.45, w: 8, h: 5, style: style({ color: '#f2c14e', fab: FAB.TERRY, seam: SEAM.NONE }), m: TRS(Math.sin(ang) * a.r, Math.cos(ang) * a.r, -1.9) });
-      }
-      const wheel = new THREE.Mesh(b.build(), mat);
-      wheel.position.set(a.x, a.y, a.z); wheel.castShadow = true;
-      scene.add(wheel);
+        const w = new THREE.Mesh(b.build(), mat);
+        w.position.set(a.x, a.y, a.z); w.castShadow = true;
+        scene.add(w);
+        return w;
+      };
+      const wheel = sew(false), wheelFar = sew(true);
+      wheelFar.visible = false;
       // gondolas stay level as the wheel turns
       const gb = new PlushBuilder();
       gb.box({ w: 2.2, h: 1.6, d: 2.0, r: 0.4, puff: 0.15, seg: 1, style: style({ color: '#ffffff', fab: FAB.FLEECE, seam: SEAM.STITCHED, tint: 1 }), m: TRS(0, -1.4, 0) });
@@ -767,14 +815,14 @@ export class Town {
       const cols = ['#e84a5f', '#2a9d8f', '#f2c14e', '#6a4c93', '#7fc8f0', '#f4978e'];
       for (let k = 0; k < 12; k++) gMesh.setColorAt(k, new THREE.Color(cols[k % cols.length]));
       gMesh.castShadow = true; scene.add(gMesh);
-      this.animObjs.push({ a, wheel, gMesh, m4: new THREE.Matrix4() });
+      this.animObjs.push({ a, wheel, wheelFar, gMesh, m4: new THREE.Matrix4() });
     }
   }
 
   update(dt, t) {
     for (const o of this.animObjs || []) {
       const ang = t * 0.12;
-      o.wheel.rotation.z = ang;
+      o.wheel.rotation.z = ang; o.wheelFar.rotation.z = ang;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2 + ang;
         // the wheel turns about z: a spoke at angle a (from +y) ends at (-sin a, cos a)
@@ -783,6 +831,30 @@ export class Town {
       }
       o.gMesh.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  // Level of detail per chunk: the full chunk (and its instanced trees and traffic lights) within r0 metres
+  // of the camera or inside the shadow box round the focus (half-size span); the far-detail copy beyond,
+  // with 10 m of hysteresis. Returns true when the set changed.
+  updateLOD(cam, focus, r0, span, cull) {
+    if (!this.chunks) return false;
+    let changed = false;
+    const near = [];
+    for (const c of this.chunks) {
+      const b = c.box;
+      c.inView = !cull || cull.viewBox(b); c.inShadow = !cull || cull.shadowBox(b);
+      const dc = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z));
+      const df = Math.hypot(Math.max(b.min.x - focus.x, 0, focus.x - b.max.x), Math.max(b.min.z - focus.z, 0, focus.z - b.max.z));
+      const lod = dc < r0 + (c.lod === 0 ? 10 : 0) || df < span ? 0 : 1;
+      if (lod !== c.lod) { c.lod = lod; changed = true; }
+      if (c.lod === 0) near.push(c);
+    }
+    if (changed) this.pieces.fill(near);
+    for (const o of this.animObjs || []) {
+      const d = Math.hypot(o.a.x - cam.x, o.a.z - cam.z), far = d > r0 + (o.wheel.visible ? 10 : 0);
+      o.wheel.visible = !far; o.wheelFar.visible = far;
+    }
+    return changed;
   }
 
   // Baked contact shadows: a top-down map darkened round everything that stands on the ground.

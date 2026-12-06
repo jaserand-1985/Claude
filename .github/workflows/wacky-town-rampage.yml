@@ -32,16 +32,30 @@ jobs:
           # the default list includes the retired 'tools' package, which makes sdkmanager fail
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
+      - name: Stamp the build (shown in Settings and in the bench results)
+        run: git rev-parse --short=7 HEAD > www/build.txt
+
+      # Graphics test builds install beside the main game (their own app id and name), so the two can be
+      # compared on the same phone and the main game's saved progress stays put.
+      - name: Graphics test builds get their own app id
+        if: startsWith(github.ref_name, 'claude/wacky-graphics')
+        run: |
+          sed -i 's/applicationId "com.wackytown.rampage"/applicationId "com.wackytown.rampage.gfxtest"/' android/app/build.gradle
+          sed -i 's|<string name="app_name">Wacky Town</string>|<string name="app_name">Wacky Test</string>|' android/app/src/main/res/values/strings.xml
+          grep -q 'com.wackytown.rampage.gfxtest' android/app/build.gradle
+
       - name: Install Capacitor and copy the game into the Android project
         run: |
           npm install --no-audit --no-fund
           npx cap sync android
 
+      # Maven Central answers busy shared runners with "429 Too Many Requests"; the init script reads it
+      # through Google's public mirror of Maven Central instead (see tools/central-mirror.gradle).
       - name: Build debug APK
         working-directory: wacky-town-rampage/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --init-script ../tools/central-mirror.gradle
           cp app/build/outputs/apk/debug/app-debug.apk ../WackyTownRampage.apk
 
       - name: Upload APK as a build artifact

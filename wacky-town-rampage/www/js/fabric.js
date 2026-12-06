@@ -257,8 +257,30 @@ export const PLUSH_UNIFORMS = {
   uTime: { value: 0 },
   uDetail: { value: 1 },
   uAOMap: { value: null },
-  uAOXform: { value: new THREE.Vector4(0, 0, 0, 0) }
+  uAOXform: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uSunShadow: { value: null },                       // the sun's shadow depth, compared in hardware (render.js)
+  uShadowTaps: { value: new THREE.Vector2(1.1, 0.35) } // shadow filter tap offsets in texels, per tier
 };
+
+// The sun's shadow filter: four taps on a rotated grid, each one a hardware 2x2 compare-and-blend of the
+// depth texture. Offsets (a, b) = (1.1, 0.35) texels give about the softness of three's PCFSoftShadowMap
+// (16 taps, High today) and (0.8, 0.27) its 17-tap PCF (Medium and Low). It replaces three's PCF branch, so
+// the renderer runs PCFShadowMap (PCFSoftShadowMap is gone from three in r186). The sun is the only light
+// that casts shadows, so its map is the one read.
+const PCF_BRANCH = '#if defined( SHADOWMAP_TYPE_PCF )';
+const SHADOW_PARS = (() => {
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const a = src.indexOf(PCF_BRANCH), b = src.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', a);
+  if (a < 0 || b < 0) throw new Error('three shadow chunk changed: update fabric.js SHADOW_PARS');
+  return '#ifdef USE_SHADOWMAP\nuniform highp sampler2DShadow uSunShadow;\nuniform vec2 uShadowTaps;\n#endif\n' + src.slice(0, a) + /* glsl */`${PCF_BRANCH}
+      vec2 ta = uShadowTaps / shadowMapSize;
+      shadow = 0.25 * (
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( -ta.x, -ta.y ), shadowCoord.z ) ) +
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( ta.y, -ta.x ), shadowCoord.z ) ) +
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( ta.x, ta.y ), shadowCoord.z ) ) +
+        texture( uSunShadow, vec3( shadowCoord.xy + vec2( -ta.y, ta.x ), shadowCoord.z ) ) );
+    ` + src.slice(b);
+})();
 
 const VERT_DECL = /* glsl */`
 attribute vec2 aST;
@@ -273,20 +295,32 @@ varying vec3 vWPos;
 flat varying vec2 vPanel;
 flat varying vec4 vFab;
 flat varying vec4 vPat;
+vec3 plushSRGB(vec3 c) { return mix(pow(c * 0.9478672986 + 0.0521327014, vec3(2.4)), c * 0.0773993808, vec3(lessThanEqual(c, vec3(0.04045)))); }
 `;
+// Vertex colours arrive as 8-bit sRGB with alpha (PlushBuilder.build), which three declares as a vec4
+// (USE_COLOR_ALPHA); older float colours (vec3, linear) still work.
 const VERT_COLOR = /* glsl */`
-vColor = vec3(1.0);
-#ifdef USE_COLOR
-  vColor *= color;
-#endif
-#ifdef USE_INSTANCING_COLOR
-  #ifdef PLUSH_TINT
-    vColor *= mix(vec3(1.0), instanceColor.rgb, aTint);
-  #else
-    vColor *= instanceColor.rgb;
+#if defined( USE_COLOR_ALPHA )
+  vColor = vec4(plushSRGB(color.rgb), 1.0);
+#else
+  vColor = vec3(1.0);
+  #ifdef USE_COLOR
+    vColor *= color;
   #endif
 #endif
 vST = aST; vPanel = aPanel; vFab = aFab; vPat = aPat;
+#ifdef USE_INSTANCING_COLOR
+  #ifdef PLUSH_TINT
+    // aTint is 1 where the instance colour applies. Instanced town pieces (trees) add 2: they are scaled
+    // per instance, so their panel coordinates scale with them, and they darken near the ground below.
+    vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, aTint > 1.5 ? aTint - 2.0 : aTint);
+    if (aTint > 1.5) { vec2 isc = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); vST *= isc; vPanel *= isc; }
+    // instanced traffic lights: each junction's phase rides in the instance colour
+    if (aFab.y == 15.0) vPat.z += instanceColor.r * 18.0;
+  #else
+    vColor.rgb *= instanceColor.rgb;
+  #endif
+#endif
 `;
 const VERT_WPOS = /* glsl */`
 #include <worldpos_vertex>
@@ -296,6 +330,10 @@ const VERT_WPOS = /* glsl */`
     wp4 = instanceMatrix * wp4;
   #endif
   vWPos = (modelMatrix * wp4).xyz;
+  #if defined( USE_INSTANCING ) && defined( PLUSH_TINT )
+    // contact darkening near the pavement (as PlushBuilder bakes it for town geometry; CURB = 0.25)
+    if (aTint > 1.5) vColor.rgb *= 0.62 + 0.38 * clamp((vWPos.y - 0.25) / 1.4, 0.0, 1.0);
+  #endif
 }
 `;
 
@@ -648,6 +686,7 @@ export function createPlushMaterial(opts = {}) {
       .replace('#include <worldpos_vertex>', VERT_WPOS);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
+      .replace('#include <shadowmap_pars_fragment>', SHADOW_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_MAIN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = plushRough;')
       .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
