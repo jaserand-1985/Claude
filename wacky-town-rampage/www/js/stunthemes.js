@@ -239,5 +239,14 @@ export function drawProp(b, p, look) {
 
 // the ground of a themed park: the whole mat in the theme's stuff, out to the far edge of the fog
 export function drawGround(b, look, x0, z0, x1, z1) {
-  b.flat({ x0, z0, x1, z1, y: 0, seg: 100, st: 'world', style: look.ground });
+  b.flat({ x0, z0, x1, z1, y: 0, seg: 100, st: 'world', style: look.ground, jit: patchTint });
 }
+// soft lighter and darker patches over the mat (big ones a few hundred metres across, and a little grain), the same everywhere
+function hash2(i, j) { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function patchTint(x, z) { return 0.86 + 0.26 * vnoise(x * 0.0045, z * 0.0045) + 0.06 * vnoise(x * 0.04 + 17.1, z * 0.04 - 9.3); }
