@@ -13,13 +13,29 @@ import { PLUSH_UNIFORMS } from './fabric.js';
 // The sky sits on the far plane and draws after everything opaque, so only the pixels it shows get shaded.
 const SKY_VERT = 'varying vec3 vP; void main(){ vP = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }';
 const SKY_FRAG = /* glsl */`
-uniform vec3 top, mid, hor, ground, sunDir, sunCol; uniform float night;
+uniform vec3 top, mid, hor, ground, sunDir, sunCol; uniform float night, clouds;
 varying vec3 vP;
+float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float cloudFbm(vec2 p){
+  float v = 0.0, a = 0.5;
+  for (int k = 0; k < 4; k++) { v += a * vnoise(p); p = p * 2.03 + vec2(3.1, 1.7); a *= 0.5; }
+  return v;
+}
 void main(){
   vec3 d = normalize(vP); float h = d.y;
   vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, h));
   c = mix(c, top, smoothstep(0.22, 0.85, h));
   c = mix(c, ground, smoothstep(0.0, -0.12, h));
+  // soft cloud banks: a noise layer on the dome, thinning toward the horizon
+  if (clouds > 0.0 && h > 0.0) {
+    float n = cloudFbm(d.xz / (h + 0.1) * 1.1);
+    float cover = smoothstep(0.46 - 0.1 * clouds, 0.72, n) * clouds * smoothstep(0.02, 0.3, h);
+    c = mix(c, vec3(1.0, 0.985, 0.96) * (0.9 + 0.1 * n), cover * 0.9);
+  }
   float s = max(dot(d, sunDir), 0.0);
   c += sunCol * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.12);
   // a few twinkly felt stars at night
@@ -69,7 +85,7 @@ export class Gfx {
     // sky dome
     this.skyU = {
       top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
-      sunDir: { value: this.sunDir }, sunCol: { value: new THREE.Color() }, night: { value: 0 }
+      sunDir: { value: this.sunDir }, sunCol: { value: new THREE.Color() }, night: { value: 0 }, clouds: { value: 0 }
     };
     const skyMat = new THREE.ShaderMaterial({ uniforms: this.skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 16), skyMat);
@@ -84,13 +100,19 @@ export class Gfx {
     this.resize();
   }
 
-  // a themed stunt park's own sky and haze, over the day's (null, or any time but day, gives the time of day's back)
+  // a themed stunt park's own sky, clouds and haze, over the day's (null, or any time but day, gives the time of day's back)
   setSkyTint(tint) {
     const T = TIME_OF_DAY[this.tod] || TIME_OF_DAY.day;
-    const S = tint && this.tod === 'day' ? { ...T, ...tint } : T;
-    const U = this.skyU;
-    U.top.value.set(S.top); U.mid.value.set(S.mid); U.hor.value.set(S.hor);
+    const park = !!tint && this.tod === 'day';
+    const S = park ? { ...T, ...tint } : T;
+    const U = this.skyU, TI = TIERS[this.quality] || TIERS.medium;
+    U.top.value.set(S.top); U.mid.value.set(S.mid); U.hor.value.set(S.hor); U.ground.value.set(S.ground);
+    U.night.value = S.night || 0;
+    // clouds are left off on the low setting; a park's haze starts later, so its hills show past the road
+    U.clouds.value = park && this.quality !== 'low' ? S.clouds || 0 : 0;
     this.scene.fog.color.set(S.fog);
+    const fog = park && TI.parkFog ? TI.parkFog : TI.fog;
+    this.scene.fog.near = fog[0]; this.scene.fog.far = fog[1];
   }
 
   setTimeOfDay(name) {
@@ -98,7 +120,7 @@ export class Gfx {
     this.tod = name;
     const U = this.skyU;
     U.top.value.set(T.top); U.mid.value.set(T.mid); U.hor.value.set(T.hor); U.ground.value.set(T.ground);
-    U.sunCol.value.set(T.sun); U.night.value = T.night;
+    U.sunCol.value.set(T.sun); U.night.value = T.night; U.clouds.value = 0;
     this.sunDir.set(...T.sunDir).normalize();
     this.sun.color.set(T.sun); this.sun.intensity = T.sunI;
     this.hemi.color.set(T.hemiSky); this.hemi.groundColor.set(T.hemiGround); this.hemi.intensity = T.hemiI;

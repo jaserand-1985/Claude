@@ -15,62 +15,64 @@ export const THEME_LOOK = {
     ground: M('#a6dc8c', FAB.FELT, PAT.NONE, [0, 0, 0, 0], 3), hill: 'dome', hillSt: M('#7cc16a', FAB.KNIT, PAT.NONE, [0, 0, 0, 0], 3),
     rock: M('#c9b89a', FAB.FELT, PAT.BRICKS, [2.2, 1.1, 0.4, 0]), building: M('#f2e2c4', FAB.FELT, PAT.WINDOWS, [2.6, 2.6, 0.45, 0.5]),
     body: M('#f7e7c1', FAB.FELT, PAT.WINDOWS, [2.4, 2.6, 0.45, 0.5]), roof: M('#c95b4a', FAB.FELT, PAT.SHINGLES, [0.8, 0.8, 0.4, 0]),
-    leaf: M('#4caf50', FAB.KNIT), trunk: M('#8d6e63', FAB.FELT), metal: M('#cfd2dc', FAB.VINYL), accent: M('#ffd166', FAB.VINYL)
+    leaf: M('#4caf50', FAB.KNIT), trunk: M('#8d6e63', FAB.FELT), metal: M('#cfd2dc', FAB.VINYL), accent: M('#ffd166', FAB.VINYL),
+    sky: { clouds: 1 }
   },
   forest: {
     ground: M('#4e8c3a', FAB.KNIT, PAT.NONE, [0, 0, 0, 0], 3), hill: 'dome', hillSt: M('#2f6b34', FAB.KNIT, PAT.NONE, [0, 0, 0, 0], 3),
     rock: M('#6d7a5a', FAB.FELT, PAT.BRICKS, [2.6, 1.3, 0.4, 0]), building: M('#8e9396', FAB.FELT, PAT.BRICKS, [2.6, 1.3, 0.4, 0]),
     body: M('#8a5a3c', FAB.FELT, PAT.STRIPES, [0.9, 0.55, 0.36, 0.2]), roof: M('#3e3a46', FAB.FELT, PAT.SHINGLES, [0.8, 0.8, 0.4, 0]),
     leaf: M('#24582c', FAB.KNIT), trunk: M('#5b3b24', FAB.FELT), metal: M('#cfd2dc', FAB.VINYL), accent: M('#e84a5f', FAB.VINYL),
-    sky: { top: '#4f94c9', mid: '#a9d6e6', hor: '#e9f6dc', fog: '#d6eed2' }
+    sky: { top: '#4f94c9', mid: '#a9d6e6', hor: '#e9f6dc', fog: '#d6eed2', clouds: 1 }
   },
   desert: {
     ground: M('#e9c46a', FAB.BURLAP, PAT.NONE, [0, 0, 0, 0], 2.5), hill: 'dome', hillSt: M('#f4d58d', FAB.BURLAP, PAT.NONE, [0, 0, 0, 0], 2.5),
     rock: M('#c8763c', FAB.FELT, PAT.BRICKS, [3.0, 1.5, 0.3, 0]), building: M('#e4b07a', FAB.BURLAP, PAT.WINDOWS, [2.8, 3.0, 0.4, 0.4]),
     body: M('#e0a86a', FAB.BURLAP, PAT.WINDOWS, [2.8, 3.0, 0.4, 0.4]), roof: M('#b5653a', FAB.FELT, PAT.SHINGLES, [0.8, 0.8, 0.4, 0]),
     leaf: M('#5fa35a', FAB.VINYL), trunk: M('#b98b5a', FAB.FELT), metal: M('#cfd2dc', FAB.VINYL), accent: M('#2a9d8f', FAB.VINYL),
-    sky: { top: '#3f86d0', mid: '#94c9ec', hor: '#f8dca2', fog: '#f1d9a8' }
+    sky: { top: '#3f86d0', mid: '#94c9ec', hor: '#f8dca2', fog: '#f1d9a8', clouds: 1 }
   },
   city: {
     ground: M('#4a4f5c', FAB.TWILL, PAT.COBBLE, [0, 0, 0, 0], 3), hill: 'dome', hillSt: M('#7b8190', FAB.FELT, PAT.NONE, [0, 0, 0, 0], 3),
     rock: M('#8a8f9c', FAB.FELT, PAT.BRICKS, [3.4, 1.7, 0.4, 0]), building: M('#9fb3c8', FAB.VINYL, PAT.WINDOWS, [2.2, 2.4, 0.5, 0.55]),
     body: M('#cfd8e3', FAB.VINYL, PAT.WINDOWS, [2.2, 2.4, 0.5, 0.55]), roof: M('#33384a', FAB.TWILL),
     leaf: M('#5fa35a', FAB.KNIT), trunk: M('#5b5f6b', FAB.VINYL), metal: M('#b4bcc8', FAB.VINYL), accent: M('#ffe066', FAB.VINYL),
-    sky: { top: '#2f3b5c', mid: '#6b7b98', hor: '#b7c0d0', fog: '#a2adbf' }
+    sky: { top: '#2f3b5c', mid: '#6b7b98', hor: '#b7c0d0', fog: '#a2adbf', clouds: 0.6 }
   },
   space: {
-    ground: M('#1d1f3d', FAB.VINYL, PAT.DOTS, [9, 0.35, 0, 0], 2), hill: 'dome', hillSt: M('#5d607a', FAB.FELT, PAT.NONE, [0, 0, 0, 0], 2),
+    ground: M('#4a4f86', FAB.VINYL, PAT.DOTS, [9, 0.35, 0, 0], 2), hill: 'dome', hillSt: M('#8e92bd', FAB.FELT, PAT.NONE, [0, 0, 0, 0], 2),
     rock: M('#6c6f85', FAB.FELT, PAT.BRICKS, [3.0, 1.5, 0.4, 0]), building: M('#8fa6c8', FAB.VINYL, PAT.WINDOWS, [2.0, 2.2, 0.5, 0.5]),
     body: M('#c7d3e6', FAB.VINYL, PAT.WINDOWS, [2.0, 2.2, 0.5, 0.5]), roof: M('#6c6f85', FAB.VINYL),
     leaf: M('#9d4edd', FAB.SATIN), trunk: M('#6c6f85', FAB.VINYL), metal: M('#dfe6f0', FAB.VINYL), accent: M('#7fffd4', FAB.VINYL),
-    sky: { top: '#070818', mid: '#171a40', hor: '#2c3266', fog: '#1d2148' }
+    sky: { top: '#3150b0', mid: '#5a6fd0', hor: '#b49ae8', ground: '#2a2f62', fog: '#8a86d6', night: 0.85 }
   },
   snow: {
     ground: M('#f5fbff', FAB.WEAVE, PAT.QUILT, [14, 0, 0, 0], 4), hill: 'peak', hillSt: M('#ffffff', FAB.WEAVE, PAT.NONE, [0, 0, 0, 0], 4),
     rock: M('#eef6fb', FAB.WEAVE, PAT.NONE, [0, 0, 0, 0], 4), building: M('#bfe3f5', FAB.VINYL, PAT.WINDOWS, [2.4, 2.6, 0.45, 0.5]),
     body: M('#e7f3fb', FAB.WEAVE, PAT.WINDOWS, [2.4, 2.6, 0.45, 0.5]), roof: M('#2b6cb0', FAB.FELT, PAT.SHINGLES, [0.8, 0.8, 0.4, 0]),
     leaf: M('#2e7d5b', FAB.KNIT), trunk: M('#7b5233', FAB.FELT), metal: M('#dfe6f0', FAB.VINYL), accent: M('#e84a5f', FAB.VINYL),
-    sky: { top: '#7db2e4', mid: '#c2e0f6', hor: '#f3f9ff', fog: '#e4f1fb' }
+    sky: { top: '#7db2e4', mid: '#c2e0f6', hor: '#f3f9ff', fog: '#e4f1fb', clouds: 1 }
   },
   beach: {
     ground: M('#f1dca7', FAB.BURLAP, PAT.NONE, [0, 0, 0, 0], 2.5), hill: 'dome', hillSt: M('#f4e1b0', FAB.BURLAP, PAT.NONE, [0, 0, 0, 0], 2.5),
     rock: M('#c9a27a', FAB.FELT, PAT.BRICKS, [3.2, 1.6, 0.35, 0]), building: M('#fdf6ec', FAB.FELT, PAT.WINDOWS, [2.6, 2.8, 0.42, 0.45]),
     body: M('#fdf6ec', FAB.FELT, PAT.WINDOWS, [2.6, 2.8, 0.42, 0.45]), roof: M('#e8772e', FAB.FELT, PAT.SHINGLES, [0.8, 0.8, 0.4, 0]),
     leaf: M('#3c9d5a', FAB.KNIT), trunk: M('#8d6e63', FAB.FELT), metal: M('#ffffff', FAB.VINYL), accent: M('#ff8a3d', FAB.VINYL),
-    sky: { top: '#2a8ee0', mid: '#7ccfff', hor: '#fff1d0', fog: '#dcf2ff' }
+    sky: { top: '#2a8ee0', mid: '#7ccfff', hor: '#fff1d0', fog: '#dcf2ff', clouds: 1 }
   },
   stadium: {
     ground: M('#2f8f3f', FAB.KNIT, PAT.STRIPES, [6, 0.36, 0.7, 0.3], 2), hill: 'dome', hillSt: M('#3f9f4f', FAB.KNIT, PAT.NONE, [0, 0, 0, 0], 2),
     rock: M('#8d98a6', FAB.FELT, PAT.BRICKS, [3.0, 1.5, 0.4, 0]), building: M('#9aa5b3', FAB.FELT, PAT.STRIPES, [1.1, 0.3, 0.35, 0.5]),
     body: M('#eef1f5', FAB.FELT, PAT.STRIPES, [1.1, 0.25, 0.4, 0.6]), roof: M('#5c6675', FAB.VINYL),
-    leaf: M('#2f8f3f', FAB.KNIT), trunk: M('#6c7480', FAB.VINYL), metal: M('#b4bcc8', FAB.VINYL), accent: M('#ffd166', FAB.VINYL)
+    leaf: M('#2f8f3f', FAB.KNIT), trunk: M('#6c7480', FAB.VINYL), metal: M('#b4bcc8', FAB.VINYL), accent: M('#ffd166', FAB.VINYL),
+    sky: { clouds: 1 }
   },
   canyon: {
     ground: M('#d9895a', FAB.BURLAP, PAT.NONE, [0, 0, 0, 0], 2.5), hill: 'mesa', hillSt: M('#c8703c', FAB.BURLAP, PAT.STRIPES, [2.4, 0.6, 0.35, 0.2]),
     rock: M('#b5653a', FAB.FELT, PAT.STRIPES, [2.4, 0.62, 0.35, 0.2]), building: M('#e0a86a', FAB.BURLAP, PAT.WINDOWS, [2.8, 3.0, 0.4, 0.4]),
     body: M('#e0a86a', FAB.BURLAP, PAT.WINDOWS, [2.8, 3.0, 0.4, 0.4]), roof: M('#b5653a', FAB.FELT, PAT.SHINGLES, [0.8, 0.8, 0.4, 0]),
     leaf: M('#5fa35a', FAB.VINYL), trunk: M('#b98b5a', FAB.FELT), metal: M('#cfd2dc', FAB.VINYL), accent: M('#e84a5f', FAB.VINYL),
-    sky: { top: '#3c7fd6', mid: '#f0a06c', hor: '#ffd8a6', fog: '#f0c49c' }
+    sky: { top: '#3c7fd6', mid: '#f0a06c', hor: '#ffd8a6', fog: '#f0c49c', clouds: 1 }
   }
 };
 

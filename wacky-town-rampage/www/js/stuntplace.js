@@ -56,8 +56,8 @@ export function placeHills(tr, seed, tunnels = []) {
   const rng = new RNG(seed);
   const hills = [];
   for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2 + rng.range(-0.1, 0.1), dist = rng.range(1050, 1300);
-    const r = rng.range(120, 220), sy = rng.range(0.2, 0.45);
+    const a = (k / 16) * Math.PI * 2 + rng.range(-0.1, 0.1), dist = rng.range(640, 860);
+    const r = rng.range(120, 220), sy = rng.range(0.3, 0.7);
     hills.push({ x: cx + Math.cos(a) * dist, z: cz + Math.sin(a) * dist, r, sy, cy: HILL_CY, clash: false });
   }
   // the samples a tunnel's rock stands round, which need more room than the road does
