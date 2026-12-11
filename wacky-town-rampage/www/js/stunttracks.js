@@ -216,5 +216,187 @@ export const STUNT_TRACKS = {
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
+  },
+  zipper: {
+    name: 'Zipper Zoom',
+    at: [PARK.x - 452, 26, PARK.z - 650], yaw: 0, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 140 },
+      { t: 'T', ang: 65, r: 190, bank: 14 },
+      { t: 'S', len: 60 },
+      // the zip: a run of little humps that fast cars skip over
+      { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
+      { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
+      { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
+      { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
+      { t: 'S', len: 40, pitch: 0 },
+      { t: 'CP' },
+      // a speed pad into a loop, then a bend the other way
+      { t: 'S', len: 90, pad: true },
+      { t: 'L', r: 15, shift: 16 },
+      { t: 'S', len: 70 },
+      { t: 'T', ang: -95, r: 85, bank: 24 },
+      { t: 'S', len: 110 },
+      { t: 'CP' },
+      // a long sweeper, then a jump, then a long sweeping bend home
+      { t: 'S', len: 80 },
+      { t: 'T', ang: 70, r: 140, bank: 18 },
+      { t: 'CP' },
+      { t: 'S', len: 140 },
+      { t: 'S', len: 30, pitch: 6 },
+      { t: 'G', len: 24, v: 42, hw: 9 },
+      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'T', ang: 130, r: 95, bank: 24 },
+      { t: 'S', len: 90 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  slalom: {
+    name: 'Needle Slalom',
+    at: [PARK.x + 190, 26, PARK.z - 514], yaw: 0, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 120 },
+      { t: 'T', ang: -75, r: 170, bank: 14 },
+      { t: 'S', len: 80 },
+      // a little rise to see the slalom from
+      { t: 'S', len: 50, pitch: 5 },
+      { t: 'S', len: 50, pitch: 0 },
+      { t: 'CP' },
+      { t: 'T', ang: 60, r: 200, bank: 14 },
+      { t: 'S', len: 120 },
+      { t: 'CP' },
+      // the slalom: four tight banked bends, left and right, between giant needles
+      { t: 'T', ang: 90, r: 34, bank: 30, deco: 'needle' },
+      { t: 'S', len: 16 },
+      { t: 'T', ang: -90, r: 34, bank: 30, deco: 'needle' },
+      { t: 'S', len: 16 },
+      { t: 'T', ang: 90, r: 34, bank: 30 },
+      { t: 'S', len: 16 },
+      { t: 'T', ang: -90, r: 34, bank: 30 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      // a wall ride, a speed pad and a jump
+      { t: 'T', ang: 180, r: 46, bank: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 80, pad: true },
+      { t: 'L', r: 15, shift: 16 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 26, v: 42, hw: 9 },
+      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'T', ang: -100, r: 90, bank: 26 },
+      { t: 'S', len: 90 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  rolling: {
+    name: 'Rolling Pin Hops',
+    at: [PARK.x - 174, 26, PARK.z - 488], yaw: 0, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 120 },
+      { t: 'T', ang: 60, r: 150, bank: 14 },
+      { t: 'S', len: 60 },
+      // three big humps: a fast car flies off the top of each one
+      { t: 'S', len: 40, pitch: 10 }, { t: 'S', len: 40, pitch: -10 },
+      { t: 'S', len: 40, pitch: 10 }, { t: 'S', len: 40, pitch: -10 },
+      { t: 'S', len: 40, pitch: 10 }, { t: 'S', len: 40, pitch: -10 },
+      { t: 'S', len: 40, pitch: 0 },
+      { t: 'CP' },
+      // a speed pad into a loop, then a long wide bend
+      { t: 'S', len: 80, pad: true },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'T', ang: -120, r: 110, bank: 24 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      // a long straight and a sweeper, then two jumps with a little island between them
+      { t: 'S', len: 120 },
+      { t: 'CP' },
+      { t: 'T', ang: -70, r: 140, bank: 16 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 30, pitch: 6 },
+      { t: 'G', len: 20, v: 40, hw: 9 },
+      { t: 'S', len: 30, pitch: 0, hw: 9 },
+      { t: 'G', len: 20, v: 40, hw: 9 },
+      { t: 'S', len: 90, pitch: 0, hw: 9 },
+      { t: 'T', ang: 110, r: 90, bank: 26 },
+      { t: 'S', len: 90 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  yoyo: {
+    name: 'Yo-Yo Drop',
+    at: [PARK.x - 526, 26, PARK.z - 519], yaw: 0, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 130 },
+      { t: 'T', ang: 80, r: 160, bank: 16 },
+      // up to the lip of the drop
+      { t: 'S', len: 50, pitch: 8 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      // the yo-yo drop: over the lip, down a steep plunge, then up into a big loop
+      { t: 'S', len: 50, pitch: -30, deco: 'yoyo' },
+      { t: 'S', len: 30, pitch: -6 },
+      { t: 'S', len: 40, pitch: 0 },
+      { t: 'S', len: 40, pad: true },
+      { t: 'L', r: 20, shift: 22 },
+      { t: 'S', len: 50 },
+      { t: 'CP' },
+      // a tight hairpin, then a jump
+      // a long sweeper out, then a banked hairpin and a jump
+      { t: 'S', len: 160 },
+      { t: 'T', ang: 60, r: 160, bank: 18 },
+      { t: 'S', len: 120 },
+      { t: 'CP' },
+      { t: 'T', ang: -180, r: 42, bank: 34 },
+      { t: 'S', len: 60, pitch: 6 },
+      { t: 'G', len: 30, v: 44, hw: 9 },
+      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'T', ang: 100, r: 80, bank: 24 },
+      { t: 'S', len: 80 },
+      { t: 'T', ang: -70, r: 120, bank: 18 },
+      { t: 'S', len: 70 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  thread: {
+    name: 'Thread Walk',
+    at: [PARK.x + 238, 26, PARK.z - 680], yaw: 0, // the track's middle near the park's
+    pieces: [
+      { t: 'S', len: 120 },
+      { t: 'T', ang: -60, r: 170, bank: 14 },
+      { t: 'S', len: 120 },
+      { t: 'T', ang: 50, r: 180, bank: 12 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      // up onto the thread: a narrow beam with rails
+      { t: 'S', len: 50, pitch: 9 },
+      { t: 'S', len: 110, hw: 3.4 },
+      { t: 'S', len: 60, pitch: 0, hw: 3.4 },
+      { t: 'CP' },
+      // a corkscrew down round a giant pompom
+      { t: 'T', ang: -360, r: 48, bank: 26, pitch: -5, deco: 'pompom' },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      // a speed pad into a loop
+      { t: 'S', len: 40, pad: true },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 40 },
+      // two jumps over the thread's gaps, on a wider landing (the loop's shift leaves the car off centre)
+      { t: 'S', len: 30, pitch: 7, hw: 5.5 },
+      { t: 'G', len: 22, v: 42, hw: 5.5 },
+      { t: 'S', len: 60, pitch: 0, hw: 5.5 },
+      { t: 'G', len: 22, v: 42, hw: 5.5 },
+      { t: 'S', len: 80, pitch: 0, hw: 9 },
+      { t: 'CP' },
+      { t: 'T', ang: 130, r: 70, bank: 28 },
+      { t: 'S', len: 100 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
   }
 };

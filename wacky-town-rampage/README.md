@@ -14,11 +14,16 @@ the only assets are three.js and two open-licence fonts.
   Fuzz come after you: shake them off to score, or get busted and pay a fine.
 - **Checkpoint Race**: you against three rivals on three courses. Any route between checkpoints
   is allowed, including the river jump and cutting through the park.
-- **Stunt Park** (the second tab of the course list): five felt roads high over a play mat, raced the
-  same way: Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops, a wall ride),
-  Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps), Button Bounce
-  (camel humps, zigzag hairpins, islands on stacks of giant buttons) and Pincushion Peak (a narrow ridge, a
-  corkscrew round a giant pincushion). Cushion rails line every road, but fly over them in the air (off
+- **Stunt Park** (the second tab of the course list): ten felt roads high over a play mat, raced the
+  same way. The first five are Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops,
+  a wall ride), Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps), Button
+  Bounce (camel humps, zigzag hairpins, islands on stacks of giant buttons) and Pincushion Peak (a narrow
+  ridge, a corkscrew round a giant pincushion). The next five are Zipper Zoom (a zip of little humps that
+  lift a fast car off the road, a long sweeper, a loop and a jump), Needle Slalom (four tight banked bends
+  between giant sewing needles, a wall ride, a loop and a jump), Rolling Pin Hops (three big humps, a loop
+  with a speed pad, and two jumps with an island between), Yo-Yo Drop (a steep plunge past a giant yo-yo, a
+  big loop, a banked hairpin and a jump) and Thread Walk (a narrow thread of road, a corkscrew round a giant
+  pompom, a loop and two narrow jumps). Cushion rails line every road, but fly over them in the air (off
   a jump, a crest or a Spring Jump) and you're off the track, and put back at the last checkpoint.
 - **Beat the Clock**: the same courses, solo, against a time limit.
 

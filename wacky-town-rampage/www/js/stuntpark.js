@@ -16,7 +16,12 @@ const PALETTES = {
   bobbin: { side: '#8a63d2', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f7a1c4', thread: ['#f7a1c4', '#8a63d2', '#90be6d', '#f2c14e', '#7fc8f0'] },
   thimble: { side: '#e8772e', rail: '#3d7fd9', rail2: '#fff6e0', pipe: '#90be6d', thread: ['#3d7fd9', '#e8772e', '#f2c14e', '#e84a5f', '#90be6d'] },
   button: { side: '#2a9d8f', rail: '#f2a541', rail2: '#fff6e0', pipe: '#e84a5f', thread: ['#f2a541', '#2a9d8f', '#e84a5f', '#8a63d2', '#7fc8f0'] },
-  pincushion: { side: '#d6343f', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#d6343f', '#f2c14e', '#2a9d8f', '#7fc8f0', '#c3aed6'] }
+  pincushion: { side: '#d6343f', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#d6343f', '#f2c14e', '#2a9d8f', '#7fc8f0', '#c3aed6'] },
+  zipper: { side: '#f2c14e', rail: '#2a2d43', rail2: '#fff6e0', pipe: '#e84a5f', thread: ['#2a2d43', '#f2c14e', '#e84a5f', '#7fc8f0', '#90be6d'] },
+  slalom: { side: '#c3aed6', rail: '#e84a5f', rail2: '#fff6e0', pipe: '#2a9d8f', thread: ['#e84a5f', '#c3aed6', '#7fc8f0', '#f2c14e', '#2a9d8f'] },
+  rolling: { side: '#90be6d', rail: '#f7a1c4', rail2: '#fff6e0', pipe: '#8a63d2', thread: ['#90be6d', '#f7a1c4', '#f2c14e', '#3d7fd9', '#ff8a3d'] },
+  yoyo: { side: '#ff8a3d', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#ff8a3d', '#2a9d8f', '#e84a5f', '#7fc8f0', '#c3aed6'] },
+  thread: { side: '#7fc8f0', rail: '#f2c14e', rail2: '#2a2d43', pipe: '#f7a1c4', thread: ['#f2c14e', '#7fc8f0', '#e84a5f', '#90be6d', '#8a63d2'] }
 };
 
 let cur = null;
@@ -192,7 +197,9 @@ function roadBelow(tr, i, x, z, top) {
 // ---------------------------------------------------------------- landmarks a piece asks for (deco)
 // 'reel': a giant cotton reel in the middle of a spiral; 'thimble': a giant thimble beside a jump; 'pincushion':
 // a giant tomato pincushion stuck with pins in the middle of a corkscrew; 'buttons': a stack of giant buttons
-// holding up a stretch of road (an island between jumps). Returns their footprints [x, z, r] so the toys keep clear.
+// holding up a stretch of road (an island between jumps); 'needle': a giant sewing needle stuck in the felt beside a
+// bend; 'yoyo': a giant yo-yo lying beside a drop; 'pompom': a giant knitted pompom in the middle of a corkscrew.
+// Returns their footprints [x, z, r] so the toys keep clear.
 function buildDecor(group, tr, def, mat, pal) {
   const b = new PlushBuilder(), out = [];
   def.pieces.forEach((p, pi) => {
@@ -236,6 +243,31 @@ function buildDecor(group, tr, def, mat, pal) {
         y += h;
       }
       out.push([ix, iz, 7]);
+    } else if (p.deco === 'needle') {
+      // a giant sewing needle stuck point-down in the felt, on the outside of a bend (where a car sees it coming)
+      const i = tr.piece.indexOf(pi) + Math.floor(n / 2), off = -Math.sign(p.ang) * (tr.hw[i] + SH + 10);
+      const x = tr.P[i * 3] + tr.B[i * 3] * off, z = tr.P[i * 3 + 2] + tr.B[i * 3 + 2] * off, H = tr.P[i * 3 + 1] + 16;
+      const steel = style({ color: '#cfd2dc', fab: FAB.VINYL, seam: SEAM.NONE });
+      b.cyl({ r: 1, h: H, rr: 0.3, n: 14, style: steel, cap: false, m: TRS(x, H / 2, z) });
+      b.geometry(new THREE.ConeGeometry(1, 3.5, 14, 1), steel, TRS(x, 1.75, z, 0, Math.PI), 1); // the point
+      b.geometry(new THREE.TorusGeometry(2.2, 0.4, 8, 20), steel, TRS(x, H - 3, z, 0, Math.PI / 2), 1); // the eye
+      out.push([x, z, 3]);
+    } else if (p.deco === 'yoyo') {
+      // a giant yo-yo lying flat on the felt beside the drop: two discs with the axle between them
+      const i = tr.piece.indexOf(pi) + Math.floor(n / 2), R = 9, side = tr.hw[i] + SH + 20;
+      const x = tr.P[i * 3] + tr.B[i * 3] * side, z = tr.P[i * 3 + 2] + tr.B[i * 3 + 2] * side;
+      const disc = style({ color: '#e84a5f', fab: FAB.VINYL, pat: PAT.DOTS, pp: [R * 0.12, R * 0.03, 0, 0], seam: SEAM.NONE });
+      const axle = style({ color: '#cfd2dc', fab: FAB.VINYL, seam: SEAM.NONE });
+      b.cyl({ r: R, h: 2.4, rr: 0.8, n: 32, style: disc, m: TRS(x, 1.2, z) });
+      b.cyl({ r: 1.8, h: 2.4, rr: 0.4, n: 16, style: axle, m: TRS(x, 3.6, z) });
+      b.cyl({ r: R, h: 2.4, rr: 0.8, n: 32, style: disc, m: TRS(x, 6, z) });
+      out.push([x, z, R + 2]);
+    } else if (p.deco === 'pompom') {
+      // a giant knitted pompom sitting in the middle of a corkscrew: as big as the road round it allows
+      [cx, cz] = spiralCentre(tr, pi, p);
+      const R = fitBall(tr, cx, cz, 1);
+      b.sphere({ r: R, w: 40, h: 20, style: style({ color: pal.thread[0], fab: FAB.KNIT, seam: SEAM.NONE, scale: 3 }), m: TRS(cx, R, cz) });
+      out.push([cx, cz, R + 4]);
     }
   });
   if (b.vcount) {
@@ -259,6 +291,25 @@ function spiralCentre(tr, pi, p) {
   return [cx / m, cz / m];
 }
 
+// The biggest ball, squashed to SY on its height, that can sit at (cx, cz) and keep clear of the road (and a car on
+// it) at every height. (R is at least 12.)
+function fitBall(tr, cx, cz, SY) {
+  const n = tr.n, P = tr.P;
+  for (let r = 60; r > 12; r--) {
+    const cy = r * SY;
+    let ok = true;
+    for (let i = 0; i < n && ok; i++) {
+      if (tr.fl[i] & F_GAP) continue;
+      // the widest the ball is between just under the slab and a car's height above the road
+      const lo = P[i * 3 + 1] - TH - 0.6 - cy, hi = P[i * 3 + 1] + 3 - cy, k = lo > 0 ? lo : hi < 0 ? hi : 0;
+      const w = r * Math.sqrt(Math.max(0, 1 - (k / (r * SY)) ** 2));
+      if (w > 0 && Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) - tr.hw[i] - SH - 2.5 < w) ok = false;
+    }
+    if (ok) return r;
+  }
+  return 12;
+}
+
 // A giant tomato pincushion at (cx, cz): as big as it can be and still keep clear of the road (and a car on it) at
 // every height, with a leafy green top and big pins stuck in it (any pin that would reach the road is left out).
 function pincushion(b, tr, cx, cz) {
@@ -270,19 +321,7 @@ function pincushion(b, tr, cx, cz) {
     }
     return true;
   };
-  let R = 12;
-  for (let r = 60; r > 12; r--) {
-    const cy = r * SY;
-    let ok = true;
-    for (let i = 0; i < n && ok; i++) {
-      if (tr.fl[i] & F_GAP) continue;
-      // the widest the tomato is between just under the slab and a car's height above the road
-      const lo = P[i * 3 + 1] - TH - 0.6 - cy, hi = P[i * 3 + 1] + 3 - cy, k = lo > 0 ? lo : hi < 0 ? hi : 0;
-      const w = r * Math.sqrt(Math.max(0, 1 - (k / (r * SY)) ** 2));
-      if (w > 0 && Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) - tr.hw[i] - SH - 2.5 < w) ok = false;
-    }
-    if (ok) { R = r; break; }
-  }
+  const R = fitBall(tr, cx, cz, SY);
   const cy = R * SY * 0.97, topY = cy + R * SY;
   b.sphere({ r: R, sy: SY, w: 40, h: 16, gores: 10, style: style({ color: '#d6343f', fab: FAB.SATIN, seam: SEAM.STITCHED, scale: 4 }), m: TRS(cx, cy, cz) });
   // the leafy top and its stalk

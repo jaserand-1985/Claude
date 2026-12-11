@@ -27,7 +27,12 @@ export const COURSES = [
   { id: 'bobbin', stunt: 'bobbin', tier: 2, name: 'Bobbin Twister', blurb: 'Spiral up round a giant cotton reel, plunge, loop twice, ride the wall and jump two gaps.', clock: 55 },
   { id: 'thimble', stunt: 'thimble', tier: 3, name: 'Thimble Thunder', blurb: 'A ski jump past a giant thimble, a huge loop, a slalom, stepping-stone jumps and a wall ride.', clock: 55 },
   { id: 'button', stunt: 'button', tier: 3, name: 'Button Bounce', blurb: 'Camel humps, zigzag hairpins up a hill, islands on stacks of giant buttons, a wall ride and a loop.', clock: 55 },
-  { id: 'pincushion', stunt: 'pincushion', tier: 4, name: 'Pincushion Peak', blurb: 'A narrow ridge high over the mat, a corkscrew down round a giant pincushion, a loop and a jump.', clock: 60 }
+  { id: 'pincushion', stunt: 'pincushion', tier: 4, name: 'Pincushion Peak', blurb: 'A narrow ridge high over the mat, a corkscrew down round a giant pincushion, a loop and a jump.', clock: 60 },
+  { id: 'zipper', stunt: 'zipper', tier: 1, name: 'Zipper Zoom', blurb: 'A zip of little humps that lift a fast car off the road, a long sweeper, a loop and a jump.', clock: 50 },
+  { id: 'slalom', stunt: 'slalom', tier: 2, name: 'Needle Slalom', blurb: 'Four tight banked bends between giant needles, a wall ride, a loop and a jump.', clock: 55 },
+  { id: 'rolling', stunt: 'rolling', tier: 2, name: 'Rolling Pin Hops', blurb: 'Three big humps to fly over, a loop with a speed pad, and two jumps with an island between.', clock: 50 },
+  { id: 'yoyo', stunt: 'yoyo', tier: 3, name: 'Yo-Yo Drop', blurb: 'A steep plunge off the top, a big loop, a banked hairpin and a jump.', clock: 50 },
+  { id: 'thread', stunt: 'thread', tier: 4, name: 'Thread Walk', blurb: 'A narrow thread of road, a corkscrew round a giant pompom, a loop and two narrow jumps.', clock: 55 }
 ];
 for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };
