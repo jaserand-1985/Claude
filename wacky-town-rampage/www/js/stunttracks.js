@@ -325,7 +325,7 @@ export const STUNT_TRACKS = {
   },
   rolling: {
     name: 'Rolling Pin Hops',
-    at: [PARK.x - 174, 26, PARK.z - 488], yaw: 0, // the track's middle near the park's
+    at: [PARK.x - 174, 26, PARK.z - 888], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 120 },
       { t: 'T', ang: 29.8, r: 150, bank: 14 }, { t: 'CP' }, { t: 'T', r: 150, bank: 14, ang: 30.2 },
@@ -642,7 +642,7 @@ export const STUNT_TRACKS = {
   },
   summit: {
     name: 'Summit Control',
-    at: [PARK.x + 420, 26, PARK.z - 420], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 420, 26, PARK.z - 460], yaw: 0, // the track's middle near the park's
     pieces: [
       // a steep climb over a tight crest, with no pad so the car arrives slow enough to take the top; then a double jump and a loop
       { t: 'S', len: 80 },
@@ -691,7 +691,7 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 80 },
       { t: 'CP' },
       { t: 'S', len: 120, pad: true },
-      { t: 'T', ang: 90, r: 45, bank: 16 },
+      { t: 'CP' }, { t: 'T', ang: 69.5, r: 45, bank: 16 }, { t: 'CP' }, { t: 'T', r: 45, bank: 16, ang: 20.5 },
       { t: 'S', len: 110 },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 22, v: 43 },
@@ -701,8 +701,20 @@ export const STUNT_TRACKS = {
       { t: 'G', len: 22, v: 46 },
       { t: 'S', len: 80, pitch: 0 },
       { t: 'CP' },
-      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 180, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
       { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 40 },
+      { t: 'T', ang: 49.7, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: 33.7 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: 6.6 },
+      { t: 'S', len: 100, rails: false },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 20, v: 42, hw: 9 },
+      { t: 'S', len: 20, pitch: 5, hw: 9 },
+      { t: 'G', len: 20, v: 44, hw: 9 },
+      { t: 'S', len: 20, pitch: 5, hw: 9 },
+      { t: 'G', len: 22, v: 46, hw: 9 },
+      { t: 'S', len: 80, pitch: 0, hw: 9 },
+      { t: 'CP' }, { t: 'T', ang: -65.5, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -24.5 },
       { t: 'S', len: 60 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
@@ -710,7 +722,7 @@ export const STUNT_TRACKS = {
   },
   gatekeep: {
     name: 'Gate Keeper',
-    at: [PARK.x + 300, 26, PARK.z - 560], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 300, 26, PARK.z - 580], yaw: 0, // the track's middle near the park's
     pieces: [
       // three gaps that need more speed each time, each after a turn
       { t: 'S', len: 80 },
@@ -719,14 +731,14 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 30, pitch: 8 },
       { t: 'G', len: 26, v: 44 },
       { t: 'S', len: 60, pitch: 0 },
-      { t: 'T', ang: 80, r: 70, bank: 16 },
+      { t: 'T', ang: 63.8, r: 70, bank: 16 }, { t: 'CP' }, { t: 'T', r: 70, bank: 16, ang: 16.2 },
       { t: 'S', len: 60 },
       { t: 'CP' },
       { t: 'S', len: 220, pad: true },
       { t: 'S', len: 30, pitch: 8 },
       { t: 'G', len: 30, v: 46 },
       { t: 'S', len: 60, pitch: 0 },
-      { t: 'T', ang: -80, r: 70, bank: 16 },
+      { t: 'T', ang: -63.8, r: 70, bank: 16 }, { t: 'CP' }, { t: 'T', r: 70, bank: 16, ang: -16.2 },
       { t: 'S', len: 60 },
       { t: 'CP' },
       { t: 'S', len: 240, pad: true },
@@ -734,6 +746,19 @@ export const STUNT_TRACKS = {
       { t: 'G', len: 36, v: 48 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'L', r: 18, shift: 18 },
+      { t: 'CP' }, { t: 'S', len: 60 },
+      { t: 'S', len: 80 },
+      { t: 'T', ang: -23.8, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: -66.2 },
+      { t: 'CP' }, { t: 'S', len: 140, rails: false },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 26, v: 46, hw: 9 },
+      { t: 'S', len: 20, pitch: 0, hw: 9 }, { t: 'CP' }, { t: 'S', hw: 9, len: 60 },
+      { t: 'T', ang: 47.7, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 42.3 },
+      { t: 'S', len: 100 },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 30, v: 48, hw: 9 },
+      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'T', ang: -10.3, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -67.2 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -12.5 },
       { t: 'S', len: 60 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
@@ -741,25 +766,39 @@ export const STUNT_TRACKS = {
   },
   climbdrop: {
     name: 'Summit Drop',
-    at: [PARK.x - 620, 26, PARK.z - 450], yaw: 0, // the track's middle near the park's
+    at: [PARK.x - 180, 26, PARK.z - 670], yaw: 0, // the track's middle near the park's
     pieces: [
       // a long steep climb that slows the car, a tight crest it has to take under control, a drop, then a gap
       { t: 'S', len: 80 },
       { t: 'CP' },
       { t: 'S', len: 220, pad: true },
-      { t: 'S', len: 150, pitch: 26 },
+      { t: 'CP' }, { t: 'S', len: 150, pitch: 26 },
       { t: 'S', len: 50, pitch: -22 },
       { t: 'S', len: 70, pitch: 0 },
       { t: 'CP' },
       { t: 'S', len: 170, pad: true },
       { t: 'S', len: 30, pitch: 8 },
       { t: 'G', len: 26, v: 46 },
-      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' }, { t: 'S', len: 60, pitch: 0 },
       { t: 'T', ang: -90, r: 60, bank: 18 },
       { t: 'S', len: 60 },
       { t: 'CP' },
-      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 180, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
       { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 40 },
+      { t: 'T', ang: 53.6, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: 36.4 },
+      { t: 'S', len: 80, rails: false },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 90 },
+      { t: 'S', len: 60, pitch: 12 },
+      { t: 'S', len: 40, pitch: -10 },
+      { t: 'S', len: 30, pitch: 0 }, { t: 'CP' }, { t: 'S', len: 80 },
+      { t: 'T', ang: -41.7, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -48.3 },
+      { t: 'S', len: 100 },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 24, v: 44, hw: 9 },
+      { t: 'S', len: 80, pitch: 0, hw: 9 },
+      { t: 'T', ang: 13.3, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 67.1 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 9.6 },
       { t: 'S', len: 60 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
@@ -767,12 +806,12 @@ export const STUNT_TRACKS = {
   },
   loopline: {
     name: 'Loop Relay',
-    at: [PARK.x + 600, 26, PARK.z - 380], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 200, 26, PARK.z - 380], yaw: 0, // the track's middle near the park's
     pieces: [
       // a loop, a double jump, then a second loop
       { t: 'S', len: 80 },
       { t: 'CP' },
-      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 200, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
       { t: 'L', r: 18, shift: 18 },
       { t: 'S', len: 60 },
       { t: 'CP' },
@@ -784,8 +823,20 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
       { t: 'T', ang: 90, r: 70, bank: 16 },
-      { t: 'S', len: 120, pad: true },
+      { t: 'S', len: 80, pad: true }, { t: 'CP' }, { t: 'S', len: 40 },
       { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 60 },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 20, v: 42, hw: 9 },
+      { t: 'S', len: 20, pitch: 5, hw: 9 },
+      { t: 'G', len: 20, v: 42, hw: 9 },
+      { t: 'S', len: 80, pitch: 0, hw: 9 },
+      { t: 'T', ang: -13.3, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: -67.1 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: -9.6 },
+      { t: 'S', len: 120, rails: false },
+      { t: 'T', ang: 19.3, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 64.1 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 6.6 },
       { t: 'S', len: 60 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
@@ -793,18 +844,18 @@ export const STUNT_TRACKS = {
   },
   finale: {
     name: 'Grand Finale',
-    at: [PARK.x - 60, 26, PARK.z - 780], yaw: 0, // the track's middle near the park's
+    at: [PARK.x - 210, 26, PARK.z - 780], yaw: 0, // the track's middle near the park's
     pieces: [
       // everything in one run: a crest, a double jump, a controlled crest, a gap and a loop
       { t: 'S', len: 80 },
       { t: 'CP' },
       { t: 'S', len: 220, pad: true },
-      { t: 'S', len: 110, pitch: 22 },
+      { t: 'CP' }, { t: 'S', len: 110, pitch: 22 },
       { t: 'S', len: 110, pitch: -2 },
-      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' }, { t: 'S', len: 80, pitch: 0 },
       { t: 'CP' },
       { t: 'S', len: 120, pad: true },
-      { t: 'T', ang: 90, r: 45, bank: 16 },
+      { t: 'CP' }, { t: 'T', ang: 90, r: 45, bank: 16 },
       { t: 'S', len: 110 },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 22, v: 43 },
@@ -813,10 +864,10 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
       { t: 'S', len: 120 },
-      { t: 'S', len: 120, pitch: 26 },
+      { t: 'S', len: 100, pitch: 26 }, { t: 'CP' }, { t: 'S', len: 20 },
       { t: 'S', len: 50, pitch: -24 },
       { t: 'S', len: 90, pitch: 0 },
-      { t: 'T', ang: -90, r: 60, bank: 18 },
+      { t: 'T', ang: -44.7, r: 60, bank: 18 }, { t: 'CP' }, { t: 'T', r: 60, bank: 18, ang: -45.3 },
       { t: 'S', len: 60 },
       { t: 'CP' },
       { t: 'S', len: 220, pad: true },
@@ -824,6 +875,16 @@ export const STUNT_TRACKS = {
       { t: 'G', len: 26, v: 46 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'L', r: 18, shift: 18 },
+      { t: 'CP' }, { t: 'S', len: 60 },
+      { t: 'S', len: 60 },
+      { t: 'T', ang: 37.2, r: 120, bank: 16 }, { t: 'CP' }, { t: 'T', r: 120, bank: 16, ang: 52.8 },
+      { t: 'S', len: 60 },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 24, v: 44, hw: 9 },
+      { t: 'S', len: 80, pitch: 0, hw: 9 },
+      { t: 'T', ang: -33.5, r: 120, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 120, bank: 16, rails: false, ang: -56.5 },
+      { t: 'S', len: 60, rails: false },
+      { t: 'CP' }, { t: 'T', ang: 81.9, r: 120, bank: 16 }, { t: 'CP' }, { t: 'T', r: 120, bank: 16, ang: 8.1 },
       { t: 'S', len: 60 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
