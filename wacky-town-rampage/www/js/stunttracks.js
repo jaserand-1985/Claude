@@ -545,6 +545,153 @@ export const STUNT_TRACKS = {
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
+  },
+  triple: {
+    name: 'Triple Trouble',
+    at: [PARK.x - 360, 26, PARK.z - 540], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // a triple jump: three gaps with two short islands, so the speed has to stay in a narrow window all the way through
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 120, pad: true },
+      { t: 'T', ang: 90, r: 45, bank: 16 },
+      { t: 'S', len: 110 },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 22, v: 43 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 22, v: 45 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 22, v: 46 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  gatekeep: {
+    name: 'Gate Keeper',
+    at: [PARK.x + 300, 26, PARK.z - 560], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // three gaps that need more speed each time, each after a turn
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 26, v: 44 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'T', ang: 80, r: 70, bank: 16 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 30, v: 46 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'T', ang: -80, r: 70, bank: 16 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 240, pad: true },
+      { t: 'S', len: 30, pitch: 9 },
+      { t: 'G', len: 36, v: 48 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  climbdrop: {
+    name: 'Summit Drop',
+    at: [PARK.x - 620, 26, PARK.z - 450], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // a long steep climb that slows the car, a tight crest it has to take under control, a drop, then a gap
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 150, pitch: 26 },
+      { t: 'S', len: 50, pitch: -22 },
+      { t: 'S', len: 70, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 170, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 26, v: 46 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'T', ang: -90, r: 60, bank: 18 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  loopline: {
+    name: 'Loop Relay',
+    at: [PARK.x + 600, 26, PARK.z - 380], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // a loop, a double jump, then a second loop
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 22, v: 43 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 22, v: 45 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      { t: 'T', ang: 90, r: 70, bank: 16 },
+      { t: 'S', len: 120, pad: true },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  finale: {
+    name: 'Grand Finale',
+    at: [PARK.x - 60, 26, PARK.z - 780], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // everything in one run: a crest, a double jump, a controlled crest, a gap and a loop
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 110, pitch: 22 },
+      { t: 'S', len: 110, pitch: -2 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 120, pad: true },
+      { t: 'T', ang: 90, r: 45, bank: 16 },
+      { t: 'S', len: 110 },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 22, v: 43 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 22, v: 45 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 120 },
+      { t: 'S', len: 120, pitch: 26 },
+      { t: 'S', len: 50, pitch: -24 },
+      { t: 'S', len: 90, pitch: 0 },
+      { t: 'T', ang: -90, r: 60, bank: 18 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 26, v: 46 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
   }
 };
+
 

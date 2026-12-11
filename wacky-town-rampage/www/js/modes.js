@@ -37,7 +37,12 @@ export const COURSES = [
   { id: 'double', stunt: 'double', tier: 3, name: 'Double Trouble', blurb: 'A double jump: a medium speed clears both gaps, too slow misses the first, too fast overshoots the island.', clock: 30 },
   { id: 'crest', stunt: 'crest', tier: 3, name: 'Crest Control', blurb: 'Two steep climbs over crests: take each top at a controlled speed or fly off the far side.', clock: 40 },
   { id: 'twin', stunt: 'twin', tier: 4, name: 'Twin Gaps', blurb: 'Two double jumps back to back, the second with a faster window, and a loop.', clock: 40 },
-  { id: 'summit', stunt: 'summit', tier: 4, name: 'Summit Control', blurb: 'A steep climb over a tight crest, then a double jump and a loop.', clock: 40 }
+  { id: 'summit', stunt: 'summit', tier: 4, name: 'Summit Control', blurb: 'A steep climb over a tight crest, then a double jump and a loop.', clock: 40 },
+  { id: 'triple', stunt: 'triple', tier: 4, name: 'Triple Trouble', blurb: 'Three gaps in a row with two short islands, so the speed has to stay in a narrow window all the way through.', clock: 25 },
+  { id: 'gatekeep', stunt: 'gatekeep', tier: 4, name: 'Gate Keeper', blurb: 'Three gaps that need 44, 46 and 48 m/s, each after a turn, with speed pads and a loop.', clock: 40 },
+  { id: 'climbdrop', stunt: 'climbdrop', tier: 4, name: 'Summit Drop', blurb: 'A long steep climb over a tight crest, a drop, then a gap that needs 46 m/s.', clock: 35 },
+  { id: 'loopline', stunt: 'loopline', tier: 4, name: 'Loop Relay', blurb: 'Two loops with a double jump between them.', clock: 30 },
+  { id: 'finale', stunt: 'finale', tier: 4, name: 'Grand Finale', blurb: 'Everything in one run: a crest, a double jump, a controlled crest, a gap and a loop.', clock: 55 }
 ];
 for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };

@@ -26,7 +26,12 @@ const PALETTES = {
   double: { side: '#ffb4a2', rail: '#5c2a4a', rail2: '#fff6e0', pipe: '#2a9d8f', thread: ['#5c2a4a', '#ffb4a2', '#f2c14e', '#7fc8f0', '#90be6d'] },
   crest: { side: '#a5d8ff', rail: '#274c77', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#274c77', '#a5d8ff', '#e84a5f', '#f7a1c4', '#2a9d8f'] },
   twin: { side: '#ffd6a5', rail: '#6d2e46', rail2: '#fff6e0', pipe: '#3d7fd9', thread: ['#6d2e46', '#ffd6a5', '#3d7fd9', '#90be6d', '#c3aed6'] },
-  summit: { side: '#cdb4db', rail: '#2b2d42', rail2: '#fff6e0', pipe: '#f2a541', thread: ['#2b2d42', '#cdb4db', '#f2a541', '#e84a5f', '#7fc8f0'] }
+  summit: { side: '#cdb4db', rail: '#2b2d42', rail2: '#fff6e0', pipe: '#f2a541', thread: ['#2b2d42', '#cdb4db', '#f2a541', '#e84a5f', '#7fc8f0'] },
+  triple: { side: '#ffadad', rail: '#3d2c8d', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#3d2c8d', '#ffadad', '#f2c14e', '#7fc8f0', '#90be6d'] },
+  gatekeep: { side: '#bde0fe', rail: '#0b3954', rail2: '#fff6e0', pipe: '#e84a5f', thread: ['#0b3954', '#bde0fe', '#e84a5f', '#f2c14e', '#2a9d8f'] },
+  climbdrop: { side: '#ffd166', rail: '#06d6a0', rail2: '#fff6e0', pipe: '#8a63d2', thread: ['#06d6a0', '#ffd166', '#8a63d2', '#e84a5f', '#7fc8f0'] },
+  loopline: { side: '#caffbf', rail: '#9d4edd', rail2: '#fff6e0', pipe: '#f2a541', thread: ['#9d4edd', '#caffbf', '#f2a541', '#3d7fd9', '#e84a5f'] },
+  finale: { side: '#fdffb6', rail: '#e63946', rail2: '#2b2d42', pipe: '#3d7fd9', thread: ['#e63946', '#fdffb6', '#3d7fd9', '#2a9d8f', '#f2c14e'] }
 };
 
 let cur = null;

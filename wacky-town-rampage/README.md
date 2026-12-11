@@ -14,7 +14,7 @@ the only assets are three.js and two open-licence fonts.
   Fuzz come after you: shake them off to score, or get busted and pay a fine.
 - **Checkpoint Race**: you against three rivals on three courses. Any route between checkpoints
   is allowed, including the river jump and cutting through the park.
-- **Stunt Park** (the second tab of the course list): ten felt roads high over a play mat, raced the
+- **Stunt Park** (the second tab of the course list): twenty felt roads high over a play mat, raced the
   same way. The first five are Loop-de-Loom, Bobbin Twister (a spiral round a giant cotton reel, two loops,
   a wall ride), Thimble Thunder (a ski jump past a giant thimble, a big loop, stepping-stone jumps), Button
   Bounce (camel humps, zigzag hairpins, islands on stacks of giant buttons) and Pincushion Peak (a narrow
@@ -23,7 +23,7 @@ the only assets are three.js and two open-licence fonts.
   between giant sewing needles, a wall ride, a loop and a jump), Rolling Pin Hops (three big humps, a loop
   with a speed pad, and two jumps with an island between), Yo-Yo Drop (a steep plunge past a giant yo-yo, a
   big loop, a banked hairpin and a jump) and Thread Walk (a narrow thread of road, a corkscrew round a giant
-  pompom, a loop and two narrow jumps). Cushion rails line every road, but fly over them in the air (off
+  pompom, a loop and two narrow jumps). The last ten are Speed Gate (three gaps that need more speed each time), Double Trouble (a double jump, where a medium speed clears both gaps), Crest Control (two steep climbs over crests, the second taken under control), Twin Gaps (two double jumps back to back, then a loop), Summit Control (a steep climb over a tight crest, then a double jump and a loop), Triple Trouble (three gaps in a row with a narrow speed window), Gate Keeper (three gaps that need 44, 46 and 48 m/s), Summit Drop (a long steep climb over a tight crest, a drop, then a gap), Loop Relay (two loops with a double jump between) and Grand Finale (a crest, a double jump, a controlled crest, a gap and a loop in one run). Cushion rails line every road, but fly over them in the air (off
   a jump, a crest or a Spring Jump) and you're off the track, and put back at the last checkpoint.
 - **Beat the Clock**: the same courses, solo, against a time limit.
 
