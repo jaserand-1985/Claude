@@ -12,6 +12,7 @@ import { earn, payout, tunedSpec, rivalLevels } from './garage.js';
 import { frameAt } from './trackgeo.js';
 import { TrackRider, TrackDriver } from './trackride.js';
 import { stuntPark, cullPark, hidePark } from './stuntpark.js';
+import { skyOf } from './stunthemes.js';
 import { STUNT_TRACKS } from './stunttracks.js';
 
 // Courses: checkpoints are mid-road points given in junction-grid units (one of i/j is x.5).
@@ -356,6 +357,7 @@ export class StuntRace extends RaceMode {
   setup() {
     const g = this.g;
     this.park = stuntPark(g.scene, g.mats, this.course.stunt, GRAV);
+    g.gfx.setSkyTint(this.park.info ? skyOf(this.park.info.theme) : null);
     const tr = this.tr = this.park.track;
     this.cps = [...tr.cps, tr.finish].map((s) => this.gateAt(s));
     this.length = tr.finish;
@@ -411,7 +413,7 @@ export class StuntRace extends RaceMode {
   // the reset button: back to the last checkpoint
   respawnMe() { const R = this.g.player && this.g.player.trk; if (R && !this.over) R.respawn(); }
   onLand(car, e) { if (car === this.g.player && e.air > 1.1) this.g.ui.popup(e.air > 2 ? 'HUGE AIR!' : 'BIG AIR!', '#8fd6b4'); }
-  cleanup() { super.cleanup(); hidePark(); this.g.minimap.useTown(); }
+  cleanup() { super.cleanup(); hidePark(); this.g.gfx.setSkyTint(null); this.g.minimap.useTown(); }
 }
 
 // ---------------------------------------------------------------- joyride

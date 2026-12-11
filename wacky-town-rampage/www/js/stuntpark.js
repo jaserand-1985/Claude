@@ -7,6 +7,8 @@ import { FAB, PAT, SEAM } from './fabric.js';
 import { buildTrack, DS, F_SURF, F_RAIL, F_LOOP, F_PAD, F_GAP } from './trackgeo.js';
 import { STUNT_TRACKS, PARK } from './stunttracks.js';
 import { RNG } from './util.js';
+import { THEME_LOOK, drawTunnel, drawHill, drawProp, drawGround } from './stunthemes.js';
+import { placeHills, placeProps, tunnelRuns, seedOf } from './stuntplace.js';
 
 const CH = 48;        // metres of road per mesh chunk (so the camera can skip the ones it can't see)
 const TH = 1.1;       // thickness of the road slab
@@ -45,9 +47,12 @@ export function stuntPark(scene, mats, id, grav) {
   const pal = PALETTES[id] || PALETTES.loom;
   buildRoad(group, track, mats.plain, pal, new Set(def.pieces.flatMap((p, i) => (p.deco === 'buttons' ? [i] : []))));
   const decor = buildDecor(group, track, def, mats.plain, pal);
-  buildGround(group, track, mats.plain, decor);
+  // a themed park has its own ground, hills, props and tunnels; the other parks keep the quilted mat and its toys
+  let info = null;
+  if (def.theme && THEME_LOOK[def.theme]) info = buildThemeGround(group, track, def, id, mats.plain, decor);
+  else buildGround(group, track, mats.plain, decor);
   scene.add(group);
-  cur = { id, track, group, map: drawMap(track), chunks: group.children.filter((m) => m.userData.chunk) };
+  cur = { id, track, group, map: drawMap(track), chunks: group.children.filter((m) => m.userData.chunk), info };
   return cur;
 }
 // Pieces of road wholly past `far` aren't drawn. On Low, `far` is the end of the fog: a long track seen end to
@@ -404,6 +409,27 @@ function buildGround(group, tr, mat, decor = []) {
   const m = new THREE.Mesh(b.build(), mat);
   m.receiveShadow = true; m.castShadow = false;
   group.add(m);
+}
+
+// a themed park: its own ground, hills (a hill that a road or a tunnel runs into is left out), tunnels and props,
+// in place of the quilted mat and its toys. Returns where everything went, for the checks.
+function buildThemeGround(group, tr, def, id, mat, decor) {
+  const theme = def.theme, look = THEME_LOOK[theme];
+  const R = 1500;
+  const b = new PlushBuilder();
+  drawGround(b, look, PARK.x - R, PARK.z - R, PARK.x + R, PARK.z + R);
+  const seed = seedOf(id);
+  const tunnels = tunnelRuns(tr, def);
+  const { hills } = placeHills(tr, seed, tunnels);
+  for (const h of hills) if (!h.clash) drawHill(b, h, look);
+  for (const t of tunnels) drawTunnel(b, tr, t, look);
+  const box = [PARK.x - R + 50, PARK.z - R + 50, PARK.x + R - 50, PARK.z + R - 50];
+  const props = placeProps(tr, theme, seed + 1, hills, decor, tunnels, box);
+  for (const p of props) drawProp(b, p, look);
+  const m = new THREE.Mesh(b.build(), mat);
+  m.receiveShadow = true; m.castShadow = false;
+  group.add(m);
+  return { theme, hills, tunnels, props, decor };
 }
 
 // ---------------------------------------------------------------- the minimap's picture of the track

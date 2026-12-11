@@ -84,6 +84,15 @@ export class Gfx {
     this.resize();
   }
 
+  // a themed stunt park's own sky and haze, over the day's (null, or any time but day, gives the time of day's back)
+  setSkyTint(tint) {
+    const T = TIME_OF_DAY[this.tod] || TIME_OF_DAY.day;
+    const S = tint && this.tod === 'day' ? { ...T, ...tint } : T;
+    const U = this.skyU;
+    U.top.value.set(S.top); U.mid.value.set(S.mid); U.hor.value.set(S.hor);
+    this.scene.fog.color.set(S.fog);
+  }
+
   setTimeOfDay(name) {
     const T = TIME_OF_DAY[name] || TIME_OF_DAY.day;
     this.tod = name;
