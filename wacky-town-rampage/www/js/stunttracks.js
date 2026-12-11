@@ -222,8 +222,8 @@ export const STUNT_TRACKS = {
     at: [PARK.x - 452, 26, PARK.z - 650], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 140 },
-      { t: 'T', ang: 65, r: 190, bank: 14 },
-      { t: 'S', len: 60 },
+      { t: 'T', ang: 18.8, r: 190, bank: 14 }, { t: 'CP' }, { t: 'T', r: 190, bank: 14, ang: 46.2 },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 40 },
       // the zip: a run of little humps that fast cars skip over
       { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
       { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
@@ -234,19 +234,35 @@ export const STUNT_TRACKS = {
       // a speed pad into a loop, then a bend the other way
       { t: 'S', len: 90, pad: true },
       { t: 'L', r: 15, shift: 16 },
-      { t: 'S', len: 70 },
+      { t: 'S', len: 30 }, { t: 'CP' }, { t: 'S', len: 40 },
       { t: 'T', ang: -95, r: 85, bank: 24 },
-      { t: 'S', len: 110 },
+      { t: 'CP' }, { t: 'S', len: 110 },
       { t: 'CP' },
-      // a long sweeper, then a jump, then a long sweeping bend home
+      // a long sweeper, then a wide bend and a second, bigger zip
       { t: 'S', len: 80 },
-      { t: 'T', ang: 70, r: 140, bank: 18 },
+      { t: 'T', ang: 44.7, r: 140, bank: 18 }, { t: 'CP' }, { t: 'T', r: 140, bank: 18, ang: 25.3 },
       { t: 'CP' },
+      { t: 'T', ang: 60, r: 170, bank: 16 },
+      { t: 'CP' }, { t: 'S', len: 80 },
+      { t: 'S', len: 14, pitch: 5 }, { t: 'S', len: 14, pitch: -5 },
+      { t: 'S', len: 14, pitch: 5 }, { t: 'S', len: 14, pitch: -5 },
+      { t: 'S', len: 14, pitch: 5 }, { t: 'S', len: 14, pitch: -5 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      // a long bend the other way, a speed pad, then a gentle gap
+      { t: 'T', ang: -32.8, r: 150, bank: 18 }, { t: 'CP' }, { t: 'T', r: 150, bank: 18, ang: -47.2 },
+      { t: 'S', len: 50, pad: true },
+      { t: 'S', len: 30, pitch: 10, hw: 9 },
+      { t: 'G', len: 30, v: 36, hw: 9 },
+      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'CP' },
+      // the run home: a straight, a jump, a long sweeping bend
       { t: 'S', len: 140 },
       { t: 'S', len: 30, pitch: 6 },
       { t: 'G', len: 24, v: 42, hw: 9 },
-      { t: 'S', len: 100, pitch: 0, hw: 9 },
-      { t: 'T', ang: 130, r: 95, bank: 24 },
+      { t: 'S', len: 30, pitch: 0, hw: 9 }, { t: 'CP' }, { t: 'S', hw: 9, len: 70 },
+      { t: 'CP' },
+      { t: 'T', ang: 103.5, r: 95, bank: 24 }, { t: 'CP' }, { t: 'T', r: 95, bank: 24, ang: 26.5 },
       { t: 'S', len: 90 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
@@ -257,13 +273,13 @@ export const STUNT_TRACKS = {
     at: [PARK.x + 190, 26, PARK.z - 514], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 120 },
-      { t: 'T', ang: -75, r: 170, bank: 14 },
-      { t: 'S', len: 80 },
+      { t: 'T', ang: -26.3, r: 170, bank: 14 }, { t: 'CP' }, { t: 'T', r: 170, bank: 14, ang: -48.7 },
+      { t: 'S', len: 30 }, { t: 'CP' }, { t: 'S', len: 50 },
       // a little rise to see the slalom from
       { t: 'S', len: 50, pitch: 5 },
       { t: 'S', len: 50, pitch: 0 },
       { t: 'CP' },
-      { t: 'T', ang: 60, r: 200, bank: 14 },
+      { t: 'T', ang: 49.2, r: 200, bank: 14 }, { t: 'CP' }, { t: 'T', r: 200, bank: 14, ang: 10.8 },
       { t: 'S', len: 120 },
       { t: 'CP' },
       // the slalom: four tight banked bends, left and right, between giant needles
@@ -271,22 +287,38 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 16 },
       { t: 'T', ang: -90, r: 34, bank: 30, deco: 'needle' },
       { t: 'S', len: 16 },
-      { t: 'T', ang: 90, r: 34, bank: 30 },
+      { t: 'T', ang: 52.6, r: 34, bank: 30 }, { t: 'CP' }, { t: 'T', r: 34, bank: 30, ang: 37.4 },
       { t: 'S', len: 16 },
       { t: 'T', ang: -90, r: 34, bank: 30 },
       { t: 'S', len: 60 },
       { t: 'CP' },
-      // a wall ride, a speed pad and a jump
+      // a wall ride, then a long wide bend and a second, tighter slalom between needles
       { t: 'T', ang: 180, r: 46, bank: 60 },
       { t: 'CP' },
-      { t: 'S', len: 80, pad: true },
+      { t: 'T', ang: -62.6, r: 150, bank: 14 }, { t: 'CP' }, { t: 'T', r: 150, bank: 14, ang: -7.4 },
+      { t: 'S', len: 90 },
+      { t: 'CP' },
+      { t: 'T', ang: -90, r: 30, bank: 28, deco: 'needle' },
+      { t: 'S', len: 14 },
+      { t: 'T', ang: 90, r: 30, bank: 28, deco: 'needle' },
+      { t: 'S', len: 14 },
+      { t: 'T', ang: -90, r: 30, bank: 28 },
+      { t: 'S', len: 14 },
+      { t: 'CP' }, { t: 'T', ang: 90, r: 30, bank: 28 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      // a long bend, then a speed pad, a loop and a jump
+      { t: 'T', ang: -65.5, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -24.5 },
+      { t: 'S', len: 80 },
+      { t: 'S', len: 60, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
       { t: 'L', r: 15, shift: 16 },
       { t: 'S', len: 60 },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 26, v: 42, hw: 9 },
-      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'CP' }, { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'CP' },
       { t: 'T', ang: -100, r: 90, bank: 26 },
-      { t: 'S', len: 90 },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 70 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
@@ -296,33 +328,48 @@ export const STUNT_TRACKS = {
     at: [PARK.x - 174, 26, PARK.z - 488], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 120 },
-      { t: 'T', ang: 60, r: 150, bank: 14 },
+      { t: 'T', ang: 29.8, r: 150, bank: 14 }, { t: 'CP' }, { t: 'T', r: 150, bank: 14, ang: 30.2 },
       { t: 'S', len: 60 },
       // three big humps: a fast car flies off the top of each one
-      { t: 'S', len: 40, pitch: 10 }, { t: 'S', len: 40, pitch: -10 },
-      { t: 'S', len: 40, pitch: 10 }, { t: 'S', len: 40, pitch: -10 },
-      { t: 'S', len: 40, pitch: 10 }, { t: 'S', len: 40, pitch: -10 },
+      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 20, pitch: -7 }, { t: 'CP' }, { t: 'S', len: 20 },
+      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 40, pitch: -7 },
+      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 40, pitch: -7 },
       { t: 'S', len: 40, pitch: 0 },
       { t: 'CP' },
       // a speed pad into a loop, then a long wide bend
       { t: 'S', len: 80, pad: true },
       { t: 'L', r: 16, shift: 18 },
-      { t: 'S', len: 60 },
-      { t: 'T', ang: -120, r: 110, bank: 24 },
+      { t: 'S', len: 40 }, { t: 'CP' }, { t: 'S', len: 20 },
+      { t: 'T', ang: -81.3, r: 110, bank: 24 }, { t: 'CP' }, { t: 'T', r: 110, bank: 24, ang: -38.7 },
       { t: 'S', len: 60 },
       { t: 'CP' },
-      // a long straight and a sweeper, then two jumps with a little island between them
+      // a long straight and a sweeper
       { t: 'S', len: 120 },
       { t: 'CP' },
-      { t: 'T', ang: -70, r: 140, bank: 16 },
+      // a wide bend, then three more humps
+      { t: 'T', ang: 54.6, r: 180, bank: 16 }, { t: 'CP' }, { t: 'T', r: 180, bank: 16, ang: 25.4 },
+      { t: 'S', len: 100 },
+      { t: 'S', len: 20, pitch: 7 }, { t: 'CP' }, { t: 'S', len: 20 }, { t: 'S', len: 40, pitch: -7 },
+      { t: 'S', len: 40, pitch: 7 }, { t: 'CP' }, { t: 'S', len: 40, pitch: -7 },
+      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 40, pitch: -7 },
+      { t: 'S', len: 40, pitch: 0 },
+      // a speed pad into a gap, then a straight
+      { t: 'S', len: 50, pad: true },
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
+      { t: 'G', len: 24, v: 40, hw: 9 },
+      { t: 'S', len: 100, pitch: 0, hw: 9 },
+      { t: 'CP' },
+      // a long bend the other way, then two jumps with a little island between them
+      { t: 'T', ang: -22.3, r: 140, bank: 16 }, { t: 'CP' }, { t: 'T', r: 140, bank: 16, ang: -47.7 },
       { t: 'S', len: 60 },
       { t: 'S', len: 30, pitch: 6 },
       { t: 'G', len: 20, v: 40, hw: 9 },
-      { t: 'S', len: 30, pitch: 0, hw: 9 },
+      { t: 'S', len: 30, pitch: 5, hw: 9 },
       { t: 'G', len: 20, v: 40, hw: 9 },
       { t: 'S', len: 90, pitch: 0, hw: 9 },
+      { t: 'CP' },
       { t: 'T', ang: 110, r: 90, bank: 26 },
-      { t: 'S', len: 90 },
+      { t: 'CP' }, { t: 'S', len: 90 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
@@ -332,33 +379,45 @@ export const STUNT_TRACKS = {
     at: [PARK.x - 526, 26, PARK.z - 519], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 130 },
-      { t: 'T', ang: 80, r: 160, bank: 16 },
+      { t: 'T', ang: 25.1, r: 160, bank: 16 }, { t: 'CP' }, { t: 'T', r: 160, bank: 16, ang: 54.9 },
       // up to the lip of the drop
-      { t: 'S', len: 50, pitch: 8 },
+      { t: 'S', len: 20, pitch: 8 }, { t: 'CP' }, { t: 'S', len: 30 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
       // the yo-yo drop: over the lip, down a steep plunge, then up into a big loop
       { t: 'S', len: 50, pitch: -30, deco: 'yoyo' },
       { t: 'S', len: 30, pitch: -6 },
       { t: 'S', len: 40, pitch: 0 },
-      { t: 'S', len: 40, pad: true },
+      { t: 'S', len: 20, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
       { t: 'L', r: 20, shift: 22 },
       { t: 'S', len: 50 },
       { t: 'CP' },
-      // a tight hairpin, then a jump
       // a long sweeper out, then a banked hairpin and a jump
       { t: 'S', len: 160 },
-      { t: 'T', ang: 60, r: 160, bank: 18 },
+      { t: 'T', ang: 16.8, r: 160, bank: 18 }, { t: 'CP' }, { t: 'T', r: 160, bank: 18, ang: 43.2 },
       { t: 'S', len: 120 },
       { t: 'CP' },
       { t: 'T', ang: -180, r: 42, bank: 34 },
       { t: 'S', len: 60, pitch: 6 },
       { t: 'G', len: 30, v: 44, hw: 9 },
       { t: 'S', len: 100, pitch: 0, hw: 9 },
-      { t: 'T', ang: 100, r: 80, bank: 24 },
-      { t: 'S', len: 80 },
+      // a wide sweeper with its edges open, a straight, then a stretch of road to the double jump
+      { t: 'T', ang: 14.5, r: 200, bank: 14, rails: false }, { t: 'CP' }, { t: 'T', r: 200, bank: 14, rails: false, ang: 50.3 }, { t: 'CP' }, { t: 'T', r: 200, bank: 14, rails: false, ang: 5.2 },
+      { t: 'S', len: 100, rails: false },
+      { t: 'S', len: 60 },
+      // a double jump: a ramp, a 20 m island, then a second gap
+      { t: 'S', len: 30, pitch: 7, hw: 9 },
+      { t: 'G', len: 20, v: 40, hw: 9 },
+      { t: 'S', len: 20, pitch: 5, hw: 9 },
+      { t: 'G', len: 20, v: 42, hw: 9 },
+      { t: 'S', len: 60, pitch: 0, hw: 9 },
+      { t: 'CP' },
+      { t: 'T', ang: 61.4, r: 160, bank: 16 }, { t: 'CP' }, { t: 'T', r: 160, bank: 16, ang: 28.6 },
+      { t: 'S', len: 120 },
+      { t: 'CP' }, { t: 'T', ang: 100, r: 80, bank: 24 },
+      { t: 'S', len: 40 }, { t: 'CP' }, { t: 'S', len: 40 },
       { t: 'T', ang: -70, r: 120, bank: 18 },
-      { t: 'S', len: 70 },
+      { t: 'CP' }, { t: 'S', len: 70 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
@@ -368,9 +427,9 @@ export const STUNT_TRACKS = {
     at: [PARK.x + 238, 26, PARK.z - 680], yaw: 0, // the track's middle near the park's
     pieces: [
       { t: 'S', len: 120 },
-      { t: 'T', ang: -60, r: 170, bank: 14 },
-      { t: 'S', len: 120 },
-      { t: 'T', ang: 50, r: 180, bank: 12 },
+      { t: 'T', ang: -26.3, r: 170, bank: 14 }, { t: 'CP' }, { t: 'T', r: 170, bank: 14, ang: -33.7 },
+      { t: 'S', len: 90 }, { t: 'CP' }, { t: 'S', len: 30 },
+      { t: 'T', ang: 44.7, r: 180, bank: 12 }, { t: 'CP' }, { t: 'T', r: 180, bank: 12, ang: 5.3 },
       { t: 'S', len: 60 },
       { t: 'CP' },
       // up onto the thread: a narrow beam with rails
@@ -379,22 +438,33 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 60, pitch: 0, hw: 3.4 },
       { t: 'CP' },
       // a corkscrew down round a giant pompom
-      { t: 'T', ang: -360, r: 48, bank: 26, pitch: -5, deco: 'pompom' },
+      { t: 'T', ang: -204.8, r: 48, bank: 26, pitch: -5, deco: 'pompom' }, { t: 'CP' }, { t: 'T', r: 48, bank: 26, ang: -155.2 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
       // a speed pad into a loop
       { t: 'S', len: 40, pad: true },
       { t: 'L', r: 16, shift: 18 },
       { t: 'S', len: 40 },
-      // two jumps over the thread's gaps, on a wider landing (the loop's shift leaves the car off centre)
-      { t: 'S', len: 30, pitch: 7, hw: 5.5 },
-      { t: 'G', len: 22, v: 42, hw: 5.5 },
-      { t: 'S', len: 60, pitch: 0, hw: 5.5 },
-      { t: 'G', len: 22, v: 42, hw: 5.5 },
+      // two jumps over the thread's gaps, on a wide road (the loop's shift leaves the car off centre)
+      { t: 'S', len: 30, pitch: 7, hw: 9 },
+      { t: 'G', len: 22, v: 42, hw: 9 },
+      { t: 'S', len: 60, pitch: 5, hw: 9 },
+      { t: 'G', len: 22, v: 42, hw: 9 },
       { t: 'S', len: 80, pitch: 0, hw: 9 },
       { t: 'CP' },
+      // a long sweeper with its edges open, a straight, then a jump and a bend
+      { t: 'T', ang: -65.5, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: -34.5 },
+      { t: 'S', len: 100, rails: false }, { t: 'CP' }, { t: 'S', rails: false, len: 20 },
+      { t: 'S', len: 160, rails: false },
+      { t: 'S', len: 60, pitch: 6 },
+      { t: 'G', len: 24, v: 44, hw: 9 },
+      { t: 'S', len: 80, pitch: 0, hw: 9 },
+      { t: 'T', ang: 24.8, r: 90, bank: 22 }, { t: 'CP' }, { t: 'T', r: 90, bank: 22, ang: 75.2 },
+      { t: 'S', len: 120, rails: false },
+      { t: 'CP' },
+      // the last bend and the run in
       { t: 'T', ang: 130, r: 70, bank: 28 },
-      { t: 'S', len: 100 },
+      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 80 },
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
