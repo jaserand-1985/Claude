@@ -440,7 +440,7 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 220, pad: true },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 20, v: 40 },
-      { t: 'S', len: 10, pitch: 0 },
+      { t: 'S', len: 20, pitch: 0 },
       { t: 'G', len: 20, v: 42 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
