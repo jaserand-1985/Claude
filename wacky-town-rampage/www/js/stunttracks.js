@@ -398,5 +398,153 @@ export const STUNT_TRACKS = {
       { t: 'FIN' },
       { t: 'S', len: 200 }
     ]
+  },
+  gate: {
+    name: 'Speed Gate',
+    at: [PARK.x - 560, 26, PARK.z - 640], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // a long run-up, then three gaps that each need more speed than the last
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 150, pad: true },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 20, v: 38 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'T', ang: 70, r: 80, bank: 14 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 26, v: 44 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'T', ang: -70, r: 80, bank: 14 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 30, pitch: 9 },
+      { t: 'G', len: 34, v: 48 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  double: {
+    name: 'Double Trouble',
+    at: [PARK.x - 120, 26, PARK.z - 430], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // a double jump: a medium speed clears both gaps, too slow misses the first, too fast overshoots the island
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 20, v: 40 },
+      { t: 'S', len: 10, pitch: 0 },
+      { t: 'G', len: 20, v: 42 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      { t: 'T', ang: 80, r: 70, bank: 16 },
+      { t: 'S', len: 80 },
+      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 26, v: 46 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'L', r: 16, shift: 17 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  crest: {
+    name: 'Crest Control',
+    at: [PARK.x + 520, 26, PARK.z - 610], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // two steep climbs, each with a crest the car has to take at a controlled speed
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'S', len: 110, pitch: 22 },
+      { t: 'S', len: 110, pitch: -2 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 120 },
+      { t: 'S', len: 120, pitch: 26 },
+      { t: 'S', len: 50, pitch: -24 },
+      { t: 'S', len: 90, pitch: 0 },
+      { t: 'T', ang: -90, r: 60, bank: 18 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 180, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 22, v: 40 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 50 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  twin: {
+    name: 'Twin Gaps',
+    at: [PARK.x + 60, 26, PARK.z - 700], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // two double jumps back to back, the second with a faster window, then a loop
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 120, pad: true },
+      { t: 'T', ang: 90, r: 45, bank: 16 },
+      { t: 'S', len: 110 },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 22, v: 43 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 22, v: 45 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 240, pad: true },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 24, v: 47 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 24, v: 49 },
+      { t: 'S', len: 80, pitch: 0 },
+      { t: 'T', ang: 100, r: 70, bank: 18 },
+      { t: 'S', len: 60 },
+      { t: 'CP' },
+      { t: 'S', len: 200, pad: true },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
+  },
+  summit: {
+    name: 'Summit Control',
+    at: [PARK.x + 420, 26, PARK.z - 420], yaw: 0, // the track's middle near the park's
+    pieces: [
+      // a steep climb over a tight crest, with no pad so the car arrives slow enough to take the top; then a double jump and a loop
+      { t: 'S', len: 80 },
+      { t: 'CP' },
+      { t: 'S', len: 220 },
+      { t: 'S', len: 120, pitch: 24 },
+      { t: 'S', len: 60, pitch: -20 },
+      { t: 'S', len: 40, pitch: 0 },
+      { t: 'CP' },
+      { t: 'S', len: 220, pad: true },
+      { t: 'T', ang: 90, r: 45, bank: 16 },
+      { t: 'S', len: 120 },
+      { t: 'S', len: 30, pitch: 7 },
+      { t: 'G', len: 22, v: 43 },
+      { t: 'S', len: 20, pitch: 0 },
+      { t: 'G', len: 22, v: 45 },
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'CP' },
+      { t: 'T', ang: -90, r: 70, bank: 18 },
+      { t: 'S', len: 120, pad: true },
+      { t: 'L', r: 18, shift: 18 },
+      { t: 'S', len: 60 },
+      { t: 'FIN' },
+      { t: 'S', len: 200 }
+    ]
   }
 };
+

@@ -59,7 +59,12 @@ const BOOKMARKS = {
   B23: { what: 'Stunt Park start line, Needle Slalom', tod: 'day', stunt: 'slalom' },
   B24: { what: 'Stunt Park start line, Rolling Pin Hops', tod: 'day', stunt: 'rolling' },
   B25: { what: 'Stunt Park start line, Yo-Yo Drop', tod: 'day', stunt: 'yoyo' },
-  B26: { what: 'Stunt Park start line, Thread Walk', tod: 'day', stunt: 'thread' }
+  B26: { what: 'Stunt Park start line, Thread Walk', tod: 'day', stunt: 'thread' },
+  B27: { what: 'Stunt Park start line, Speed Gate', tod: 'day', stunt: 'gate' },
+  B28: { what: 'Stunt Park start line, Double Trouble', tod: 'day', stunt: 'double' },
+  B29: { what: 'Stunt Park start line, Crest Control', tod: 'day', stunt: 'crest' },
+  B30: { what: 'Stunt Park start line, Twin Gaps', tod: 'day', stunt: 'twin' },
+  B31: { what: 'Stunt Park start line, Summit Control', tod: 'day', stunt: 'summit' }
 };
 const IDS = opt('ids', Object.keys(BOOKMARKS).join(',')).split(',');
 

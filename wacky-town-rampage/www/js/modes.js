@@ -32,7 +32,12 @@ export const COURSES = [
   { id: 'slalom', stunt: 'slalom', tier: 2, name: 'Needle Slalom', blurb: 'Four tight banked bends between giant needles, a wall ride, a loop and a jump.', clock: 55 },
   { id: 'rolling', stunt: 'rolling', tier: 2, name: 'Rolling Pin Hops', blurb: 'Three big humps to fly over, a loop with a speed pad, and two jumps with an island between.', clock: 50 },
   { id: 'yoyo', stunt: 'yoyo', tier: 3, name: 'Yo-Yo Drop', blurb: 'A steep plunge off the top, a big loop, a banked hairpin and a jump.', clock: 50 },
-  { id: 'thread', stunt: 'thread', tier: 4, name: 'Thread Walk', blurb: 'A narrow thread of road, a corkscrew round a giant pompom, a loop and two narrow jumps.', clock: 55 }
+  { id: 'thread', stunt: 'thread', tier: 4, name: 'Thread Walk', blurb: 'A narrow thread of road, a corkscrew round a giant pompom, a loop and two narrow jumps.', clock: 55 },
+  { id: 'gate', stunt: 'gate', tier: 3, name: 'Speed Gate', blurb: 'Three gaps that each need more speed than the last, with speed pads and a loop to finish.', clock: 40 },
+  { id: 'double', stunt: 'double', tier: 3, name: 'Double Trouble', blurb: 'A double jump: a medium speed clears both gaps, too slow misses the first, too fast overshoots the island.', clock: 30 },
+  { id: 'crest', stunt: 'crest', tier: 3, name: 'Crest Control', blurb: 'Two steep climbs over crests: take each top at a controlled speed or fly off the far side.', clock: 40 },
+  { id: 'twin', stunt: 'twin', tier: 4, name: 'Twin Gaps', blurb: 'Two double jumps back to back, the second with a faster window, and a loop.', clock: 40 },
+  { id: 'summit', stunt: 'summit', tier: 4, name: 'Summit Control', blurb: 'A steep climb over a tight crest, then a double jump and a loop.', clock: 40 }
 ];
 for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };

@@ -21,7 +21,12 @@ const PALETTES = {
   slalom: { side: '#c3aed6', rail: '#e84a5f', rail2: '#fff6e0', pipe: '#2a9d8f', thread: ['#e84a5f', '#c3aed6', '#7fc8f0', '#f2c14e', '#2a9d8f'] },
   rolling: { side: '#90be6d', rail: '#f7a1c4', rail2: '#fff6e0', pipe: '#8a63d2', thread: ['#90be6d', '#f7a1c4', '#f2c14e', '#3d7fd9', '#ff8a3d'] },
   yoyo: { side: '#ff8a3d', rail: '#2a9d8f', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#ff8a3d', '#2a9d8f', '#e84a5f', '#7fc8f0', '#c3aed6'] },
-  thread: { side: '#7fc8f0', rail: '#f2c14e', rail2: '#2a2d43', pipe: '#f7a1c4', thread: ['#f2c14e', '#7fc8f0', '#e84a5f', '#90be6d', '#8a63d2'] }
+  thread: { side: '#7fc8f0', rail: '#f2c14e', rail2: '#2a2d43', pipe: '#f7a1c4', thread: ['#f2c14e', '#7fc8f0', '#e84a5f', '#90be6d', '#8a63d2'] },
+  gate: { side: '#9be7a6', rail: '#1d3b2f', rail2: '#fff6e0', pipe: '#e84a5f', thread: ['#1d3b2f', '#9be7a6', '#f2c14e', '#e84a5f', '#7fc8f0'] },
+  double: { side: '#ffb4a2', rail: '#5c2a4a', rail2: '#fff6e0', pipe: '#2a9d8f', thread: ['#5c2a4a', '#ffb4a2', '#f2c14e', '#7fc8f0', '#90be6d'] },
+  crest: { side: '#a5d8ff', rail: '#274c77', rail2: '#fff6e0', pipe: '#f2c14e', thread: ['#274c77', '#a5d8ff', '#e84a5f', '#f7a1c4', '#2a9d8f'] },
+  twin: { side: '#ffd6a5', rail: '#6d2e46', rail2: '#fff6e0', pipe: '#3d7fd9', thread: ['#6d2e46', '#ffd6a5', '#3d7fd9', '#90be6d', '#c3aed6'] },
+  summit: { side: '#cdb4db', rail: '#2b2d42', rail2: '#fff6e0', pipe: '#f2a541', thread: ['#2b2d42', '#cdb4db', '#f2a541', '#e84a5f', '#7fc8f0'] }
 };
 
 let cur = null;
