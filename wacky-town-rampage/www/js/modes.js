@@ -39,11 +39,11 @@ export const COURSES = [
   { id: 'crest', stunt: 'crest', tier: 3, name: 'Crest Control', blurb: 'A stacked ring over the start, then two steep climbs over crests: take each top at a controlled speed or fly off the far side. A tunnel, a loop and a sweeper with open edges.', clock: 90 },
   { id: 'twin', stunt: 'twin', tier: 4, name: 'Twin Gaps', blurb: 'A stacked ring over the start, two double jumps back to back, the second with a faster window, a tunnel, a loop and a sweeper with open edges.', clock: 100 },
   { id: 'summit', stunt: 'summit', tier: 4, name: 'Summit Control', blurb: 'A stacked ring over the start, a steep climb over a tight crest, a double jump, a loop and a sweeper with open edges.', clock: 100 },
-  { id: 'triple', stunt: 'triple', tier: 4, name: 'Triple Trouble', blurb: 'Two rows of three gaps with short islands between them, a loop and an open sweeper. The speed has to stay in a narrow window all the way through.', clock: 50 },
-  { id: 'gatekeep', stunt: 'gatekeep', tier: 4, name: 'Gate Keeper', blurb: 'Five gaps that need 44 to 48 m/s, with speed pads, a loop and a sweeper with open edges.', clock: 75 },
-  { id: 'climbdrop', stunt: 'climbdrop', tier: 4, name: 'Summit Drop', blurb: 'A long steep climb over a tight crest, a drop, then a gap that needs 46 m/s. After a loop, an open sweeper and humps, a last gap needs 44 m/s.', clock: 70 },
-  { id: 'loopline', stunt: 'loopline', tier: 4, name: 'Loop Relay', blurb: 'Three loops and two double jumps, with an open sweeper before the finish.', clock: 60 },
-  { id: 'finale', stunt: 'finale', tier: 4, name: 'Grand Finale', blurb: 'Everything in one run: a crest, a double jump, a controlled crest, two gaps, a loop and an open sweeper.', clock: 80 }
+  { id: 'triple', stunt: 'triple', tier: 4, name: 'Triple Trouble', blurb: 'A stacked ring over the start, then two rows of three gaps with short islands between them, a tunnel, a loop and an open sweeper. The speed has to stay in a narrow window all the way through.', clock: 75 },
+  { id: 'gatekeep', stunt: 'gatekeep', tier: 4, name: 'Gate Keeper', blurb: 'A stacked ring over the start, then five gaps that need 44 to 48 m/s, with speed pads, a loop, a sweeper with open edges and a rock tunnel.', clock: 100 },
+  { id: 'climbdrop', stunt: 'climbdrop', tier: 4, name: 'Summit Drop', blurb: 'A stacked ring over the start, a long steep climb over a tight crest, a drop, then a gap that needs 46 m/s. After a loop, an open sweeper, humps and a tunnel, a last gap needs 44 m/s.', clock: 100 },
+  { id: 'loopline', stunt: 'loopline', tier: 4, name: 'Loop Relay', blurb: 'A stacked ring over the start, then three loops and two double jumps, with an open sweeper before the finish.', clock: 85 },
+  { id: 'finale', stunt: 'finale', tier: 4, name: 'Grand Finale', blurb: 'A stacked ring over the start, then a crest, a tunnel, a double jump, a controlled crest, two gaps, a loop and an open sweeper.', clock: 105 }
 ];
 for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };
