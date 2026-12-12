@@ -208,7 +208,8 @@ export class UI {
     this.cKind = kind;
     $('courseTitle').textContent = kind === 'race' ? 'Checkpoint Race' : 'Beat the Clock';
     document.querySelectorAll('#cTabs b').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.cTab));
-    const list = $('courseList'); list.innerHTML = '';
+    const list = $('courseList'); list.innerHTML = ''; list.scrollTop = 0;
+    list.classList.toggle('many', this.cTab === 'stunt'); // the Stunt Park has more courses than fit: they wrap, and the list scrolls
     COURSES.filter((c) => !!c.stunt === (this.cTab === 'stunt')).forEach((c) => {
       const best = store.get(`best.${c.id}.${kind}`, null);
       const won = store.get(`win.${c.id}`, false);

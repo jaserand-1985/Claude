@@ -7,8 +7,8 @@ import { store } from './util.js';
 // antialias is the canvas's MSAA flag: it is fixed when the WebGL context is created, so a level picked
 // later in Settings keeps the flag of the level the game started with until the next start.
 export const TIERS = {
-  high: { name: 'High', dpr: [1.3, 2.0], start: 1.6, lod0: 160, propR: 160, smallPropShadows: true, antialias: false, composer: true, shadow: 2048, shadowSpan: 75, soft: true, far: 1100, fog: [150, 640], peds: 60, traffic: 34 },
-  medium: { name: 'Medium', dpr: [1.0, 1.5], start: 1.5, lod0: 130, propR: 130, smallPropShadows: true, antialias: true, composer: false, shadow: 1024, shadowSpan: 55, soft: false, far: 900, fog: [130, 540], peds: 48, traffic: 28 },
+  high: { name: 'High', dpr: [1.3, 2.0], start: 1.6, lod0: 160, propR: 160, smallPropShadows: true, antialias: false, composer: true, shadow: 2048, shadowSpan: 75, soft: true, far: 1100, fog: [150, 640], parkFog: [230, 980], peds: 60, traffic: 34 },
+  medium: { name: 'Medium', dpr: [1.0, 1.5], start: 1.5, lod0: 130, propR: 130, smallPropShadows: true, antialias: true, composer: false, shadow: 1024, shadowSpan: 55, soft: false, far: 900, fog: [130, 540], parkFog: [200, 760], peds: 48, traffic: 28 },
   low: { name: 'Low', dpr: [0.75, 1.0], start: 1.0, lod0: 100, propR: 80, smallPropShadows: false, antialias: true, composer: false, shadow: 1024, shadowSpan: 55, soft: false, far: 700, fog: [110, 430], peds: 36, traffic: 22 }
 };
 export const TIER_ORDER = ['low', 'medium', 'high'];

@@ -12,6 +12,7 @@ import { earn, payout, tunedSpec, rivalLevels } from './garage.js';
 import { frameAt } from './trackgeo.js';
 import { TrackRider, TrackDriver } from './trackride.js';
 import { stuntPark, cullPark, hidePark } from './stuntpark.js';
+import { skyOf } from './stunthemes.js';
 import { STUNT_TRACKS } from './stunttracks.js';
 
 // Courses: checkpoints are mid-road points given in junction-grid units (one of i/j is x.5).
@@ -27,7 +28,22 @@ export const COURSES = [
   { id: 'bobbin', stunt: 'bobbin', tier: 2, name: 'Bobbin Twister', blurb: 'Spiral up round a giant cotton reel, plunge, loop twice, ride the wall and jump two gaps.', clock: 55 },
   { id: 'thimble', stunt: 'thimble', tier: 3, name: 'Thimble Thunder', blurb: 'A ski jump past a giant thimble, a huge loop, a slalom, stepping-stone jumps and a wall ride.', clock: 55 },
   { id: 'button', stunt: 'button', tier: 3, name: 'Button Bounce', blurb: 'Camel humps, zigzag hairpins up a hill, islands on stacks of giant buttons, a wall ride and a loop.', clock: 55 },
-  { id: 'pincushion', stunt: 'pincushion', tier: 4, name: 'Pincushion Peak', blurb: 'A narrow ridge high over the mat, a corkscrew down round a giant pincushion, a loop and a jump.', clock: 60 }
+  { id: 'pincushion', stunt: 'pincushion', tier: 4, name: 'Pincushion Peak', blurb: 'A narrow ridge high over the mat, a corkscrew down round a giant pincushion, a loop and a jump.', clock: 60 },
+  { id: 'zipper', stunt: 'zipper', tier: 1, name: 'Zipper Zoom', blurb: 'Two zips of little humps, a stacked crossing over itself, a loop, a building tunnel and two speed-gated jumps.', clock: 85 },
+  { id: 'slalom', stunt: 'slalom', tier: 2, name: 'Needle Slalom', blurb: 'Two slaloms of tight banked bends between giant needles, a corkscrew, a wall ride, a loop and a jump.', clock: 75 },
+  { id: 'rolling', stunt: 'rolling', tier: 2, name: 'Rolling Pin Hops', blurb: 'Six big humps to fly over, a loop with a speed pad, and three jumps, two of them with an island between.', clock: 70 },
+  { id: 'yoyo', stunt: 'yoyo', tier: 3, name: 'Yo-Yo Drop', blurb: 'A steep plunge off the top, a big loop, a banked hairpin, a jump, an open sweeper and a double jump.', clock: 70 },
+  { id: 'thread', stunt: 'thread', tier: 4, name: 'Thread Walk', blurb: 'A stacked ring over the start, a narrow thread of road, a corkscrew round a giant pompom, a loop, two jumps and bends with open edges.', clock: 100 },
+  { id: 'gate', stunt: 'gate', tier: 3, name: 'Speed Gate', blurb: 'Five speed gates on a snowy plateau, each needing its own speed, with a long straight between to build up. Then a U-turn, an open sweep, a speed pad and a loop.', clock: 90 },
+  { id: 'double', stunt: 'double', tier: 3, name: 'Double Trouble', blurb: 'A double jump (a medium speed clears both gaps), a stacked ring over the start, a tunnel, a loop, a second double jump and a sweeper with open edges and humps.', clock: 90 },
+  { id: 'crest', stunt: 'crest', tier: 3, name: 'Crest Control', blurb: 'A stacked ring over the start, then two steep climbs over crests: take each top at a controlled speed or fly off the far side. A tunnel, a loop and a sweeper with open edges.', clock: 90 },
+  { id: 'twin', stunt: 'twin', tier: 4, name: 'Twin Gaps', blurb: 'A stacked ring over the start, two double jumps back to back, the second with a faster window, a tunnel, a loop and a sweeper with open edges.', clock: 100 },
+  { id: 'summit', stunt: 'summit', tier: 4, name: 'Summit Control', blurb: 'A stacked ring over the start, a steep climb over a tight crest, a double jump, a loop and a sweeper with open edges.', clock: 100 },
+  { id: 'triple', stunt: 'triple', tier: 4, name: 'Triple Trouble', blurb: 'A stacked ring over the start, then two rows of three gaps with short islands between them, a tunnel, a loop and an open sweeper. The speed has to stay in a narrow window all the way through.', clock: 75 },
+  { id: 'gatekeep', stunt: 'gatekeep', tier: 4, name: 'Gate Keeper', blurb: 'A stacked ring over the start, then five gaps that need 44 to 48 m/s, with speed pads, a loop, a sweeper with open edges and a rock tunnel.', clock: 100 },
+  { id: 'climbdrop', stunt: 'climbdrop', tier: 4, name: 'Summit Drop', blurb: 'A stacked ring over the start, a long steep climb over a tight crest, a drop, then a gap that needs 46 m/s. After a loop, an open sweeper, humps and a tunnel, a last gap needs 44 m/s.', clock: 100 },
+  { id: 'loopline', stunt: 'loopline', tier: 4, name: 'Loop Relay', blurb: 'A stacked ring over the start, then three loops and two double jumps, with an open sweeper before the finish.', clock: 85 },
+  { id: 'finale', stunt: 'finale', tier: 4, name: 'Grand Finale', blurb: 'A stacked ring over the start, then a crest, a tunnel, a double jump, a controlled crest, two gaps, a loop and an open sweeper.', clock: 105 }
 ];
 for (const c of COURSES) if (c.stunt) c.gates = STUNT_TRACKS[c.stunt].pieces.filter((p) => p.t === 'CP').length + 1;
 export const RIVAL_NAMES = { jumper: 'Bun Bun', zippy: 'Whiskers', sundae: 'Sprinkles', hotdog: 'Ribbit' };
@@ -341,6 +357,7 @@ export class StuntRace extends RaceMode {
   setup() {
     const g = this.g;
     this.park = stuntPark(g.scene, g.mats, this.course.stunt, GRAV);
+    g.gfx.setSkyTint(this.park.info ? skyOf(this.park.info.theme) : null);
     const tr = this.tr = this.park.track;
     this.cps = [...tr.cps, tr.finish].map((s) => this.gateAt(s));
     this.length = tr.finish;
@@ -396,7 +413,7 @@ export class StuntRace extends RaceMode {
   // the reset button: back to the last checkpoint
   respawnMe() { const R = this.g.player && this.g.player.trk; if (R && !this.over) R.respawn(); }
   onLand(car, e) { if (car === this.g.player && e.air > 1.1) this.g.ui.popup(e.air > 2 ? 'HUGE AIR!' : 'BIG AIR!', '#8fd6b4'); }
-  cleanup() { super.cleanup(); hidePark(); this.g.minimap.useTown(); }
+  cleanup() { super.cleanup(); hidePark(); this.g.gfx.setSkyTint(null); this.g.minimap.useTown(); }
 }
 
 // ---------------------------------------------------------------- joyride

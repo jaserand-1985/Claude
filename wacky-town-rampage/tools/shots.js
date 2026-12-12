@@ -54,7 +54,22 @@ const BOOKMARKS = {
   B18: { what: 'Stunt Park start line, Bobbin Twister', tod: 'day', stunt: 'bobbin' },
   B19: { what: 'Stunt Park start line, Thimble Thunder', tod: 'day', stunt: 'thimble' },
   B20: { what: 'Stunt Park start line, Button Bounce', tod: 'day', stunt: 'button' },
-  B21: { what: 'Stunt Park start line, Pincushion Peak', tod: 'day', stunt: 'pincushion' }
+  B21: { what: 'Stunt Park start line, Pincushion Peak', tod: 'day', stunt: 'pincushion' },
+  B22: { what: 'Stunt Park start line, Zipper Zoom', tod: 'day', stunt: 'zipper' },
+  B23: { what: 'Stunt Park start line, Needle Slalom', tod: 'day', stunt: 'slalom' },
+  B24: { what: 'Stunt Park start line, Rolling Pin Hops', tod: 'day', stunt: 'rolling' },
+  B25: { what: 'Stunt Park start line, Yo-Yo Drop', tod: 'day', stunt: 'yoyo' },
+  B26: { what: 'Stunt Park start line, Thread Walk', tod: 'day', stunt: 'thread' },
+  B27: { what: 'Stunt Park start line, Speed Gate', tod: 'day', stunt: 'gate' },
+  B28: { what: 'Stunt Park start line, Double Trouble', tod: 'day', stunt: 'double' },
+  B29: { what: 'Stunt Park start line, Crest Control', tod: 'day', stunt: 'crest' },
+  B30: { what: 'Stunt Park start line, Twin Gaps', tod: 'day', stunt: 'twin' },
+  B31: { what: 'Stunt Park start line, Summit Control', tod: 'day', stunt: 'summit' },
+  B32: { what: 'Stunt Park start line, Triple Trouble', tod: 'day', stunt: 'triple' },
+  B33: { what: 'Stunt Park start line, Gate Keeper', tod: 'day', stunt: 'gatekeep' },
+  B34: { what: 'Stunt Park start line, Summit Drop', tod: 'day', stunt: 'climbdrop' },
+  B35: { what: 'Stunt Park start line, Loop Relay', tod: 'day', stunt: 'loopline' },
+  B36: { what: 'Stunt Park start line, Grand Finale', tod: 'day', stunt: 'finale' }
 };
 const IDS = opt('ids', Object.keys(BOOKMARKS).join(',')).split(',');
 
