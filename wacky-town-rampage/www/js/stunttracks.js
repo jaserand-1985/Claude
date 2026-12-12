@@ -371,9 +371,9 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
       // a banked hairpin with open edges
       { t: 'T', ang: 180, r: 45, bank: 35, rails: false }, { t: 'CP' },
-      { t: 'S', len: 60, pitch: 0 },
+      { t: 'S', len: 60, pitch: 0 }, { t: 'CP' },
       // an open sweeper, a long bend and a rise
-      { t: 'T', ang: 120, r: 140, bank: 14, rails: false }, { t: 'CP' },
+      { t: 'T', ang: 95, r: 140, bank: 14, rails: false }, { t: 'CP' },
       { t: 'S', len: 150, rails: false, pitch: 0 }, { t: 'CP' },
       { t: 'T', ang: -100, r: 120, bank: 18 }, { t: 'CP' },
       { t: 'S', len: 200, pitch: 8 }, { t: 'CP' }, { t: 'S', len: 120, pitch: 0 }, { t: 'CP' },
