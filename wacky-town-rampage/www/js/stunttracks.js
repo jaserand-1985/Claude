@@ -392,9 +392,16 @@ export const STUNT_TRACKS = {
   thread: {
     name: 'Thread Walk',
     theme: 'space',
-    at: [PARK.x + 238, 26, PARK.z - 680], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 238, 26, PARK.z - 380], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 120 },
+      { t: 'S', len: 120 }, { t: 'CP' },
+      // a stacked ring: the road climbs round a full circle and passes over the start straight, then drops down
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 90, bank: 20, pitch: -9 }, { t: 'CP' },
+      { t: 'S', len: 80, pitch: -9 }, { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
       { t: 'T', ang: -26.3, r: 170, bank: 14 }, { t: 'CP' }, { t: 'T', r: 170, bank: 14, ang: -33.7 },
       { t: 'S', len: 90 }, { t: 'CP' }, { t: 'S', len: 30 },
       { t: 'T', ang: 44.7, r: 180, bank: 12, tunnel: 'rock' }, { t: 'CP' }, { t: 'T', r: 180, bank: 12, ang: 5.3 },
@@ -412,7 +419,7 @@ export const STUNT_TRACKS = {
       // a speed pad into a loop
       { t: 'S', len: 40, pad: true },
       { t: 'L', r: 16, shift: 18 },
-      { t: 'S', len: 40 },
+      { t: 'S', len: 40 }, { t: 'CP' },
       // two jumps over the thread's gaps, on a wide road (the loop's shift leaves the car off centre)
       { t: 'S', len: 30, pitch: 7, hw: 9 },
       { t: 'G', len: 22, v: 42, hw: 9 },
@@ -423,7 +430,7 @@ export const STUNT_TRACKS = {
       // a long sweeper with its edges open, a straight, then a jump and a bend
       { t: 'T', ang: -65.5, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: -34.5 },
       { t: 'S', len: 100, rails: false }, { t: 'CP' }, { t: 'S', rails: false, len: 20 },
-      { t: 'S', len: 160, rails: false },
+      { t: 'S', len: 160, rails: false }, { t: 'CP' },
       { t: 'S', len: 60, pitch: 6 },
       { t: 'G', len: 24, v: 44, hw: 9 },
       { t: 'S', len: 80, pitch: 0, hw: 9 },
@@ -473,18 +480,25 @@ export const STUNT_TRACKS = {
   double: {
     name: 'Double Trouble',
     theme: 'beach',
-    at: [PARK.x - 120, 26, PARK.z - 430], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 130, 26, PARK.z - 430], yaw: 0, // the track's middle near the park's
     pieces: [
       // a double jump: a medium speed clears both gaps, too slow misses the first, too fast overshoots the island
       { t: 'S', len: 80 },
       { t: 'CP' },
-      { t: 'S', len: 220, pad: true },
+      { t: 'S', len: 220, pad: true }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 20, v: 40 },
       { t: 'S', len: 20, pitch: 0 },
       { t: 'G', len: 20, v: 42 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
+      // a stacked ring: the road climbs round a full circle and passes over the start straight, then drops down
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 90, bank: 20, pitch: -9 }, { t: 'CP' },
+      { t: 'S', len: 80, pitch: -9 }, { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
       { t: 'T', ang: 80, r: 70, bank: 16 },
       { t: 'S', len: 80 },
       { t: 'S', len: 20, pad: true }, { t: 'CP' }, { t: 'S', len: 180, tunnel: 'rock' },
@@ -495,7 +509,7 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 60 },
       { t: 'CP' }, { t: 'S', len: 60 },
       { t: 'T', ang: -51.1, r: 140, bank: 16 }, { t: 'CP' }, { t: 'T', r: 140, bank: 16, ang: -38.9 },
-      { t: 'S', len: 100 },
+      { t: 'S', len: 100 }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 6, hw: 9 },
       { t: 'G', len: 20, v: 40, hw: 9 },
       { t: 'S', len: 20, pitch: 5, hw: 9 },
@@ -513,11 +527,18 @@ export const STUNT_TRACKS = {
   crest: {
     name: 'Crest Control',
     theme: 'canyon',
-    at: [PARK.x + 520, 26, PARK.z - 610], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 520, 26, PARK.z - 10], yaw: 0, // the track's middle near the park's
     pieces: [
       // two steep climbs, each with a crest the car has to take at a controlled speed
       { t: 'S', len: 80 },
       { t: 'CP' },
+      // a stacked ring: the road climbs round a full circle and passes over the start straight, then drops down
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 90, bank: 20, pitch: -9 }, { t: 'CP' },
+      { t: 'S', len: 80, pitch: -9 }, { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
       { t: 'S', len: 200, pad: true },
       { t: 'S', len: 20, pitch: 22 }, { t: 'CP' }, { t: 'S', len: 90 },
       { t: 'S', len: 110, pitch: -2 },
@@ -560,16 +581,23 @@ export const STUNT_TRACKS = {
       // two double jumps back to back, the second with a faster window, then a loop
       { t: 'S', len: 80 },
       { t: 'CP' },
+      // a stacked ring: the road climbs round a full circle and passes over the start straight, then drops down
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 90, bank: 20, pitch: -9 }, { t: 'CP' },
+      { t: 'S', len: 80, pitch: -9 }, { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
       { t: 'S', len: 120, pad: true },
       { t: 'CP' }, { t: 'T', ang: 90, r: 45, bank: 16 },
-      { t: 'S', len: 110 },
+      { t: 'S', len: 110 }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 22, v: 43 },
       { t: 'S', len: 20, pitch: 0 },
       { t: 'G', len: 22, v: 45 },
       { t: 'S', len: 20, pitch: 0 }, { t: 'CP' }, { t: 'S', len: 60 },
       { t: 'CP' },
-      { t: 'S', len: 80, pad: true }, { t: 'CP' }, { t: 'S', len: 160, tunnel: 'building' },
+      { t: 'S', len: 80, pad: true }, { t: 'CP' }, { t: 'S', len: 160, tunnel: 'building' }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 8 },
       { t: 'G', len: 24, v: 47 },
       { t: 'S', len: 20, pitch: 0 },
@@ -583,7 +611,7 @@ export const STUNT_TRACKS = {
       { t: 'S', len: 60 },
       { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 40 },
       { t: 'T', ang: 53.6, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 36.4 },
-      { t: 'S', len: 80 },
+      { t: 'S', len: 80 }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 6, hw: 9 },
       { t: 'G', len: 22, v: 42, hw: 9 },
       { t: 'S', len: 22, pitch: 5, hw: 9 },
@@ -603,11 +631,18 @@ export const STUNT_TRACKS = {
   summit: {
     name: 'Summit Control',
     theme: 'snow',
-    at: [PARK.x + 420, 26, PARK.z - 460], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 640, 26, PARK.z - 460], yaw: 0, // the track's middle near the park's
     pieces: [
       // a steep climb over a tight crest, with no pad so the car arrives slow enough to take the top; then a double jump and a loop
       { t: 'S', len: 80 },
       { t: 'CP' },
+      // a stacked ring: the road climbs round a full circle and passes over the start straight, then drops down
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 90, bank: 20, pitch: -9 }, { t: 'CP' },
+      { t: 'S', len: 80, pitch: -9 }, { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
       { t: 'S', len: 220 },
       { t: 'CP' }, { t: 'S', len: 120, pitch: 24 },
       { t: 'S', len: 60, pitch: -20 },
@@ -615,7 +650,7 @@ export const STUNT_TRACKS = {
       { t: 'CP' },
       { t: 'S', len: 220, pad: true, tunnel: 'rock' },
       { t: 'CP' }, { t: 'T', ang: 90, r: 45, bank: 16 },
-      { t: 'S', len: 120 },
+      { t: 'S', len: 120 }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 7 },
       { t: 'G', len: 22, v: 43 },
       { t: 'S', len: 20, pitch: 0 },
