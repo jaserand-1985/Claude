@@ -9,6 +9,12 @@ import { TUNNEL_OUT, TUNNEL_FOOT } from './stuntplace.js';
 // a plush material: fabric, pattern, the pattern's numbers, and how big the weave is
 const M = (color, fab = FAB.FELT, pat = PAT.NONE, pp = [0, 0, 0, 0], scale = 1) => style({ color, fab, pat, pp, seam: SEAM.NONE, scale });
 
+// the stadium dressing (see ARENA in stuntplace.js): the same in every theme
+const ARENA_LOOK = {
+  seat: M('#2f6fd1', FAB.VINYL, PAT.STRIPES, [1.4, 1, 1, 1]), roof: M('#f4f6fa', FAB.VINYL), metal: M('#b4bcc8', FAB.VINYL),
+  lamp: M('#fff3c4', FAB.VINYL), glass: M('#7fc8f0', FAB.VINYL, PAT.WINDOWS, [3, 3, 0.45, 0.5])
+};
+
 // what each theme is made of: the mat, the hills, the rock of its mountains and tunnels, its buildings and props
 export const THEME_LOOK = {
   town: {
@@ -229,8 +235,25 @@ export function drawProp(b, p, look) {
     case 'umbrella': cyl(0.25 * s, 6 * s, L.metal); cone(3.4 * s, 2.2 * s, 8, L.accent, 5.8 * s); break;
     case 'ball': sph(2.5 * s, L.accent, 2.5 * s); break;
     case 'stand': box(16 * s, 6 * s, 6 * s, L.body); break;
-    case 'floodlight': cyl(0.45 * s, 18 * s, L.metal); box(4 * s, 1.5 * s, 3 * s, L.accent, 17.5 * s); break;
+    case 'floodlight': cyl(0.5 * s, 42 * s, ARENA_LOOK.metal); box(12 * s, 5 * s, 2 * s, ARENA_LOOK.lamp, 41 * s); break;
     case 'flag': cyl(0.2 * s, 12 * s, L.metal); box(4 * s, 2.4 * s, 0.2 * s, L.accent, 8.6 * s); break;
+    case 'grandstand': {
+      // a stepped stand whose blue and white seats rise away from the road, with a roof along the back
+      const W = 70 * s, D = 8 * s;
+      for (let t = 0; t < 4; t++) {
+        const h = (6 + 5 * t) * s, lz = (1.5 - t) * D;   // t = 0 is nearest the road, and lowest
+        b.box({ w: W, h, d: D, r: 0.4, puff: 0, seg: 2, style: ARENA_LOOK.seat, m: TRS(x + lz * Math.sin(ry), h / 2, z + lz * Math.cos(ry), ry) });
+      }
+      const top = (6 + 5 * 3) * s, lzr = -2.5 * D;
+      b.box({ w: W + 2 * s, h: 1.2 * s, d: 3 * s, r: 0.3, puff: 0, seg: 2, style: ARENA_LOOK.roof, m: TRS(x + lzr * Math.sin(ry), top + 0.6 * s, z + lzr * Math.cos(ry), ry) });
+      break;
+    }
+    case 'glass': { // a glass tower in the background, with an aerial on its roof
+      const h = 84 * s;
+      box(14 * s, h, 14 * s, ARENA_LOOK.glass);
+      cyl(0.3 * s, 12 * s, ARENA_LOOK.metal, h);
+      break;
+    }
     case 'mesa': cyl(24 * s, 30 * s, L.rock, 0, 4); break;
     case 'spire': cone(4 * s, 16 * s, 8, L.rock, 0); break;
     default: sph(2 * s, L.rock, 0);

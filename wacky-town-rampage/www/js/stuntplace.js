@@ -20,11 +20,15 @@ export const THEME_PROPS = {
   stadium: { list: [['stand', 3], ['floodlight', 3], ['flag', 2]], count: 70, band: 170 },
   canyon: { list: [['mesa', 2], ['spire', 3], ['cactus', 2], ['boulder', 3]], count: 80, band: 170 }
 };
+// the stadium dressing every themed park has beyond its own scenery: grandstands with blue and white seats, floodlight
+// masts, flags and glass towers, a little further out than the theme's props
+export const ARENA = { list: [['grandstand', 3], ['floodlight', 4], ['flag', 2], ['glass', 2]], count: 60, band: 110 };
 // how far each kind of prop reaches from its middle (the road keeps clear of this plus CLEAR)
 export const PROP_FOOT = {
   house: 6, church: 6, tree: 4, pine: 4, mushroom: 2.5, stump: 2.5, rock: 4, cactus: 2.5, dune: 12,
   tower: 6, block: 7, lamp: 1.5, planet: 12, asteroid: 3, star: 1.2, snowpine: 4, snowman: 2.5, iceberg: 6,
-  palm: 4, umbrella: 3.5, ball: 3, stand: 9, floodlight: 2.5, flag: 2.5, mesa: 26, spire: 4, boulder: 4
+  palm: 4, umbrella: 3.5, ball: 3, stand: 9, floodlight: 6, flag: 2.5, mesa: 26, spire: 4, boulder: 4,
+  grandstand: 40, glass: 12
 };
 
 // the middle of a track: the average of its road, sampled every 8 m as the quilted hills always were
@@ -101,9 +105,9 @@ export function tunnelRuns(tr, def) {
 // the scenery of each kind of prop, scattered beside the road (on either side, out to cfg.band metres past its
 // clearance), clear of the road, the tunnels, the hills, the landmarks and each other, and inside the box of mat
 // [x0, z0, x1, z1]. Returns [{ kind, x, z, foot, s, ry }].
-export function placeProps(tr, theme, seed, hills, decor, tunnels, box) {
-  const cfg = THEME_PROPS[theme];
-  if (!cfg) return [];
+// the scenery of one kind list (cfg: { list, count, band }): clear of the road, the tunnels, the hills, the landmarks,
+// the props in avoid and each other, and inside the box of mat
+function scatter(tr, cfg, seed, hills, decor, tunnels, box, avoid = []) {
   const rng = new RNG(seed);
   const road = [], inside = [];
   for (let i = 0; i < tr.n; i += 3) if (tr.fl[i] & F_SURF) road.push(i);
@@ -119,7 +123,7 @@ export function placeProps(tr, theme, seed, hills, decor, tunnels, box) {
   for (let tries = 0; props.length < cfg.count && tries < 6000; tries++) {
     const kind = pick(), foot = PROP_FOOT[kind];
     const i = road[Math.floor(rng.next() * road.length)], side = rng.next() < 0.5 ? -1 : 1;
-    const out = tr.hw[i] + CLEAR + foot + rng.range(0, cfg.band);
+    const out = tr.hw[i] + CLEAR + foot + rng.range(0, kind === 'glass' ? cfg.band * 2 : cfg.band);   // towers stand further back
     const hx = -tr.T[i * 3 + 2], hz = tr.T[i * 3], hl = Math.hypot(hx, hz) || 1;
     const x = tr.P[i * 3] + (side * out * hx) / hl, z = tr.P[i * 3 + 2] + (side * out * hz) / hl;
     if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) continue;
@@ -135,8 +139,21 @@ export function placeProps(tr, theme, seed, hills, decor, tunnels, box) {
     if (ok) for (const h of live) if (Math.hypot(h.x - x, h.z - z) < h.r + foot + 4) { ok = false; break; }
     if (ok) for (const [dx, dz, dr] of decor) if (Math.hypot(dx - x, dz - z) < dr + foot + 8) { ok = false; break; }
     if (ok) for (const p of props) if (Math.hypot(p.x - x, p.z - z) < p.foot + foot + 3) { ok = false; break; }
+    if (ok) for (const p of avoid) if (Math.hypot(p.x - x, p.z - z) < p.foot + foot + 3) { ok = false; break; }
     if (!ok) continue;
-    props.push({ kind, x, z, foot, s: rng.range(0.85, 1.2), ry: rng.range(0, Math.PI * 2) });
+    // a grandstand turns to face the road it stands beside; anything else turns at random
+    const s = rng.range(0.85, 1.2), turn = rng.range(0, Math.PI * 2);
+    const ry = kind === 'grandstand' ? Math.atan2(-side * hx / hl, -side * hz / hl) : turn;
+    props.push({ kind, x, z, foot, s, ry });
   }
   return props;
+}
+// a themed park's own scenery (see THEME_PROPS)
+export function placeProps(tr, theme, seed, hills, decor, tunnels, box) {
+  const cfg = THEME_PROPS[theme];
+  return cfg ? scatter(tr, cfg, seed, hills, decor, tunnels, box) : [];
+}
+// the stadium dressing (see ARENA), kept clear of the theme's own props too
+export function placeArena(tr, seed, hills, decor, tunnels, box, avoid) {
+  return scatter(tr, ARENA, seed, hills, decor, tunnels, box, avoid);
 }

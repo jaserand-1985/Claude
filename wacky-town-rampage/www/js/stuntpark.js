@@ -8,7 +8,7 @@ import { buildTrack, DS, F_SURF, F_RAIL, F_LOOP, F_PAD, F_GAP } from './trackgeo
 import { STUNT_TRACKS, PARK } from './stunttracks.js';
 import { RNG } from './util.js';
 import { THEME_LOOK, drawTunnel, drawHill, drawProp, drawGround } from './stunthemes.js';
-import { placeHills, placeProps, tunnelRuns, seedOf } from './stuntplace.js';
+import { placeHills, placeProps, placeArena, tunnelRuns, seedOf } from './stuntplace.js';
 
 const CH = 48;        // metres of road per mesh chunk (so the camera can skip the ones it can't see)
 const TH = 1.1;       // thickness of the road slab
@@ -426,6 +426,8 @@ function buildThemeGround(group, tr, def, id, mat, decor) {
   const box = [PARK.x - R + 50, PARK.z - R + 50, PARK.x + R - 50, PARK.z + R - 50];
   const props = placeProps(tr, theme, seed + 1, hills, decor, tunnels, box);
   for (const p of props) drawProp(b, p, look);
+  const arena = placeArena(tr, seed + 2, hills, decor, tunnels, box, props);
+  for (const p of arena) drawProp(b, p, look);
   const m = new THREE.Mesh(b.build(), mat);
   m.receiveShadow = true; m.castShadow = false;
   group.add(m);
