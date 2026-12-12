@@ -220,210 +220,173 @@ export const STUNT_TRACKS = {
   zipper: {
     name: 'Zipper Zoom',
     theme: 'town',
-    at: [PARK.x - 452, 26, PARK.z - 650], yaw: 0, // the track's middle near the park's
+    at: [PARK.x + 848, 26, PARK.z - 650], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 140 },
-      { t: 'T', ang: 18.8, r: 190, bank: 14 }, { t: 'CP' }, { t: 'T', r: 190, bank: 14, ang: 46.2 },
-      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 40 },
-      // the zip: a run of little humps that fast cars skip over
+      { t: 'S', len: 140 }, { t: 'CP' },
+      { t: 'S', len: 40 },
+      // the zip: four little humps that fast cars skip over
       { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
       { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
-      { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
-      { t: 'S', len: 14, pitch: 4 }, { t: 'S', len: 14, pitch: -4 },
-      { t: 'S', len: 40, pitch: 0 },
+      { t: 'S', len: 30, pitch: 0 }, { t: 'CP' },
+      // a stacked crossing: a wide banked spiral climbs right over the start straight
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 95, bank: 16, pitch: 4.5 }, { t: 'CP' },
+      { t: 'S', len: 60, pitch: 0 }, { t: 'CP' },
+      // a banked drop, then a plunge down to the loop
+      { t: 'T', ang: -90, r: 90, bank: 20, pitch: -9 }, { t: 'CP' },
+      { t: 'S', len: 100, pitch: -10 }, { t: 'S', len: 40, pitch: -10 }, { t: 'S', len: 40, pitch: 0 },
       { t: 'CP' },
       // a speed pad into a loop, then a bend the other way
-      { t: 'S', len: 90, pad: true },
+      { t: 'S', len: 90, pad: true, pitch: 0 },
       { t: 'L', r: 15, shift: 16 },
-      { t: 'S', len: 30 }, { t: 'CP' }, { t: 'S', len: 40 },
+      { t: 'S', len: 30, pitch: 0 }, { t: 'CP' }, { t: 'S', len: 40, pitch: 0 },
       { t: 'T', ang: -95, r: 85, bank: 24 },
-      { t: 'CP' }, { t: 'S', len: 110, tunnel: 'building' },
+      { t: 'CP' }, { t: 'S', len: 110, tunnel: 'building', pitch: 0 },
       { t: 'CP' },
-      // a long sweeper, then a wide bend and a second, bigger zip
-      { t: 'S', len: 80 },
+      // a long sweeper, a wide bend and a second, bigger zip
+      { t: 'S', len: 80, pitch: 0 },
       { t: 'T', ang: 44.7, r: 140, bank: 18 }, { t: 'CP' }, { t: 'T', r: 140, bank: 18, ang: 25.3 },
       { t: 'CP' },
       { t: 'T', ang: 60, r: 170, bank: 16 },
-      { t: 'CP' }, { t: 'S', len: 80 },
-      { t: 'S', len: 14, pitch: 5 }, { t: 'S', len: 14, pitch: -5 },
-      { t: 'S', len: 14, pitch: 5 }, { t: 'S', len: 14, pitch: -5 },
-      { t: 'S', len: 14, pitch: 5 }, { t: 'S', len: 14, pitch: -5 },
+      { t: 'CP' }, { t: 'S', len: 80, pitch: 0 },
       { t: 'S', len: 60, pitch: 0 },
       { t: 'CP' },
       // a long bend the other way, a speed pad, then a gentle gap
       { t: 'T', ang: -32.8, r: 150, bank: 18 }, { t: 'CP' }, { t: 'T', r: 150, bank: 18, ang: -47.2 },
-      { t: 'S', len: 50, pad: true },
+      { t: 'S', len: 50, pad: true, pitch: 0 }, { t: 'CP' },
       { t: 'S', len: 30, pitch: 10, hw: 9 },
       { t: 'G', len: 30, v: 36, hw: 9 },
       { t: 'S', len: 100, pitch: 0, hw: 9 },
       { t: 'CP' },
-      // the run home: a straight, a jump, a long sweeping bend
-      { t: 'S', len: 140 },
-      { t: 'S', len: 30, pitch: 6 },
+      // the run home: a jump, a long sweeping bend
+      { t: 'S', len: 30, pitch: 6, hw: 9 },
       { t: 'G', len: 24, v: 42, hw: 9 },
-      { t: 'S', len: 30, pitch: 0, hw: 9 }, { t: 'CP' }, { t: 'S', hw: 9, len: 70 },
+      { t: 'S', len: 30, pitch: 0, hw: 9 }, { t: 'CP' }, { t: 'S', hw: 9, len: 70, pitch: 0 },
       { t: 'CP' },
       { t: 'T', ang: 103.5, r: 95, bank: 24 }, { t: 'CP' }, { t: 'T', r: 95, bank: 24, ang: 26.5 },
-      { t: 'S', len: 90 },
+      { t: 'S', len: 90, pitch: 0 },
       { t: 'FIN' },
-      { t: 'S', len: 200 }
+      { t: 'S', len: 200, pitch: 0 }
     ]
   },
   slalom: {
     name: 'Needle Slalom',
     theme: 'forest',
-    at: [PARK.x + 190, 26, PARK.z - 514], yaw: 0, // the track's middle near the park's
+    at: [PARK.x - 310, 26, PARK.z - 514], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 120 },
-      { t: 'T', ang: -26.3, r: 170, bank: 14 }, { t: 'CP' }, { t: 'T', r: 170, bank: 14, ang: -48.7 },
-      { t: 'S', len: 30 }, { t: 'CP' }, { t: 'S', len: 50 },
-      // a little rise to see the slalom from
-      { t: 'S', len: 50, pitch: 5 },
-      { t: 'S', len: 50, pitch: 0 },
-      { t: 'CP' },
-      { t: 'T', ang: 49.2, r: 200, bank: 14 }, { t: 'CP' }, { t: 'T', r: 200, bank: 14, ang: 10.8 },
-      { t: 'S', len: 120 },
-      { t: 'CP' },
-      // the slalom: four tight banked bends, left and right, between giant needles
-      { t: 'T', ang: 90, r: 34, bank: 30, deco: 'needle' },
-      { t: 'S', len: 16 },
-      { t: 'T', ang: -90, r: 34, bank: 30, deco: 'needle' },
-      { t: 'S', len: 16 },
-      { t: 'T', ang: 52.6, r: 34, bank: 30 }, { t: 'CP' }, { t: 'T', r: 34, bank: 30, ang: 37.4 },
-      { t: 'S', len: 16 },
-      { t: 'T', ang: -90, r: 34, bank: 30 },
-      { t: 'S', len: 60 },
-      { t: 'CP' },
-      // a wall ride, then a long wide bend and a second, tighter slalom between needles
-      { t: 'T', ang: 180, r: 46, bank: 60 },
-      { t: 'CP' },
-      { t: 'T', ang: -62.6, r: 150, bank: 14 }, { t: 'CP' }, { t: 'T', r: 150, bank: 14, ang: -7.4 },
-      { t: 'S', len: 90 },
-      { t: 'CP' },
-      { t: 'T', ang: -90, r: 30, bank: 28, deco: 'needle' },
-      { t: 'S', len: 14 },
-      { t: 'T', ang: 90, r: 30, bank: 28, deco: 'needle' },
-      { t: 'S', len: 14 },
-      { t: 'T', ang: -90, r: 30, bank: 28 },
-      { t: 'S', len: 14 },
-      { t: 'CP' }, { t: 'T', ang: 90, r: 30, bank: 28 },
-      { t: 'S', len: 60 },
-      { t: 'CP' },
-      // a long bend, then a speed pad, a loop and a jump
-      { t: 'T', ang: -65.5, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -24.5 },
-      { t: 'S', len: 80 },
-      { t: 'S', len: 60, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
-      { t: 'L', r: 15, shift: 16 },
-      { t: 'S', len: 60 },
-      { t: 'S', len: 30, pitch: 7 },
-      { t: 'G', len: 26, v: 42, hw: 9 },
-      { t: 'CP' }, { t: 'S', len: 100, pitch: 0, hw: 9 },
-      { t: 'CP' },
-      { t: 'T', ang: -100, r: 90, bank: 26 },
-      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 70 },
+      { t: 'S', len: 120 }, { t: 'CP' },
+      // the first slalom: banked S-bends between the needles
+      { t: 'T', ang: 40, r: 70, bank: 16 }, { t: 'CP' },
+      { t: 'T', ang: -80, r: 70, bank: 16 }, { t: 'CP' },
+      { t: 'T', ang: 80, r: 70, bank: 16 },
+      { t: 'T', ang: -40, r: 70, bank: 16 }, { t: 'CP' },
+      { t: 'S', len: 120 }, { t: 'CP' },
+      // a corkscrew round one needle: a tight turn that climbs while it spins
+      { t: 'T', ang: 180, r: 40, bank: 30, pitch: 8 }, { t: 'CP' },
+      { t: 'T', ang: 180, r: 40, bank: 30, pitch: 8 },
+      { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
+      // a wall ride: a steep bank, held by the rail
+      { t: 'T', ang: 90, r: 60, bank: 55 }, { t: 'CP' },
+      { t: 'S', len: 60, pitch: 0 }, { t: 'CP' },
+      // the second slalom, the other way round
+      { t: 'T', ang: -60, r: 80, bank: 16 }, { t: 'CP' },
+      { t: 'T', ang: 60, r: 80, bank: 16 }, { t: 'CP' },
+      { t: 'T', ang: -60, r: 80, bank: 16 },
+      { t: 'S', len: 50, pitch: 0 }, { t: 'CP' },
+      // a speed pad into a loop, then a jump
+      { t: 'S', len: 80, pad: true, pitch: 0 },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 30, pitch: 8 },
+      { t: 'G', len: 28, v: 40, hw: 9 },
+      { t: 'S', len: 40, pitch: 0, hw: 9 }, { t: 'CP' },
+      // the run home: two long sweepers and a final bend
+      { t: 'S', len: 120, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: 120, r: 110, bank: 14 }, { t: 'CP' },
+      { t: 'S', len: 150, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 90, bank: 16 }, { t: 'CP' },
+      { t: 'S', len: 100, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: 70, r: 150, bank: 14 }, { t: 'CP' },
+      { t: 'S', len: 150, pitch: 0 },
       { t: 'FIN' },
-      { t: 'S', len: 200 }
+      { t: 'S', len: 200, pitch: 0 }
     ]
   },
   rolling: {
     name: 'Rolling Pin Hops',
     theme: 'desert',
-    at: [PARK.x - 174, 26, PARK.z - 888], yaw: 0, // the track's middle near the park's
+    at: [PARK.x - 174, 26, PARK.z - 1388], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 120 },
-      { t: 'T', ang: 29.8, r: 150, bank: 14 }, { t: 'CP' }, { t: 'T', r: 150, bank: 14, ang: 30.2 },
-      { t: 'S', len: 60 },
-      // three big humps: a fast car flies off the top of each one
-      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 20, pitch: -7 }, { t: 'CP' }, { t: 'S', len: 20 },
-      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 40, pitch: -7 },
-      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 40, pitch: -7 },
-      { t: 'S', len: 40, pitch: 0 },
+      { t: 'S', len: 120 }, { t: 'CP' },
+      // six big humps to fly over
+      { t: 'S', len: 50, pitch: 7 }, { t: 'S', len: 50, pitch: -7 },
+      { t: 'S', len: 50, pitch: 7 }, { t: 'S', len: 50, pitch: -7 },
+      { t: 'S', len: 50, pitch: 7 }, { t: 'S', len: 50, pitch: -7 },
       { t: 'CP' },
-      // a speed pad into a loop, then a long wide bend
-      { t: 'S', len: 80, pad: true },
-      { t: 'L', r: 16, shift: 18 },
-      { t: 'S', len: 40 }, { t: 'CP' }, { t: 'S', len: 20 },
-      { t: 'T', ang: -81.3, r: 110, bank: 24 }, { t: 'CP' }, { t: 'T', r: 110, bank: 24, ang: -38.7 },
-      { t: 'S', len: 60 },
-      { t: 'CP' },
-      // a long straight and a sweeper
-      { t: 'S', len: 120, tunnel: 'rock' },
-      { t: 'CP' },
-      // a wide bend, then three more humps
-      { t: 'T', ang: 54.6, r: 180, bank: 16 }, { t: 'CP' }, { t: 'T', r: 180, bank: 16, ang: 25.4 },
-      { t: 'S', len: 100 },
-      { t: 'S', len: 20, pitch: 7 }, { t: 'CP' }, { t: 'S', len: 20 }, { t: 'S', len: 40, pitch: -7 },
-      { t: 'S', len: 40, pitch: 7 }, { t: 'CP' }, { t: 'S', len: 40, pitch: -7 },
-      { t: 'S', len: 40, pitch: 7 }, { t: 'S', len: 40, pitch: -7 },
-      { t: 'S', len: 40, pitch: 0 },
-      // a speed pad into a gap, then a straight
-      { t: 'S', len: 50, pad: true },
-      { t: 'S', len: 30, pitch: 6, hw: 9 },
-      { t: 'G', len: 24, v: 40, hw: 9 },
-      { t: 'S', len: 100, pitch: 0, hw: 9 },
-      { t: 'CP' },
-      // a long bend the other way, then two jumps with a little island between them
-      { t: 'T', ang: -22.3, r: 140, bank: 16 }, { t: 'CP' }, { t: 'T', r: 140, bank: 16, ang: -47.7 },
-      { t: 'S', len: 60 },
-      { t: 'S', len: 30, pitch: 6 },
-      { t: 'G', len: 20, v: 40, hw: 9 },
-      { t: 'S', len: 30, pitch: 5, hw: 9 },
-      { t: 'G', len: 20, v: 40, hw: 9 },
-      { t: 'S', len: 90, pitch: 0, hw: 9 },
-      { t: 'CP' },
-      { t: 'T', ang: 110, r: 90, bank: 26 },
-      { t: 'CP' }, { t: 'S', len: 90 },
+      // up onto the valley run, high above the sand
+      { t: 'S', len: 200, pitch: 12 }, { t: 'CP' },
+      { t: 'S', len: 160, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: 60, r: 220, bank: 14 }, { t: 'CP' },
+      { t: 'T', ang: -60, r: 220, bank: 14 }, { t: 'CP' },
+      { t: 'S', len: 200, pitch: 0 }, { t: 'CP' },
+      // a mesa: a rise, then a jump off the edge
+      { t: 'S', len: 40, pitch: 10 }, { t: 'CP' },
+      { t: 'G', len: 40, v: 46, hw: 9 },
+      { t: 'S', len: 100, pitch: -10, hw: 9 }, { t: 'S', len: 20, pitch: 0, hw: 9 }, { t: 'CP' },
+      // a speed pad into a loop
+      { t: 'S', len: 90, pad: true, pitch: 0 },
+      { t: 'L', r: 15, shift: 16 },
+      { t: 'S', len: 30, pitch: 0 }, { t: 'CP' },
+      // a double jump with an island between the gaps
+      { t: 'S', len: 60, pitch: 0 },
+      { t: 'G', len: 22, v: 40, hw: 9 },
+      { t: 'S', len: 18, pitch: 0, hw: 9 },
+      { t: 'G', len: 22, v: 46, hw: 9 },
+      { t: 'S', len: 40, pitch: 0, hw: 9 }, { t: 'CP' },
+      // the run home: a long sweep down the valley
+      { t: 'T', ang: 90, r: 120, bank: 14 }, { t: 'CP' },
+      { t: 'S', len: 160, pitch: -6 }, { t: 'CP' }, { t: 'S', len: 120, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 120, bank: 14 }, { t: 'CP' },
+      { t: 'S', len: 100, pitch: 0 },
       { t: 'FIN' },
-      { t: 'S', len: 200 }
+      { t: 'S', len: 200, pitch: 0 }
     ]
   },
   yoyo: {
     name: 'Yo-Yo Drop',
     theme: 'city',
-    at: [PARK.x - 526, 26, PARK.z - 519], yaw: 0, // the track's middle near the park's
+    at: [PARK.x - 126, 26, PARK.z - 519], yaw: 0, // the track's middle near the park's
     pieces: [
-      { t: 'S', len: 130 },
-      { t: 'T', ang: 25.1, r: 160, bank: 16 }, { t: 'CP' }, { t: 'T', r: 160, bank: 16, ang: 54.9 },
-      // up to the lip of the drop
-      { t: 'S', len: 20, pitch: 8 }, { t: 'CP' }, { t: 'S', len: 30 },
+      { t: 'S', len: 100 }, { t: 'CP' },
+      // the climb: a long pull up to the top of the yo-yo
+      { t: 'S', len: 200, pitch: 10 }, { t: 'CP' }, { t: 'S', len: 120, pitch: 0 }, { t: 'CP' },
+      // the yo-yo: a wide spiral down, stacked over the climb
+      { t: 'T', ang: 180, r: 55, bank: 28, pitch: -6 }, { t: 'CP' },
+      { t: 'T', ang: 180, r: 55, bank: 28, pitch: -6 },
+      { t: 'S', len: 30, pitch: 0 }, { t: 'CP' },
+      // a big loop at the bottom
+      { t: 'S', len: 60, pad: true, pitch: 0 },
+      { t: 'L', r: 18, shift: 20 },
+      { t: 'S', len: 40, pitch: 0 }, { t: 'CP' },
+      // a banked hairpin with open edges
+      { t: 'T', ang: 180, r: 45, bank: 35, rails: false }, { t: 'CP' },
       { t: 'S', len: 60, pitch: 0 },
-      { t: 'CP' },
-      // the yo-yo drop: over the lip, down a steep plunge, then up into a big loop
-      { t: 'S', len: 50, pitch: -30, deco: 'yoyo' },
-      { t: 'S', len: 30, pitch: -6 },
-      { t: 'S', len: 40, pitch: 0 },
-      { t: 'S', len: 20, pad: true }, { t: 'CP' }, { t: 'S', len: 20 },
-      { t: 'L', r: 20, shift: 22 },
-      { t: 'S', len: 50 },
-      { t: 'CP' },
-      // a long sweeper out, then a banked hairpin and a jump
-      { t: 'S', len: 160 },
-      { t: 'T', ang: 16.8, r: 160, bank: 18 }, { t: 'CP' }, { t: 'T', r: 160, bank: 18, ang: 43.2 },
-      { t: 'S', len: 120 },
-      { t: 'CP' },
-      { t: 'T', ang: -180, r: 42, bank: 34 },
-      { t: 'S', len: 60, pitch: 6 },
-      { t: 'G', len: 30, v: 44, hw: 9 },
-      { t: 'S', len: 100, pitch: 0, hw: 9 },
-      // a wide sweeper with its edges open, a straight, then a stretch of road to the double jump
-      { t: 'T', ang: 14.5, r: 200, bank: 14, rails: false }, { t: 'CP' }, { t: 'T', r: 200, bank: 14, rails: false, ang: 50.3 }, { t: 'CP' }, { t: 'T', r: 200, bank: 14, rails: false, ang: 5.2 },
-      { t: 'S', len: 100, rails: false },
-      { t: 'S', len: 60 },
-      // a double jump: a ramp, a 20 m island, then a second gap
-      { t: 'S', len: 30, pitch: 7, hw: 9 },
-      { t: 'G', len: 20, v: 40, hw: 9 },
-      { t: 'S', len: 20, pitch: 5, hw: 9 },
-      { t: 'G', len: 20, v: 42, hw: 9 },
-      { t: 'S', len: 60, pitch: 0, hw: 9 },
-      { t: 'CP' },
-      { t: 'T', ang: 61.4, r: 160, bank: 16 }, { t: 'CP' }, { t: 'T', r: 160, bank: 16, ang: 28.6 },
-      { t: 'S', len: 120, tunnel: 'building' },
-      { t: 'CP' }, { t: 'T', ang: 100, r: 80, bank: 24 },
-      { t: 'S', len: 40 }, { t: 'CP' }, { t: 'S', len: 40 },
-      { t: 'T', ang: -70, r: 120, bank: 18 },
-      { t: 'CP' }, { t: 'S', len: 70 },
-      { t: 'FIN' },
-      { t: 'S', len: 200 }
+      // an open sweeper, a long bend and a rise
+      { t: 'T', ang: 120, r: 140, bank: 14, rails: false }, { t: 'CP' },
+      { t: 'S', len: 150, rails: false, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: -100, r: 120, bank: 18 }, { t: 'CP' },
+      { t: 'S', len: 200, pitch: 8 }, { t: 'CP' }, { t: 'S', len: 120, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 100, bank: 16 }, { t: 'CP' },
+      // the plunge: steep down into a city tunnel
+      { t: 'S', len: 80, pitch: -16, tunnel: 'building' }, { t: 'S', len: 60, pitch: 0 }, { t: 'CP' },
+      // the double jump: a medium speed clears both gaps
+      { t: 'S', len: 30, pad: true, pitch: 0 },
+      { t: 'G', len: 24, v: 40, hw: 9 },
+      { t: 'S', len: 18, pitch: 0, hw: 9 },
+      { t: 'G', len: 24, v: 46, hw: 9 },
+      { t: 'S', len: 30, pitch: 0, hw: 9 }, { t: 'CP' },
+      { t: 'S', len: 140, pitch: 0 }, { t: 'FIN' }, { t: 'S', len: 200, pitch: 0 }
     ]
   },
   thread: {
@@ -479,44 +442,32 @@ export const STUNT_TRACKS = {
     theme: 'snow',
     at: [PARK.x - 560, 26, PARK.z - 640], yaw: 0, // the track's middle near the park's
     pieces: [
-      // a long run-up, then three gaps that each need more speed than the last
-      { t: 'S', len: 80 },
-      { t: 'CP' },
-      { t: 'S', len: 150, pad: true },
-      { t: 'S', len: 30, pitch: 7 },
-      { t: 'G', len: 20, v: 38 },
-      { t: 'S', len: 20, pitch: 0 }, { t: 'CP' }, { t: 'S', len: 40 },
-      { t: 'T', ang: 70, r: 80, bank: 14 },
-      { t: 'S', len: 60 },
-      { t: 'CP' },
-      { t: 'S', len: 200, pad: true },
-      { t: 'S', len: 30, pitch: 8 },
-      { t: 'G', len: 26, v: 44 },
-      { t: 'S', len: 60, pitch: 0 },
-      { t: 'T', ang: -55.9, r: 80, bank: 14 }, { t: 'CP' }, { t: 'T', r: 80, bank: 14, ang: -14.1 },
-      { t: 'S', len: 60 },
-      { t: 'CP' },
-      { t: 'S', len: 220, pad: true, tunnel: 'rock' },
-      { t: 'S', len: 30, pitch: 9 },
-      { t: 'G', len: 34, v: 48 },
-      { t: 'S', len: 60, pitch: 0 },
-      { t: 'L', r: 18, shift: 18 },
-      { t: 'CP' }, { t: 'S', len: 60 },
-      { t: 'S', len: 60 },
-      { t: 'T', ang: 21.7, r: 150, bank: 16, rails: false }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: 43.8 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, rails: false, ang: 24.5 },
-      { t: 'S', len: 120 },
-      { t: 'S', len: 30, pitch: 6, hw: 9 },
-      { t: 'G', len: 24, v: 42, hw: 9 },
-      { t: 'S', len: 70, pitch: 0, hw: 9 }, { t: 'CP' }, { t: 'S', hw: 9, len: 30 },
-      { t: 'T', ang: -56.6, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: -33.4 },
-      { t: 'S', len: 60 },
-      { t: 'S', len: 30, pitch: 6, hw: 9 },
-      { t: 'G', len: 30, v: 46, hw: 9 },
-      { t: 'CP' }, { t: 'S', len: 120, pitch: 0, hw: 9 },
-      { t: 'T', ang: 29.8, r: 150, bank: 16 }, { t: 'CP' }, { t: 'T', r: 150, bank: 16, ang: 60.2 },
-      { t: 'S', len: 20 }, { t: 'CP' }, { t: 'S', len: 60 },
-      { t: 'FIN' },
-      { t: 'S', len: 200 }
+      { t: 'S', len: 120 }, { t: 'CP' },
+      // a long climb onto the snow plateau, then a straight run-up
+      { t: 'S', len: 300, pitch: 16 }, { t: 'CP' }, { t: 'S', len: 60, pitch: 0 }, { t: 'S', len: 140, pitch: 0 }, { t: 'CP' },
+      // five speed gates: each needs a set speed to land on the far side, and a long straight builds up the next one
+      { t: 'G', len: 30, v: 36, hw: 9 }, { t: 'S', len: 8, pitch: 0, hw: 9 }, { t: 'S', len: 92, hw: 9 },
+      { t: 'G', len: 30, v: 40, hw: 9 }, { t: 'S', len: 8, pitch: 0, hw: 9 }, { t: 'S', len: 92, hw: 9 }, { t: 'CP' },
+      { t: 'G', len: 32, v: 44, hw: 9 }, { t: 'S', len: 8, pitch: 0, hw: 9 }, { t: 'S', len: 92, hw: 9 },
+      { t: 'G', len: 32, v: 48, hw: 9 }, { t: 'S', len: 8, pitch: 0, hw: 9 }, { t: 'S', len: 92, hw: 9 }, { t: 'CP' },
+      { t: 'G', len: 34, v: 52, hw: 9 }, { t: 'S', len: 8, pitch: 0, hw: 9 }, { t: 'S', len: 52, hw: 9 }, { t: 'CP' },
+      // a wide U-turn back past the gates (240 m clear of them), south, then east along an open sweep
+      { t: 'T', ang: 90, r: 120, bank: 14 }, { t: 'CP' }, { t: 'T', ang: 90, r: 120, bank: 14 }, { t: 'CP' },
+      { t: 'S', len: 150, pitch: 0 }, { t: 'CP' },
+      { t: 'T', ang: -90, r: 130, bank: 12, rails: false }, { t: 'CP' },
+      // open edges, then a speed pad into a loop
+      { t: 'S', len: 80, rails: false, pitch: 0 }, { t: 'CP' },
+      { t: 'S', len: 80, pad: true, pitch: 0 },
+      { t: 'L', r: 16, shift: 18 },
+      { t: 'S', len: 30, pitch: 0 }, { t: 'CP' },
+      { t: 'S', len: 250, pitch: 0 }, { t: 'CP' },
+      // a spiral descent to the finish
+      { t: 'T', ang: 90, r: 90, bank: 18, pitch: -3 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 90, bank: 18, pitch: -3 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 90, bank: 18, pitch: -3 }, { t: 'CP' },
+      { t: 'T', ang: 90, r: 90, bank: 18, pitch: -3 },
+      { t: 'S', len: 60, pitch: 0 }, { t: 'CP' },
+      { t: 'S', len: 200, pitch: 0 }, { t: 'FIN' }, { t: 'S', len: 200, pitch: 0 }
     ]
   },
   double: {

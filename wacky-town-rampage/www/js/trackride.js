@@ -362,9 +362,9 @@ export class TrackDriver {
     this.need = new Float32Array(tr.n); this.cap = new Float32Array(tr.n).fill(1e9);
     for (const gp of tr.gaps) {
       for (let i = Math.max(0, Math.floor(gp.s) - 160); i <= gp.s; i++) this.need[i] = Math.max(this.need[i], gp.v * 1.06);
-      // a jump with another jump within 25 m (a double) has a narrow window: arrive close to its design speed
-      const dbl = tr.gaps.some((g2) => g2.s > gp.s && g2.s - gp.s - gp.len < 25);
-      for (let i = Math.max(0, Math.floor(gp.s) - 70); i <= gp.s; i++) this.cap[i] = Math.min(this.cap[i], gp.v * (dbl ? 1.06 : 1.22));
+      // a jump's landing window is only a few m/s wide, and the throttle band holds the car about 1.5 m/s above its
+      // target, so aim a metre under the design speed: it then arrives close to it (1.22 times it sailed past the far side)
+      for (let i = Math.max(0, Math.floor(gp.s) - 70); i <= gp.s; i++) this.cap[i] = Math.min(this.cap[i], gp.v - 1);
     }
     // straight and square at each take-off (a jump's lip, or a crest it will fly off): in the air it can't steer, so
     // any sideways drift would carry it on, maybe over the rails
