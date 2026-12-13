@@ -80,6 +80,13 @@ if (args.Length == 1 && args[0] == "--props")
     return PropsCheck.Run(Console.Out);
 }
 
+// --prop-models prints the breakable props' models (PropModelsCheck.cs) for diff against tools/town/dump_prop_models_js.mjs, which
+// prints them from props.js. It needs no data files, so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--prop-models")
+{
+    return PropModelsCheck.Run(Console.Out);
+}
+
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownGeometryCheck.cs) for diff against
 // tools/town/dump_town_geometry_js.mjs. It needs no data files, so it is handled before they are read.
 if (args.Length >= 1 && args[0] == "--town-geometry")

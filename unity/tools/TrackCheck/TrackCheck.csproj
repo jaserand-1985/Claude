@@ -53,6 +53,7 @@
     <Compile Include="CopsCheck.cs" />
     <Compile Include="SpeciesCheck.cs" />
     <Compile Include="PropsCheck.cs" />
+    <Compile Include="PropModelsCheck.cs" />
   </ItemGroup>
 
 </Project>
