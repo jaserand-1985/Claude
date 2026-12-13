@@ -205,7 +205,8 @@ bool roadColours = args.Length > 0 && args[0] == "--road-colours"; // --road-col
 bool roadAttributes = args.Length > 0 && args[0] == "--road-attributes"; // --road-attributes sums the road's panel data (MeshCheck.Attributes)
 bool tests = args.Length > 0 && args[0] == "--tests";           // --tests runs the race and garage tests (UnitTestRunner.cs)
 bool race = args.Length > 0 && args[0] == "--race";             // --race <data> <track id> <race|clock> [seconds] runs one race (RaceCheck.cs)
-bool flagged = drive || pose || mesh || roadColours || roadAttributes || tests || race;
+bool gates = args.Length > 0 && args[0] == "--stunt-gates"; // --stunt-gates <data> <track id> prints the gate poses (GatesCheck.cs)
+bool flagged = drive || pose || mesh || roadColours || roadAttributes || tests || race || gates;
 string dataDir = args.Length > (flagged ? 1 : 0) ? args[flagged ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
 var options = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 TrackFile file = JsonSerializer.Deserialize<TrackFile>(File.ReadAllText(Path.Combine(dataDir, "stunt_tracks.json")), options);
@@ -215,6 +216,11 @@ if (tests)
 {
     RaceTestTracks.Source = file;
     return UnitTestRunner.Run(Console.Out) == 0 ? 0 : 1;
+}
+
+if (gates)
+{
+    return GatesCheck.Run(file, args[2], Console.Out);
 }
 
 if (race)

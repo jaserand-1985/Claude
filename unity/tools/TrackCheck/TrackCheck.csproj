@@ -18,6 +18,7 @@
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\TrackData.cs" Link="Port\TrackData.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\TrackBuilder.cs" Link="Port\TrackBuilder.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Driving\*.cs" Link="Port\Driving\%(Filename)%(Extension)" />
+    <Compile Include="GatesCheck.cs" />
     <Compile Include="DriveTrace.cs" />
     <Compile Include="PoseCheck.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\RoadMesh.cs" Link="Port\RoadMesh.cs" />
