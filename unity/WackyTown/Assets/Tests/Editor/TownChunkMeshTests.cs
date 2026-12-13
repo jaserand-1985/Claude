@@ -10,6 +10,7 @@ namespace WackyTown.Tests
 {
     // Checks each town chunk's Unity mesh against the sewn geometry it is made from: the vertices (positions, normals, colours and
     // the panel data in the UV channels), the triangles, and the three submesh runs at the index counts town.js's build gives.
+    // The town is mirrored into Unity's frame (see TownFrame), so the expected positions, normals and triangles are the mirrored ones.
     // Colours are stored at eight bits in a mesh, so they are compared to within one step of that. The town's chunk geometry is
     // never tinted, which the mesh does not carry, so the test checks that too.
     public class TownChunkMeshTests
@@ -44,7 +45,7 @@ namespace WackyTown.Tests
         static void CheckChunk(int key, TownSewn sewn, Mesh mesh)
         {
             string where = "chunk " + key;
-            PlushMesh m = PlushMesh.From(sewn.All);
+            PlushMesh m = PlushMesh.From(sewn.All).MirrorZ(false);
             int n = m.VertexCount;
             Assert.AreEqual(n, mesh.vertexCount, where + " vertex count");
 

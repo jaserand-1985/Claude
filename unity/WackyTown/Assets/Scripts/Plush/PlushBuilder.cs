@@ -761,9 +761,11 @@ namespace WackyTown.Plush
             return m;
         }
 
-        // A copy with z mirrored, turned so every triangle still faces along its normals. The stunt track pieces use this to go
-        // from the game's frame to Unity's, as TrackView.ToUnity does for the road.
-        public PlushMesh MirrorZ()
+        // A copy with z mirrored, as TrackView.ToUnity mirrors the road: the game's frame to Unity's. Mirroring turns every
+        // triangle inside out, so the triangles are turned round again. With turnByNormals, only those that face against their
+        // normals are (the stunt track pieces). Without it, every triangle is, which keeps each front face on the side the game
+        // culls it from; the town's materials cull back faces, as three.js does.
+        public PlushMesh MirrorZ(bool turnByNormals = true)
         {
             var m = Copy();
             for (int v = 0; v < m.VertexCount; v++)
@@ -771,8 +773,20 @@ namespace WackyTown.Plush
                 m.Pos[v * 3 + 2] = -m.Pos[v * 3 + 2];
                 m.Nrm[v * 3 + 2] = -m.Nrm[v * 3 + 2];
             }
-            m.Inward(true);
+            if (turnByNormals) m.Inward(true);
+            else m.TurnAll();
             return m;
+        }
+
+        // Turns every triangle round by swapping its second and third indices. The triangles keep their places in the index list.
+        public void TurnAll()
+        {
+            for (int t = 0; t < TriangleCount; t++)
+            {
+                int b = Idx[t * 3 + 1];
+                Idx[t * 3 + 1] = Idx[t * 3 + 2];
+                Idx[t * 3 + 2] = b;
+            }
         }
 
         // Counts the triangles whose front (cross(b - a, c - a)) faces against their vertex normals. With turn, those

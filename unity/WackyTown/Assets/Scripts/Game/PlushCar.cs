@@ -12,7 +12,8 @@ namespace WackyTown.Game
         public const string VertexColourShaderName = "WackyTown/Plush Vertex Colour";
 
         // The mesh as Unity draws it. The positions, normals and colours are in the frame PlushMesh.InUnityFrame gives, and the
-        // panel data are set by SetPanelData.
+        // panel data are set by SetPanelData. The per-vertex tint (fabric.js's aTint) goes in UV4, where only the tinted instanced
+        // material reads it.
         public static Mesh ToMesh(PlushMesh m, string name)
         {
             var mesh = new Mesh { name = name };
@@ -32,6 +33,12 @@ namespace WackyTown.Game
             mesh.normals = normals;
             mesh.colors = colours;
             SetPanelData(mesh, m.St, m.Pan, m.Fab, m.Pat);
+            if (m.Tint != null && m.Tint.Length == count)
+            {
+                var tints = new Vector4[count];
+                for (int v = 0; v < count; v++) tints[v] = new Vector4((float)m.Tint[v], 0f, 0f, 0f);
+                mesh.SetUVs(4, tints);
+            }
             mesh.triangles = m.Idx;
             mesh.RecalculateBounds();
             return mesh;

@@ -6,8 +6,9 @@ Shader "WackyTown/Plush Fabric"
     // array, which FabricTextures.cs binds as _WackyFabricArray. The sun is the only light: it lights the plush with a soft
     // wrap and casts and receives shadows. The sky's light is the constant the vertex-colour shader uses.
     //
-    // Not ported yet: the shop sign (pattern 10 needs the sign atlas), the town's baked contact shadows, the night lights
-    // (uNight is 0 here), and the instance tints and traffic light phases that come from instance colours.
+    // The town adds its contact shadows (when TownView sets _TownAoXform) and its instanced pieces and gondolas. Their material
+    // has instancing on and the PLUSH_TINT keyword, and each instance's colour is _PlushInstanceColour; the per-vertex tint is
+    // UV4. Not ported yet: the shop sign (pattern 10 needs the sign atlas) and the night lights (uNight is 0 here).
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -23,6 +24,8 @@ Shader "WackyTown/Plush Fabric"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_instancing
+            #pragma shader_feature_local PLUSH_TINT
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -44,6 +47,17 @@ Shader "WackyTown/Plush Fabric"
 
             // The night lights are off until the day cycle is ported (fabric.js has uNight 0 by default).
             static const float uNight = 0.0;
+
+            // The town's contact shadows (fabric.js's uAOMap and uAOXform, set by TownView). The map is laid out in the game's
+            // frame, where z is minus Unity's, so the texture coordinates are taken from (x, -z). A zero xform.z turns them off.
+            TEXTURE2D(_TownAoMap);
+            SAMPLER(sampler_TownAoMap);
+            float4 _TownAoXform;
+
+            // The instance colour of an instanced piece or gondola (fabric.js's instanceColor). Only the PLUSH_TINT material reads it.
+            UNITY_INSTANCING_BUFFER_START(PlushInstance)
+                UNITY_DEFINE_INSTANCED_PROP(float4, _PlushInstanceColour)
+            UNITY_INSTANCING_BUFFER_END(PlushInstance)
 
             float PlushMod(float x, float y)
             {
@@ -89,6 +103,7 @@ Shader "WackyTown/Plush Fabric"
 
             struct Attributes
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
                 float4 colorOS : COLOR;
@@ -96,6 +111,7 @@ Shader "WackyTown/Plush Fabric"
                 float2 panelSize : TEXCOORD1;
                 float4 fabric : TEXCOORD2;
                 float4 pattern : TEXCOORD3;
+                float4 tint : TEXCOORD4;
             };
 
             struct Varyings
@@ -113,6 +129,7 @@ Shader "WackyTown/Plush Fabric"
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
+                UNITY_SETUP_INSTANCE_ID(IN);
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
                 VertexNormalInputs normals = GetVertexNormalInputs(IN.normalOS);
                 OUT.positionCS = positions.positionCS;
@@ -123,6 +140,24 @@ Shader "WackyTown/Plush Fabric"
                 OUT.pan = IN.panelSize;
                 OUT.fab = IN.fabric;
                 OUT.pat = IN.pattern;
+                #if defined(PLUSH_TINT)
+                    // The instanced pieces, as fabric.js has them. The instance colour tints the vertices whose tint is 1 or 3 (the
+                    // rest have 0 or 2). A tint of 2 or 3 scales the panels with the instance's scale, and darkens the vertices near
+                    // the pavement. The traffic light bulbs (pattern 15) take their phase from the instance colour's red.
+                    float tint = round(IN.tint.x);
+                    float4 inst = UNITY_ACCESS_INSTANCED_PROP(PlushInstance, _PlushInstanceColour);
+                    float tf = tint > 1.5 ? tint - 2.0 : tint;
+                    OUT.colour.rgb *= lerp(float3(1.0, 1.0, 1.0), inst.rgb, tf);
+                    if (tint > 1.5)
+                    {
+                        float2 isc = float2(length(float3(UNITY_MATRIX_M[0][0], UNITY_MATRIX_M[1][0], UNITY_MATRIX_M[2][0])),
+                                            length(float3(UNITY_MATRIX_M[0][1], UNITY_MATRIX_M[1][1], UNITY_MATRIX_M[2][1])));
+                        OUT.st *= isc;
+                        OUT.pan *= isc;
+                        OUT.colour.rgb *= 0.62 + 0.38 * saturate((positions.positionWS.y - 0.25) / 1.4);
+                    }
+                    if ((int)(OUT.fab.y + 0.5) == 15) OUT.pat.z += inst.r * 18.0;
+                #endif
                 return OUT;
             }
 
@@ -156,6 +191,14 @@ Shader "WackyTown/Plush Fabric"
                 }
 
                 float aw = fwidth(st.x) + fwidth(st.y);
+
+                // the town's contact shadows, as fabric.js has them (before the pattern adds its own creases)
+                if (_TownAoXform.z > 0.0)
+                {
+                    float2 aoUV = (float2(IN.positionWS.x, -IN.positionWS.z) - _TownAoXform.xy) * _TownAoXform.z;
+                    float ga = SAMPLE_TEXTURE2D(_TownAoMap, sampler_TownAoMap, aoUV).r;
+                    ao *= lerp(ga, 1.0, saturate((IN.positionWS.y - 0.15) / 3.0));
+                }
 
                 if (pat == 1)
                 {
@@ -539,6 +582,7 @@ Shader "WackyTown/Plush Fabric"
             HLSLPROGRAM
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
+            #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -548,6 +592,7 @@ Shader "WackyTown/Plush Fabric"
 
             struct ShadowAttributes
             {
+                UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
             };
@@ -560,6 +605,7 @@ Shader "WackyTown/Plush Fabric"
             ShadowVaryings ShadowVert(ShadowAttributes IN)
             {
                 ShadowVaryings OUT;
+                UNITY_SETUP_INSTANCE_ID(IN);
                 float3 positionWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));

@@ -14,10 +14,11 @@ namespace WackyTown.Game
         public const int Lod0 = 0, Lod1 = 1, Shadow = 2;
 
         // The mesh for a sewn chunk, named for the chunk. A chunk with nothing in it has no mesh, as in town.js, so this gives null.
+        // The town is in the game's frame, so z is mirrored into Unity's as TrackView.ToUnity mirrors the road (see PlushMesh.MirrorZ).
         public static Mesh Build(TownSewn sewn, string name)
         {
             if (sewn.End == 0) return null;
-            Mesh mesh = PlushCar.ToMesh(PlushMesh.From(sewn.All), name);
+            Mesh mesh = PlushCar.ToMesh(PlushMesh.From(sewn.All).MirrorZ(false), name);
             mesh.subMeshCount = 3;
             mesh.SetSubMesh(Lod0, new SubMeshDescriptor(0, sewn.S0));
             mesh.SetSubMesh(Lod1, new SubMeshDescriptor(sewn.S0, sewn.End - sewn.S0));
