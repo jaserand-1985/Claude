@@ -14,6 +14,7 @@ namespace WackyTown.Game
         public string carType = "jumper";
         public float startMetres = 20f;  // how far along the track the car starts
         public float roofHeight = 2.0f;  // the harnesses use 2 m; the model's own height is not ported yet
+        public bool autoDrive;           // true: the rivals' driver (TrackDriver) drives, so no keys are needed
 
         public const double FixedStep = 1.0 / 60.0; // the step the parity checks use
         public const double HalfBase = 1.42;        // the wheel contacts, the same as PoseCheck
@@ -22,6 +23,7 @@ namespace WackyTown.Game
         public TrackRider Rider { get; private set; }
         public TrackPath Path { get; private set; }
 
+        TrackDriver driver;
         double accumulator;
         double steer; // -1 to 1, where +1 is right; smoothed the way input.js smooths it
 
@@ -41,6 +43,7 @@ namespace WackyTown.Game
             Rider = new TrackRider(Vehicle, Path, TrackBuilder.DefaultGravity);
             Rider.Place(startMetres, 0, 0);
             Rider.SafeS = startMetres;
+            driver = new TrackDriver(Vehicle, Rider, 0.95, 0, () => 0.5);
             BuildBody();
             Place();
         }
@@ -52,7 +55,8 @@ namespace WackyTown.Game
             accumulator += Math.Min((double)Time.deltaTime, 0.1);
             while (accumulator >= FixedStep)
             {
-                Controls(FixedStep);
+                if (autoDrive) driver.Update(FixedStep);
+                else Controls(FixedStep);
                 Vehicle.Step(FixedStep);
                 Vehicle.Events.Clear();
                 accumulator -= FixedStep;
