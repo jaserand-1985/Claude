@@ -25,11 +25,14 @@ namespace WackyTown.Driving
         public static CarSpec Stock(string key)
         {
             CarSpec spec;
-            if (!Table.TryGetValue(key, out spec)) throw new ArgumentException("No stock car called " + key);
+            if (!StockTable().TryGetValue(key, out spec)) throw new ArgumentException("No stock car called " + key);
             return spec.Copy();
         }
 
-        static readonly Dictionary<string, CarSpec> Table = new Dictionary<string, CarSpec>
+        // The stock cars, built on each call and not kept in a static field, so no state is shared between cars.
+        static Dictionary<string, CarSpec> StockTable()
+        {
+            return new Dictionary<string, CarSpec>
         {
             { "jumper", new CarSpec { Key = "jumper", Name = "Puddle Jumper", Accel = 17, Pow = 2.2, Top = 128 / Mph,
                 Reverse = 10, Brake = 31, Grip = 1.65, Steer = 2.3, SteerFall = 0.012, Drag = 0.012, Roll = 0.6, Mass = 1.0,
@@ -56,5 +59,6 @@ namespace WackyTown.Driving
                 Steer = 1.4, SteerFall = 0.01, Drag = 0.018, Roll = 0.9, Mass = 3.2, Length = 8.4, Width = 2.5, Bounce = 0.3,
                 Model = "bus" } },
         };
+        }
     }
 }
