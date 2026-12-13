@@ -18,6 +18,7 @@ namespace WackyTown.Game
         public float startMetres = 20f;  // how far along the track the car starts
         public float roofHeight = 2.0f;  // the harnesses use 2 m; the model's own height is not ported yet
         public bool autoDrive;           // true: the rivals' driver (TrackDriver) drives, so no keys are needed
+        public bool rival;               // true for an AI rival, which does not shake the view; the player's car does
 
         public const double FixedStep = 1.0 / 60.0; // the step the parity checks use
         public const double HalfBase = 1.42;        // the wheel contacts, the same as PoseCheck
@@ -75,10 +76,10 @@ namespace WackyTown.Game
         }
 
         // The knocks, landings and specials of this step, as main.js hands them to the chase camera (camera.js bump). Only
-        // the player's car shakes the view, so a rival on autoDrive does not.
+        // the player's car shakes the view, so a rival does not. An Auto Drive test car is not a rival, so it shakes too.
         void AddShakes()
         {
-            if (autoDrive) return;
+            if (rival) return;
             foreach (CarEvent e in Vehicle.Events)
             {
                 switch (e.T)
