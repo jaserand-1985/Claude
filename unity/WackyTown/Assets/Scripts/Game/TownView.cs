@@ -337,6 +337,7 @@ namespace WackyTown.Game
             }
             focus = stunt.PlayerView.transform;
             float step = paused ? 0f : dt;
+            if (hud.TakeCamera() && !paused && chase != null) chase.PressCamera(); // the HUD's CAM button, as the C key on a stunt track
             hud.Tick(step);
             DriveKeys keys = DriveInput.Read(touchControls); // the horn is read here: the stunt race's controller reads the car's other keys
             if (keys.Horn && !paused && !resultsShown && race.Player.Car != null) townSound?.Horn(race.Player.Car.Type); // main.js: the horn, while it plays
@@ -705,7 +706,9 @@ namespace WackyTown.Game
         void DriveStep(float dt)
         {
             DriveKeys k = DriveInput.Read(touchControls);
-            if (!paused && DriveInput.CameraPressed()) Toast(TownChase.ModeName(townChase.Cycle())); // main.js: the C key's mode and toast
+            // main.js 'camera': the C key or the HUD's CAM button cycles the mode, with its toast; a tap while paused goes unused
+            bool cameraPressed = DriveInput.CameraPressed() | (hud != null && hud.TakeCamera());
+            if (!paused && cameraPressed) Toast(TownChase.ModeName(townChase.Cycle()));
             if (k.Ability) game.PressAbility();
             if (k.Horn && !paused && !resultsShown && game.Player != null) townSound?.Horn(game.Player.Type); // main.js: the horn, while it plays
             game.Frame(Math.Min(dt, 0.1f), k.GasAmount, k.BrakeAmount, k.Left, k.Right, k.PadSteer, k.Handbrake);
@@ -838,6 +841,12 @@ namespace WackyTown.Game
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
         // group invisible), and each car is drawn with its pitch and roll, as the traffic is.
         // ---- the front end's hooks (FrontEnd), and the end of a drive
+
+        // The HUD's pause button, tapped since the last call (FrontEnd takes it with the pause keys). Reading it clears it.
+        public bool TakeHudPause()
+        {
+            return hud != null && hud.TakePause();
+        }
 
         public Camera MainCamera
         {

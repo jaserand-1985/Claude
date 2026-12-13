@@ -9,7 +9,8 @@ namespace WackyTown.Game
     // The joyride's HUD in uGUI, drawn over the town. It follows ui.js: the score with the combo, the golden buttons and the best in
     // the top left, the speed in the top right (in miles an hour, or in km/h when the Settings screen says so), the Fuzz with its stars and the bust
     // meter under the score, up to four popups on the right that go after 1.5 s, the banner in the middle for 1.8 s, and the toast
-    // at the bottom for 3.2 s. The text is TextMeshPro, as the project's UI guidance asks. Nothing on it is interactive.
+    // at the bottom for 3.2 s. The text is TextMeshPro, as the project's UI guidance asks. Its only buttons are the pause and the camera
+    // (ui.js's #bPause and #bCam), in a row under the speed; the owner takes their taps with TakePause and TakeCamera.
     //
     // The minimap is MinimapView, in the bottom left corner. The damage bar and the specials' bar (ui.js damageHud and abilityHud) sit at
     // the bottom centre. The garage is a screen of its own (FrontEnd's Garage screen, ui.js garage), not part of this HUD.
@@ -40,6 +41,8 @@ namespace WackyTown.Game
         readonly UnityEngine.UI.Image dmgBack, dmgFill;
         readonly UnityEngine.UI.Image abilBack, abilFill;
         readonly TMPro.TextMeshProUGUI abilLabel;
+        bool pauseTapped, cameraTapped; // the pause and camera buttons, tapped since their owner last took them
+        const float MiniSize = 110f;    // style.css's .mini: 11 units across, on the 1080-high reference screen
 
         // the race's results screen, on a canvas of its own, so that the HUD can go while it shows
         const int ResultRows = 4;   // the most rows in a results table: the four racers
@@ -59,8 +62,12 @@ namespace WackyTown.Game
             scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
+            root.AddComponent<UnityEngine.UI.GraphicRaycaster>(); // for the pause and camera buttons; the rest of the HUD takes no clicks
 
             Transform top = root.transform;
+            // ui.js: #bPause and #bCam go to main.js's 'pause' and 'camera' actions, as Escape and C do
+            MiniButton(top, "Pause button", "II", 1, () => pauseTapped = true);
+            MiniButton(top, "Camera button", "CAM", 0, () => cameraTapped = true);
             scoreText = MakeText(top, "Score", new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -40), new Vector2(700, 240), 44,
                                  TMPro.TextAlignmentOptions.TopLeft);
             fuzzText = MakeText(top, "Fuzz", new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -270), new Vector2(700, 60), 36,
@@ -260,6 +267,34 @@ namespace WackyTown.Game
         }
 
         // Shows or hides the HUD (ui.js hud(on)): the panel and everything on it, the map included.
+        // The pause button, tapped since the last call. Reading it clears it.
+        public bool TakePause()
+        {
+            bool tapped = pauseTapped;
+            pauseTapped = false;
+            return tapped;
+        }
+
+        // The camera button, tapped since the last call. Reading it clears it.
+        public bool TakeCamera()
+        {
+            bool tapped = cameraTapped;
+            cameraTapped = false;
+            return tapped;
+        }
+
+        // One of style.css's .mini buttons: a cream plate with ink lettering, in the row at the top right under the speed (place 0 is the
+        // right-hand one). A row, not the web's column, keeps them clear of the touch special's pad on a wide phone. The web's are round;
+        // these are square, as the port has no round sprite yet.
+        static void MiniButton(Transform parent, string name, string label, int place, System.Action onClick)
+        {
+            UnityEngine.UI.Button button = UiKit.MakeButton(parent, name, Vector2.zero, new Vector2(MiniSize, MiniSize), UiKit.Hex("#fff6e0"),
+                                                            UiKit.Hex("#2a2d43"), label, 36, onClick);
+            RectTransform rect = (RectTransform)button.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
+            rect.anchoredPosition = new Vector2(-48f - place * (MiniSize + 8f), -170f);
+        }
+
         public void SetShown(bool on)
         {
             root.SetActive(on);

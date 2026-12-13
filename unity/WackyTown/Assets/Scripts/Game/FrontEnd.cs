@@ -80,7 +80,7 @@ namespace WackyTown.Game
             if (DriveInput.PressedThisFrame(KeyCode.F)) UnityEngine.Screen.fullScreen = !UnityEngine.Screen.fullScreen;
             if (Current == Screen.Playing || Current == Screen.Paused)
             {
-                if (DriveInput.PauseRequested())
+                if (DriveInput.PauseRequested() | view.TakeHudPause()) // the keys or the HUD's pause button (ui.js #bPause)
                 {
                     if (Current == Screen.Playing) Pause();
                     else Resume();

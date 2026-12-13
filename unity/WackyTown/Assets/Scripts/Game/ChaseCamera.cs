@@ -22,6 +22,7 @@ namespace WackyTown.Game
         TrackCar trackCar;
         TrackChase chase;
         float baseFov;
+        bool cameraTapped; // the HUD's CAM button on a stunt track (PressCamera), taken by the next frame
 
         // The town's camera (camera.js ChaseCam) for the joyride: it follows the car that PlayerCar gives, while that car is on the streets.
         // Held stands it still, as while the game is paused. Bump shakes it, as a knock does.
@@ -77,7 +78,9 @@ namespace WackyTown.Game
                 chase.Reset(trackCar.Vehicle);
             }
 
-            if (DriveInput.CameraPressed())
+            bool tapped = cameraTapped;
+            cameraTapped = false;
+            if (DriveInput.CameraPressed() || tapped)
             {
                 int mode = chase.Cycle();
                 Debug.Log("Camera: " + TrackChase.ModeName(mode));
@@ -113,6 +116,12 @@ namespace WackyTown.Game
         public void Bump(double s)
         {
             if (Town != null) Town.Bump(s);
+        }
+
+        // The HUD's CAM button on a stunt track (TownView): the next frame cycles the camera's mode, as the C key does.
+        public void PressCamera()
+        {
+            cameraTapped = true;
         }
     }
 }
