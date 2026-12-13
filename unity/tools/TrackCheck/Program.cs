@@ -26,6 +26,17 @@ if (args.Length == 4 && args[0] == "--chevrons")
     return ChevronCheck.Run(args[1], args[2], args[3], Console.Out);
 }
 
+// --pillars <data folder> <track id> <out.csv> writes the reel pillars and the finish cushion for compare_pillars.mjs
+// (PillarCheck.cs). --pillars-fixed <out.csv> writes three reels built from fixed numbers, for the same script.
+if (args.Length == 4 && args[0] == "--pillars")
+{
+    return PillarCheck.Run(args[1], args[2], args[3], Console.Out);
+}
+if (args.Length == 2 && args[0] == "--pillars-fixed")
+{
+    return PillarCheck.RunFixed(args[1], Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

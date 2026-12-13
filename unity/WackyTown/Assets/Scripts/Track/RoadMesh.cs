@@ -5,7 +5,8 @@ namespace WackyTown.Tracks
 {
     // The road as geometry, ported from buildRoad in stuntpark.js: the slab with its shoulders, sides and underside,
     // the rail cushions where the road is railed, and the piping where it is open. The speed pads and the gap warnings
-    // are flat chevrons, from Chevrons(). The reel pillars, the finish cushion and the textures are not ported yet.
+    // are flat chevrons, from Chevrons(). The reel pillars and the finish cushion are in RoadDecor.cs. The textures are not
+    // ported yet.
     //
     // Everything is in the three.js coordinates: right-handed, metres, z along the game world. The Unity view mirrors
     // z when it draws this (see TrackView.cs). Triangles are oriented to face their vertex normals, so the caller does

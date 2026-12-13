@@ -26,6 +26,10 @@
     <Compile Include="CarCheck.cs" />
     <Compile Include="CameraCheck.cs" />
     <Compile Include="ChevronCheck.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Track\SeededRandom.cs" Link="Port\Track\SeededRandom.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntPalette.cs" Link="Port\Track\StuntPalette.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Track\RoadDecor.cs" Link="Port\Track\RoadDecor.cs" />
+    <Compile Include="PillarCheck.cs" />
   </ItemGroup>
 
 </Project>

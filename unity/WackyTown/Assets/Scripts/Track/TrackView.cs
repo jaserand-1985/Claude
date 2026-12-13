@@ -1,17 +1,21 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WackyTown.Game;
+using WackyTown.Plush;
 
 namespace WackyTown.Tracks
 {
-    // Draws one stunt track's road in Unity, with its speed pads and gap warnings.
+    // Draws one stunt track in Unity: the road, its speed pads and gap warnings, the cotton-reel pillars under it, and the
+    // finish cushion at its end.
     //
     // The game's coordinates are right-handed and Unity's are left-handed, so z is mirrored here: positions and normals
     // get z negated, and each triangle's order is reversed so that its front face still points out. The picture then
     // matches the three.js game, left for left and right for right. The car and the camera must use ToUnity as well.
     //
-    // The road is this object's own mesh. The speed pads (yellow) and the gap warnings (red) are child objects, so each
-    // one can have its own colour.
+    // The road is this object's own mesh. The other parts are child objects, so each one can have its own material: the
+    // speed pads (yellow) and the gap warnings (red) are flat colours, and the pillars and the cushion use the plush
+    // vertex-colour material.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class TrackView : MonoBehaviour
     {
@@ -46,10 +50,15 @@ namespace WackyTown.Tracks
 
             AddChevronMesh("Speed pads", RoadMesh.Chevrons(path, true), new Color(1f, 0.824f, 0.247f));      // #ffd23f
             AddChevronMesh("Gap warnings", RoadMesh.Chevrons(path, false), new Color(0.910f, 0.290f, 0.373f)); // #e84a5f
+
+            // the cotton-reel pillars and the finish cushion, in this track's palette
+            RoadDecor decor = RoadDecor.Build(path, data, StuntPalette.For(trackId));
+            AddPlushMesh("Reel pillars", decor.ReelBuilder);
+            AddPlushMesh("Finish cushion", decor.CushionBuilder);
         }
 
-        // A child object with one set of chevrons: made the first time, and rebuilt in place after that.
-        void AddChevronMesh(string name, RoadMesh chevrons, Color colour)
+        // A child object by name, made the first time it is asked for.
+        Transform ChildNamed(string name)
         {
             Transform child = transform.Find(name);
             if (child == null)
@@ -60,8 +69,26 @@ namespace WackyTown.Tracks
                 go.AddComponent<MeshRenderer>();
                 child = go.transform;
             }
+            return child;
+        }
+
+        // One set of chevrons, in a flat colour. Rebuilt in place when the track is built again.
+        void AddChevronMesh(string name, RoadMesh chevrons, Color colour)
+        {
+            Transform child = ChildNamed(name);
             child.GetComponent<MeshFilter>().sharedMesh = ToMesh(chevrons, name + " " + trackId);
             child.GetComponent<MeshRenderer>().sharedMaterial = MakeColourMaterial(name, colour);
+        }
+
+        // Plush geometry from RoadDecor, mirrored into Unity's frame and drawn with its vertex colours. An empty builder shows
+        // nothing.
+        void AddPlushMesh(string name, PlushBuilder builder)
+        {
+            Transform child = ChildNamed(name);
+            child.GetComponent<MeshFilter>().sharedMesh = builder.VCount > 0
+                ? PlushCar.ToMesh(PlushMesh.From(builder).MirrorZ(), name + " " + trackId)
+                : null;
+            child.GetComponent<MeshRenderer>().sharedMaterial = PlushCar.CreateMaterial();
         }
 
         // A Unity mesh from a RoadMesh: z mirrored, and each triangle's order reversed so that its front face points out.
