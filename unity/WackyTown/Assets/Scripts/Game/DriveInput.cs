@@ -2,19 +2,14 @@
 using UnityEngine.InputSystem;
 #endif
 using UnityEngine;
+using WackyTown.Driving;
 
 namespace WackyTown.Game
 {
-    // The keys the stunt driving uses, as input.js reads them: the arrow keys or WASD drive, and Space or Shift is the
-    // handbrake. Q or N is the special, which counts once per press (input.js's 'ability' action). Works with the new Input
-    // System and with the old Input Manager, whichever the project has switched on.
-    public struct DriveKeys
-    {
-        public bool Gas, Brake, Left, Right, Handbrake;
-        public bool Ability;  // pressed this frame, not held
-        public bool Horn;     // pressed this frame, not held: H or E (input.js's 'horn' action)
-    }
-
+    // The controls the drive uses, as input.js reads them: the arrow keys or WASD drive, and Space or Shift is the handbrake. Q or N is
+    // the special, which counts once per press (input.js's 'ability' action). A gamepad steers with its left stick and drives with its
+    // triggers and A and B, and it is read only with the new Input System. Works with the new Input System and with the old Input Manager,
+    // whichever the project has switched on.
     public static class DriveInput
     {
         public static DriveKeys Read()
@@ -31,6 +26,14 @@ namespace WackyTown.Game
                 k.Handbrake = kb.spaceKey.isPressed || kb.leftShiftKey.isPressed;
                 k.Ability = kb.qKey.wasPressedThisFrame || kb.nKey.wasPressedThisFrame;
                 k.Horn = kb.hKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame;
+            }
+            Gamepad pad = Gamepad.current;
+            if (pad != null)
+            {
+                GamepadMap.Apply(ref k, pad.leftStick.x.ReadValue(), pad.leftTrigger.ReadValue(), pad.rightTrigger.ReadValue(),
+                                 pad.buttonSouth.ReadValue(), pad.buttonEast.ReadValue(), pad.buttonWest.ReadValue(), pad.rightShoulder.ReadValue());
+                if (pad.leftShoulder.wasPressedThisFrame) k.Ability = true;
+                if (pad.buttonNorth.wasPressedThisFrame) k.Horn = true;
             }
 #else
             k.Gas = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W);
@@ -55,8 +58,20 @@ namespace WackyTown.Game
 #endif
         }
 
-        // A key pressed this frame, for the keys the front end reads: F (full screen), R (unstick the car), Escape and P (pause). It reads
-        // them with the old Input Manager or the new Input System, whichever the project has switched on.
+        // The pause: Escape or P, or the gamepad's Start, pressed this frame (input.js's 'pause' action).
+        public static bool PauseRequested()
+        {
+            if (PressedThisFrame(KeyCode.Escape) || PressedThisFrame(KeyCode.P)) return true;
+#if ENABLE_INPUT_SYSTEM
+            Gamepad pad = Gamepad.current;
+            return pad != null && pad.startButton.wasPressedThisFrame;
+#else
+            return false;
+#endif
+        }
+
+        // A key pressed this frame, for the keys the front end reads: F (full screen) and R (unstick the car). It reads them with the old
+        // Input Manager or the new Input System, whichever the project has switched on.
         public static bool PressedThisFrame(KeyCode key)
         {
 #if ENABLE_INPUT_SYSTEM

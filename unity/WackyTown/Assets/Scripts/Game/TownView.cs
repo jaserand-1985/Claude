@@ -697,7 +697,7 @@ namespace WackyTown.Game
             if (!paused && DriveInput.CameraPressed()) Toast(TownChase.ModeName(townChase.Cycle())); // main.js: the C key's mode and toast
             if (k.Ability) game.PressAbility();
             if (k.Horn && !paused && !resultsShown && game.Player != null) townSound?.Horn(game.Player.Type); // main.js: the horn, while it plays
-            game.Frame(Math.Min(dt, 0.1f), k.Gas, k.Brake, k.Left, k.Right, k.Handbrake);
+            game.Frame(Math.Min(dt, 0.1f), k.GasAmount, k.BrakeAmount, k.Left, k.Right, k.PadSteer, k.Handbrake);
             Car car = game.Player;
             if (car == null) return;
             // The game's frame has z minus Unity's, so the car is at (x, y, -z). Its nose is at (sin heading, 0, -cos heading) in Unity,

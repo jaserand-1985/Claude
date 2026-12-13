@@ -208,6 +208,13 @@ if (args.Length == 1 && args[0] == "--town-car")
     return TownCarCheck.Run(Console.Out);
 }
 
+// --controls prints the steer, throttle, brake and handbrake of scripted keys and gamepad frames (ControlsCheck.cs), for diff against
+// tools/town/dump_controls_js.mjs (input.js). It needs no data files.
+if (args.Length == 1 && args[0] == "--controls")
+{
+    return ControlsCheck.Run(Console.Out);
+}
+
 // --town-nav prints the town's junctions, road distances, routes, lines of sight and a drive past a parked car (TownNavCheck.cs),
 // for diff against tools/town/dump_nav_js.mjs (nav.js). It needs no data files.
 if (args.Length == 1 && args[0] == "--town-nav")

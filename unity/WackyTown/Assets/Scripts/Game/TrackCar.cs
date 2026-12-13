@@ -114,16 +114,16 @@ namespace WackyTown.Game
             return shake;
         }
 
-        // The keys to the car's controls. main.js hands the car the opposite of the key's steer (inside the car, +1 is left).
+        // The keys and the gamepad to the car's controls, smoothed as input.js smooths them. main.js hands the car the opposite of the key's
+        // steer (inside the car, +1 is left).
         void Controls(double dt)
         {
             DriveKeys k = DriveInput.Read();
-            double target = (k.Right ? 1 : 0) - (k.Left ? 1 : 0);
-            steer = SteerSmoothing.Smooth(steer, target, dt);
+            steer = SteerSmoothing.FromInput(steer, k.Left, k.Right, k.PadSteer, dt);
 
             Vehicle.Steer = -steer;
-            Vehicle.Throttle = k.Gas ? 1 : 0;
-            Vehicle.Brake = k.Brake ? 1 : 0;
+            Vehicle.Throttle = k.GasAmount;
+            Vehicle.Brake = k.BrakeAmount;
             Vehicle.Handbrake = k.Handbrake;
         }
 

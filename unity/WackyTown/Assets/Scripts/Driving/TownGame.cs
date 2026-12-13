@@ -210,17 +210,24 @@ namespace WackyTown.Driving
             SyncStopFor();
         }
 
-        // One frame of main.js's update, up to the traffic (which the view moves on after this). gas, brake, left, right and handbrake
-        // are the keys held this frame (DriveInput), and dt is the frame's time, which the view has already capped at 0.1 s.
+        // The keys alone, as booleans: a key held is a full throttle or brake.
         public void Frame(double dt, bool gas, bool brake, bool left, bool right, bool handbrake)
+        {
+            Frame(dt, gas ? 1 : 0, brake ? 1 : 0, left, right, 0, handbrake);
+        }
+
+        // One frame of main.js's update, up to the traffic (which the view moves on after this). gas and brake are 0 to 1 (a key is 1, a
+        // gamepad trigger is its value), left, right and handbrake are the keys held this frame, and padSteer is the gamepad's stick past its
+        // dead zone (0 when there is none). dt is the frame's time, which the view has already capped at 0.1 s.
+        public void Frame(double dt, double gas, double brake, bool left, bool right, double padSteer, bool handbrake)
         {
             if (player == null) return;
             RunDelayed();
-            steer = SteerSmoothing.FromKeys(steer, left, right, dt); // input.js ramps the steer whether or not the input is on
+            steer = SteerSmoothing.FromInput(steer, left, right, padSteer, dt); // input.js ramps the steer whether or not the input is on
             bool on = inputEnabled;
             player.Steer = on ? -steer : 0;
-            player.Throttle = on && gas ? 1 : 0;
-            player.Brake = on && brake ? 1 : 0;
+            player.Throttle = on ? gas : 0;
+            player.Brake = on ? brake : 0;
             player.Handbrake = on && handbrake;
             FillObstacles();
             if (mode != null) mode.Update(dt);

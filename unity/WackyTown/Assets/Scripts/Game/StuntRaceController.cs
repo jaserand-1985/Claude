@@ -75,15 +75,14 @@ namespace WackyTown.Game
             if (race == null || Paused) return;
             double dt = Time.deltaTime;
 
-            // the keys, smoothed as input.js smooths them
+            // the keys and the gamepad, smoothed as input.js smooths them
             DriveKeys keys = DriveInput.Read();
-            double target = (keys.Right ? 1 : 0) - (keys.Left ? 1 : 0);
-            steer = SteerSmoothing.Smooth(steer, target, Math.Min(dt, 0.1));
+            steer = SteerSmoothing.FromInput(steer, keys.Left, keys.Right, keys.PadSteer, Math.Min(dt, 0.1));
             race.SetInput(new RaceInput
             {
                 Steer = steer,
-                Throttle = keys.Gas ? 1 : 0,
-                Brake = keys.Brake ? 1 : 0,
+                Throttle = keys.GasAmount,
+                Brake = keys.BrakeAmount,
                 Handbrake = keys.Handbrake
             });
 
