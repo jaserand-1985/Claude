@@ -59,7 +59,7 @@ The car models are different: they are drawn in the car's own frame, so the car'
 
 ## Known limits
 
-- `TrackLibrary` reads StreamingAssets with `File.ReadAllText`. That works in the editor and on Windows. Android and WebGL need `UnityWebRequest`, which is not written yet, and no Android or WebGL build has been made.
+- `TrackLibrary` reads StreamingAssets from the disk in the editor and on Windows, and through `UnityWebRequest` on Android, where the files sit inside the APK. WebGL cannot wait for the files on the main thread, so it needs the tracks loaded before the scene starts, which is not written yet. No Android or WebGL build has been made.
 - Touch controls and gamepad are written, for both input systems, but untested: no phone or controller has been tried. Tilt steering (the `steering` setting's `tilt`) is not written.
 - Not written yet: the sun and sky lighting of `render.js` (see `SkyView`), the car body's dents and split-seam tufts (the damage is tracked, not drawn), the fabric's shop sign (pattern 10 needs the sign atlas) and night lights (`uNight` is 0), and bumps between two cars on the town streets (`CarCollisions.Collide` throws there; the stunt races are its only caller).
 - The stunt tracks' road, pillars and cushion use URP's Lit shader in plain colours, not the plush fabric.
