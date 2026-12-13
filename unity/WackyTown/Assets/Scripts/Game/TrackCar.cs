@@ -10,7 +10,7 @@ namespace WackyTown.Game
     // Drives one car round one stunt track. The physics is the same as the three.js game's (Car.Step with a TrackRider),
     // run at a fixed 1/60 s step, and the car is drawn with its wheels on the road (CarPose.Chord). The jumper is drawn
     // from the game's plush geometry (CarModels); the other types keep a placeholder box until they are ported.
-    // Arrow keys or WASD drive; Space or Shift is the handbrake.
+    // Arrow keys or WASD drive; Space or Shift is the handbrake; Q or N is the car's special.
     public sealed class TrackCar : MonoBehaviour
     {
         public string trackId = "loom";
@@ -65,12 +65,16 @@ namespace WackyTown.Game
         void Update()
         {
             if (attached || Vehicle == null) return;
+            // The keys are read once a frame, so a press of the special counts even in a frame with no physics step.
+            DriveKeys keys = autoDrive ? new DriveKeys() : DriveInput.Read(touchControls);
+            // main.js's 'ability' action: the player's special goes off if it can; its event reaches AddShakes with the next step
+            if (keys.Ability) Vehicle.UseAbility();
             // a long frame is cut short, so the car never jumps ahead
             accumulator += Math.Min((double)Time.deltaTime, 0.1);
             while (accumulator >= FixedStep)
             {
                 if (autoDrive) driver.Update(FixedStep);
-                else Controls(FixedStep);
+                else Controls(keys, FixedStep);
                 Vehicle.Step(FixedStep);
                 AddShakes();
                 Vehicle.Events.Clear();
@@ -117,9 +121,8 @@ namespace WackyTown.Game
 
         // The keys and the gamepad to the car's controls, smoothed as input.js smooths them. main.js hands the car the opposite of the key's
         // steer (inside the car, +1 is left).
-        void Controls(double dt)
+        void Controls(DriveKeys k, double dt)
         {
-            DriveKeys k = DriveInput.Read(touchControls);
             steer = SteerSmoothing.FromInput(steer, k.Left, k.Right, k.PadSteer, dt);
 
             Vehicle.Steer = -steer;
