@@ -6,10 +6,17 @@ using WackyTown.Tracks;
 
 // Checks the C# port of trackgeo.js against the numbers the three.js code gives (track_reference.json).
 // Exit code 0 when every track matches, 1 when anything differs.
-string dataDir = args.Length > 0 ? args[0] : "../../WackyTown/Assets/StreamingAssets/Data";
+bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
+string dataDir = args.Length > (drive ? 1 : 0) ? args[drive ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
 var options = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 TrackFile file = JsonSerializer.Deserialize<TrackFile>(File.ReadAllText(Path.Combine(dataDir, "stunt_tracks.json")), options);
 ReferenceFile reference = JsonSerializer.Deserialize<ReferenceFile>(File.ReadAllText(Path.Combine(dataDir, "track_reference.json")), options);
+
+if (drive)
+{
+    DriveTrace.Run(file, Console.Out);
+    return 0;
+}
 
 const double PosTol = 0.01;   // metres
 const double VecTol = 0.001;  // unit vectors, half widths, curvature

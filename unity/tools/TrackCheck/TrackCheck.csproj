@@ -17,6 +17,8 @@
     <Compile Include="Program.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\TrackData.cs" Link="Port\TrackData.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\TrackBuilder.cs" Link="Port\TrackBuilder.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Driving\*.cs" Link="Port\Driving\%(Filename)%(Extension)" />
+    <Compile Include="DriveTrace.cs" />
   </ItemGroup>
 
 </Project>

@@ -49,11 +49,11 @@ namespace WackyTown.Tracks
         public double Finish;         // distance to the finish line
         public List<double> Checkpoints = new List<double>();
         public List<GapInfo> Gaps = new List<GapInfo>();
-        public double[] P;            // x, y, z per sample
-        public double[] T;            // along, 3 per sample
-        public double[] N;            // up, 3 per sample
-        public double[] B;            // left, 3 per sample
-        public double[] Yaw, Pitch, Bank, Hw, Kn, Kg;
+        public double[] P;            // x, y, z per sample (Float64Array in trackgeo.js)
+        public float[] T;             // along, 3 per sample (Float32Array in trackgeo.js, so stored as float here too)
+        public float[] N;             // up, 3 per sample
+        public float[] B;             // left, 3 per sample
+        public float[] Yaw, Pitch, Bank, Hw, Kn, Kg;
         public byte[] Flags;
         public int[] Piece;
     }
@@ -188,7 +188,7 @@ namespace WackyTown.Tracks
             double Nx = N0x * cb + B0x * sb, Ny = N0y * cb, Nz = N0z * cb + B0z * sb;
             double B1x = B0x * cb - N0x * sb, B1y = -N0y * sb, B1z = B0z * cb - N0z * sb;
             double sx = T0x + B1x * dD, sy = T0y + B1y * dD, sz = T0z + B1z * dD; // the turtle's step per metre
-            double l = Math.Sqrt(sx * sx + sy * sy + sz * sz);
+            double l = WackyTown.Driving.Mathx.Hypot3(sx, sy, sz);
             var f = new Frame { Step = l, Sx = sx, Sy = sy, Sz = sz };
             f.Tx = sx / l; f.Ty = sy / l; f.Tz = sz / l;
             f.Nx = Nx; f.Ny = Ny; f.Nz = Nz;
@@ -272,15 +272,15 @@ namespace WackyTown.Tracks
                 Checkpoints = cps,
                 Gaps = gaps,
                 P = new double[count * 3],
-                T = new double[count * 3],
-                N = new double[count * 3],
-                B = new double[count * 3],
-                Yaw = new double[count],
-                Pitch = new double[count],
-                Bank = new double[count],
-                Hw = new double[count],
-                Kn = new double[count],
-                Kg = new double[count],
+                T = new float[count * 3],
+                N = new float[count * 3],
+                B = new float[count * 3],
+                Yaw = new float[count],
+                Pitch = new float[count],
+                Bank = new float[count],
+                Hw = new float[count],
+                Kn = new float[count],
+                Kg = new float[count],
                 Flags = new byte[count],
                 Piece = new int[count]
             };
@@ -289,22 +289,22 @@ namespace WackyTown.Tracks
                 Sample r = raw[i];
                 Frame fo = ComputeFrame(r.Psi, r.Th, r.Ph, r.DD);
                 path.P[i * 3] = r.X; path.P[i * 3 + 1] = r.Y; path.P[i * 3 + 2] = r.Z;
-                path.T[i * 3] = fo.Tx; path.T[i * 3 + 1] = fo.Ty; path.T[i * 3 + 2] = fo.Tz;
-                path.N[i * 3] = fo.Nx; path.N[i * 3 + 1] = fo.Ny; path.N[i * 3 + 2] = fo.Nz;
-                path.B[i * 3] = fo.Bx; path.B[i * 3 + 1] = fo.By; path.B[i * 3 + 2] = fo.Bz;
-                path.Yaw[i] = r.Psi; path.Pitch[i] = r.Th; path.Bank[i] = r.Ph;
-                path.Hw[i] = r.Hw; path.Flags[i] = r.Fl; path.Piece[i] = r.Pi;
+                path.T[i * 3] = (float)fo.Tx; path.T[i * 3 + 1] = (float)fo.Ty; path.T[i * 3 + 2] = (float)fo.Tz;
+                path.N[i * 3] = (float)fo.Nx; path.N[i * 3 + 1] = (float)fo.Ny; path.N[i * 3 + 2] = (float)fo.Nz;
+                path.B[i * 3] = (float)fo.Bx; path.B[i * 3 + 1] = (float)fo.By; path.B[i * 3 + 2] = (float)fo.Bz;
+                path.Yaw[i] = (float)r.Psi; path.Pitch[i] = (float)r.Th; path.Bank[i] = (float)r.Ph;
+                path.Hw[i] = (float)r.Hw; path.Flags[i] = r.Fl; path.Piece[i] = r.Pi;
             }
             // curvature: how fast the road's direction turns towards its up (Kn) and towards its left (Kg)
             for (int i = 0; i < count; i++)
             {
                 int a = Math.Max(0, i - 1), b = Math.Min(count - 1, i + 1);
                 double d = (b - a) * TrackPath.Ds;
-                double dTx = (path.T[b * 3] - path.T[a * 3]) / d;
-                double dTy = (path.T[b * 3 + 1] - path.T[a * 3 + 1]) / d;
-                double dTz = (path.T[b * 3 + 2] - path.T[a * 3 + 2]) / d;
-                path.Kn[i] = dTx * path.N[i * 3] + dTy * path.N[i * 3 + 1] + dTz * path.N[i * 3 + 2];
-                path.Kg[i] = dTx * path.B[i * 3] + dTy * path.B[i * 3 + 1] + dTz * path.B[i * 3 + 2];
+                double dTx = ((double)path.T[b * 3] - path.T[a * 3]) / d;
+                double dTy = ((double)path.T[b * 3 + 1] - path.T[a * 3 + 1]) / d;
+                double dTz = ((double)path.T[b * 3 + 2] - path.T[a * 3 + 2]) / d;
+                path.Kn[i] = (float)(dTx * path.N[i * 3] + dTy * path.N[i * 3 + 1] + dTz * path.N[i * 3 + 2]);
+                path.Kg[i] = (float)(dTx * path.B[i * 3] + dTy * path.B[i * 3 + 1] + dTz * path.B[i * 3 + 2]);
             }
             return path;
         }
@@ -322,12 +322,12 @@ namespace WackyTown.Tracks
             o.Y = tr.P[a + 1] * g + tr.P[b + 1] * f;
             o.Z = tr.P[a + 2] * g + tr.P[b + 2] * f;
             double tx = tr.T[a] * g + tr.T[b] * f, ty = tr.T[a + 1] * g + tr.T[b + 1] * f, tz = tr.T[a + 2] * g + tr.T[b + 2] * f;
-            double l = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+            double l = WackyTown.Driving.Mathx.Hypot3(tx, ty, tz);
             tx /= l; ty /= l; tz /= l;
             double nx = tr.N[a] * g + tr.N[b] * f, ny = tr.N[a + 1] * g + tr.N[b + 1] * f, nz = tr.N[a + 2] * g + tr.N[b + 2] * f;
             double dn = nx * tx + ny * ty + nz * tz;
             nx -= tx * dn; ny -= ty * dn; nz -= tz * dn;
-            l = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            l = WackyTown.Driving.Mathx.Hypot3(nx, ny, nz);
             nx /= l; ny /= l; nz /= l;
             o.Tx = tx; o.Ty = ty; o.Tz = tz;
             o.Nx = nx; o.Ny = ny; o.Nz = nz;
