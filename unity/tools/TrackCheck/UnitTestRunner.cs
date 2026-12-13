@@ -10,7 +10,7 @@ public static class UnitTestRunner
     public static int Run(TextWriter output)
     {
         int ran = 0, failed = 0;
-        foreach (Type fixture in new[] { typeof(StuntRaceTests), typeof(GarageTests) })
+        foreach (Type fixture in new[] { typeof(StuntRaceTests), typeof(GarageTests), typeof(SavingTests) })
         {
             foreach (MethodInfo method in fixture.GetMethods(BindingFlags.Public | BindingFlags.Instance))
             {

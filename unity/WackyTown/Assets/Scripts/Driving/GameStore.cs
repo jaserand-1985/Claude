@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace WackyTown.Driving
 {
     // What the game keeps between runs: the best time of each course and kind, the first-win flags, the bank, and each car's
-    // garage upgrades. The three.js game keeps these in localStorage (store.get and store.set in util.js). Until saving is
-    // ported, the Unity side uses MemoryGameStore.
+    // garage upgrades. The three.js game keeps these in localStorage (store.get and store.set in util.js). The Unity side
+    // saves them to a file with FileGameStore. MemoryGameStore is for the tests and the harness.
     public interface IGameStore
     {
         double? GetBest(string key);

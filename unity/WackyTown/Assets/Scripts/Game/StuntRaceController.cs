@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using WackyTown.Driving;
 using WackyTown.Tracks;
@@ -17,9 +18,11 @@ namespace WackyTown.Game
         public ChaseCamera chase;         // optional: the chase camera follows the player's car
         public bool logEvents = true;
 
+        const string SaveFileName = "wacky-town-save.txt";
+
         StuntRace race;
         readonly List<TrackCar> views = new List<TrackCar>();
-        readonly MemoryGameStore store = new MemoryGameStore(); // the bests, the bank and the upgrades stay in memory until saving is ported
+        FileGameStore store; // the bests, the bank, the first-win flags and the upgrades, saved to the game's save file
         double steer;
         bool reported;
 
@@ -37,6 +40,7 @@ namespace WackyTown.Game
             TrackData data = Array.Find(file.tracks, t => t.id == course.Id);
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
             RaceKind kind = beatTheClock ? RaceKind.Clock : RaceKind.Race;
+            store = new FileGameStore(Path.Combine(Application.persistentDataPath, SaveFileName));
             race = new StuntRace(path, course, kind, playerType, 2.0, () => (double)UnityEngine.Random.value, store);
 
             foreach (RaceRacer r in race.Racers)
@@ -90,6 +94,7 @@ namespace WackyTown.Game
 
         void ReportResult(RaceResult result)
         {
+            if (store.SaveError != null) Debug.LogWarning("[Race] Could not save: " + store.SaveError);
             Debug.Log("[Race] Results: " + result.Title + ". Earned " + result.Earned + " (bonus " + result.Bonus + ").");
             string left = result.Left.HasValue ? ", " + result.Left.Value.ToString("F2") + " s left" : "";
             Debug.Log("[Race] Time " + Show(result.Time) + ", best " + Show(result.Best)
