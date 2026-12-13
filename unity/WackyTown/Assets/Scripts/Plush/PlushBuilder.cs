@@ -60,6 +60,15 @@ namespace WackyTown.Plush
         }
     }
 
+    // The far-detail copies of town chunks (plushgeo.js FAR): rounded edges under Edge metres become sharp, rows along flat
+    // runs are Seg times further apart (at least MinSeg metres), and cylinders and balls get Around times the segments
+    // around (at least MinAround).
+    public static class FarDetail
+    {
+        public const double Edge = 0.3, Seg = 3, MinSeg = 8, Around = 0.6;
+        public const int MinAround = 5;
+    }
+
     // plushgeo.js box(o): a rounded, puffed box centred on the origin of its transform.
     public sealed class BoxOpts
     {
@@ -84,6 +93,7 @@ namespace WackyTown.Plush
         public PlushStyle Cap;         // top cap style; null: the same as Style
         public bool NoCap;             // true: no top cap (plushgeo.js cap: false)
         public PlushStyle CapBottom;   // bottom cap style; null: no bottom cap
+        public bool SeamAround;        // plushgeo.js seamAround: the side is one panel that wraps the whole way round
         public double[] M;
     }
 
@@ -94,7 +104,46 @@ namespace WackyTown.Plush
         public double Sx = 1, Sy = 1, Sz = 1;
         public int W = 12, H = 7;      // segments around, and from pole to pole
         public int Gores;              // sewn panels; 0: one seamless ball
+        public bool TopOnly;           // plushgeo.js topOnly: the upper half only
         public PlushStyle Style;
+        public double[] M;
+    }
+
+    // plushgeo.js quad(o): a flat, four-cornered panel.
+    public sealed class QuadOpts
+    {
+        public double[][] Pts;         // the four corners, counter-clockwise seen from the front
+        public double[][] St;          // panel coordinates of each corner; null: from Panel
+        public double[] Panel;         // panel size [w, h] in metres; null: none
+        public double[] N;             // normal; null: worked out from the corners
+        public PlushStyle Style;
+        public double[] M;
+    }
+
+    // plushgeo.js flat(o): a ground-level rectangle, subdivided every Seg metres so that lighting and fog stay smooth.
+    public sealed class FlatOpts
+    {
+        public double X0, Z0, X1, Z1;
+        public double Y;               // height in metres
+        public double? Seg;            // metres between rows; null: 12
+        public PlushStyle Style;
+        public bool World;             // st 'world': the panel runs in world metres
+        public bool AlongZ;            // along 'z' (else 'x')
+        public bool FlipAcross;
+        public bool NoPanel;           // panel: false
+        public Func<double, double, double> Jit;   // optional brightness at each vertex's (x, z), for patchy colour
+    }
+
+    // plushgeo.js roof(o): two puffy slabs meeting at a ridge along local X, felt gable ends and a ridge roll.
+    public sealed class RoofOpts
+    {
+        public double W, D, H;         // length along the ridge, span and rise, in metres
+        public double? T;              // slab thickness; null: 0.45
+        public double? Over;           // overhang; null: 0.6
+        public PlushStyle Style;
+        public PlushStyle Gable;       // null: the same as Style
+        public PlushStyle Ridge;       // null: the same as Style
+        public bool NoRidge;           // plushgeo.js ridge: false
         public double[] M;
     }
 
@@ -107,8 +156,7 @@ namespace WackyTown.Plush
 
     // plushgeo.js PlushBuilder: sewn, stuffed shapes built from fabric panels. Every vertex keeps its style, so the fabric
     // (seams, patterns, sheen) can be drawn later from the same data.
-    // Not ported, because the car models do not use them: the contact darkening (groundY), the jitter (jk), the town's
-    // lean and far-detail modes, and the packed format for town chunks.
+    // Not ported yet: the packed format for town chunks (buildPacked), and the town's tree and signal models (plushchunks.js).
     public sealed class PlushBuilder
     {
         public readonly List<double> Pos = new List<double>();
@@ -118,6 +166,14 @@ namespace WackyTown.Plush
         public readonly List<double> Pan = new List<double>();
         public readonly List<PlushStyle> Styles = new List<PlushStyle>();
         public readonly List<int> Idx = new List<int>();
+
+        // The brightness of the vertices being added: 1, except while flat() samples its jit function (plushgeo.js jk).
+        public double Jk = 1;
+        // When set, vertices near this height get darker: contact occlusion (plushgeo.js groundY).
+        public double? GroundY;
+        // Town geometry. Lean: fewer rows where they don't show. Far: the far-detail copy of a chunk (see FarDetail).
+        public bool Lean;
+        public bool Far;
 
         public int VCount { get { return Pos.Count / 3; } }
 
@@ -132,7 +188,13 @@ namespace WackyTown.Plush
             }
             Pos.Add(x); Pos.Add(y); Pos.Add(z);
             Nrm.Add(nx); Nrm.Add(ny); Nrm.Add(nz);
-            Col.Add(S.C[0] * S.Ao); Col.Add(S.C[1] * S.Ao); Col.Add(S.C[2] * S.Ao);
+            double k = S.Ao * Jk;
+            if (GroundY.HasValue)
+            {
+                double h = y - GroundY.Value;
+                k *= 0.62 + 0.38 * Math.Min(1, Math.Max(0, h / 1.4));
+            }
+            Col.Add(S.C[0] * k); Col.Add(S.C[1] * k); Col.Add(S.C[2] * k);
             St.Add(s); St.Add(t);
             Pan.Add(pw); Pan.Add(ph);
             Styles.Add(S);
@@ -164,16 +226,23 @@ namespace WackyTown.Plush
             return -1;
         }
 
-        // plushgeo.js axisSamples (the town's lean and far modes are not ported): the rows across one face, with two rows
-        // round a big edge radius, then the flat middle every `seg` metres, then the edge rows again.
-        static List<double> AxisSamples(double half, double r, double seg)
+        // plushgeo.js axisSamples: the rows across one face, with two rows round a big edge radius, then the flat middle every
+        // `seg` metres, then the edge rows again. lean: edges up to 0.25 m get one row, and a thin side gets one row down its
+        // middle. far: one row per rounded edge whatever its radius.
+        static List<double> AxisSamples(double half, double r, double seg, bool lean, bool far)
         {
             double inner = Math.Max(half - r, 0);
             var outList = new List<double>();
-            double[] edge = r > 0.06 ? new[] { 0.42, 1.0 } : (r > 1e-4 ? new[] { 1.0 } : new double[0]);
+            double edgeLimit = far ? 1e9 : (lean ? 0.25 : 0.06);
+            double[] edge = r > edgeLimit ? new[] { 0.42, 1.0 } : (r > 1e-4 ? new[] { 1.0 } : new double[0]);
             for (int k = edge.Length - 1; k >= 0; k--) outList.Add(-inner - r * edge[k]);
-            int n = Math.Max(1, (int)Math.Ceiling((2 * inner) / seg));
-            for (int i = 0; i <= n; i++) outList.Add(-inner + (2 * inner * i) / n);
+            if (lean && 2 * inner <= Math.Max(r, 0.1))
+                outList.Add(0);
+            else
+            {
+                int n = Math.Max(1, (int)Math.Ceiling((2 * inner) / seg));
+                for (int i = 0; i <= n; i++) outList.Add(-inner + (2 * inner * i) / n);
+            }
             for (int k = 0; k < edge.Length; k++) outList.Add(inner + r * edge[k]);
             var res = new List<double>();
             foreach (double v in outList)
@@ -189,6 +258,13 @@ namespace WackyTown.Plush
             double r = Math.Min(Math.Min(r0, hx * 0.999), Math.Min(hy * 0.999, hz * 0.999));
             double puff = o.Puff;
             double seg = o.Seg;
+            if (Far)
+            {
+                if (r < FarDetail.Edge) r = 0;
+                seg = Math.Max(seg * FarDetail.Seg, FarDetail.MinSeg);
+            }
+            // lean ground (no contact darkening to grade): a slab whose puff is too small to see needs no middle rows
+            if (Lean && !GroundY.HasValue && puff <= 0.1) seg = Math.Max(seg, 2 * Math.Max(hx, Math.Max(hy, hz)) + 1);
             double[] m = o.M;
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
             PlushStyle baseStyle = o.Style ?? PlushStyle.Make();
@@ -202,7 +278,7 @@ namespace WackyTown.Plush
                 Face F = FaceOf(key);
                 int ai = IndexOfNonZero(F.U), bi = IndexOfNonZero(F.V), ni = IndexOfNonZero(F.N);
                 double hu = half[ai], hv = half[bi], hn = half[ni];
-                List<double> asm = AxisSamples(hu, r, seg), bsm = AxisSamples(hv, r, seg);
+                List<double> asm = AxisSamples(hu, r, seg, Lean, Far), bsm = AxisSamples(hv, r, seg, Lean, Far);
                 int start = VCount;
                 var p = new double[3];
                 var q = new double[3];
@@ -251,12 +327,19 @@ namespace WackyTown.Plush
             return this;
         }
 
+        // plushgeo.js cyl(o): a rounded cylinder along local Y.
         public PlushBuilder Cyl(CylOpts o)
         {
             double R = o.R, H = o.H;
             double rr = Math.Min(Math.Min(o.RR ?? R * 0.25, R * 0.9), H * 0.49);
             int n = o.N;
             double segL = o.Seg ?? 1.2;
+            if (Far)
+            {
+                if (rr < FarDetail.Edge) rr = 0;
+                n = Math.Max(FarDetail.MinAround, (int)Math.Floor(n * FarDetail.Around + 0.5));
+                segL = Math.Max(segL * FarDetail.Seg, FarDetail.MinSeg);
+            }
             double[] m = o.M;
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
             PlushStyle S = o.Style ?? PlushStyle.Make();
@@ -300,7 +383,7 @@ namespace WackyTown.Plush
                     double[] pr = prof[j];
                     Vert(new[] { pr[0] * sa, pr[1], pr[0] * ca },
                          new[] { pr[2] * sa, pr[3], pr[2] * ca },
-                         ((double)i / n) * circ, tl[j], 0, total, S, m, nm);
+                         ((double)i / n) * circ, tl[j], o.SeamAround ? circ : 0, total, S, m, nm);
                 }
             int Wd = n + 1;
             for (int j = 0; j < prof.Count - 1; j++)
@@ -333,11 +416,17 @@ namespace WackyTown.Plush
             }
         }
 
+        // plushgeo.js sphere(o): a ball made of `Gores` sewn panels (0: one seamless ball), optionally stretched.
         public PlushBuilder Sphere(SphereOpts o)
         {
             double R = o.R, sx = o.Sx, sy = o.Sy, sz = o.Sz;
             int gores = o.Gores;
             int segW = o.W, segH = o.H;
+            if (Far)
+            {
+                segW = Math.Max(FarDetail.MinAround, (int)Math.Floor(segW * FarDetail.Around + 0.5));
+                segH = Math.Max(3, (int)Math.Floor(segH * FarDetail.Around + 0.5));
+            }
             double[] m = o.M;
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
             PlushStyle S = o.Style ?? PlushStyle.Make();
@@ -345,7 +434,7 @@ namespace WackyTown.Plush
             int panels = Math.Max(1, gores);
             int perPanel = Math.Max(2, (int)Math.Ceiling((double)segW / panels));
             double dLon = (Math.PI * 2) / panels;
-            double latMin = -Math.PI / 2;
+            double latMin = o.TopOnly ? 0 : -Math.PI / 2;
             for (int g = 0; g < panels; g++)
             {
                 int start = VCount;
@@ -378,6 +467,122 @@ namespace WackyTown.Plush
             return this;
         }
 
+        // plushgeo.js quad(o): a flat panel from four corners, with panel coordinates.
+        public PlushBuilder Quad(QuadOpts o)
+        {
+            double[] m = o.M;
+            double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
+            PlushStyle S = o.Style ?? PlushStyle.Make();
+            double[][] p = o.Pts;
+            double[] n = o.N;
+            if (n == null)
+            {
+                double ax = p[1][0] - p[0][0], ay = p[1][1] - p[0][1], az = p[1][2] - p[0][2];
+                double bx = p[3][0] - p[0][0], by = p[3][1] - p[0][1], bz = p[3][2] - p[0][2];
+                n = new[] { ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx };
+                double l = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                if (l == 0 || double.IsNaN(l)) l = 1;
+                n = new[] { n[0] / l, n[1] / l, n[2] / l };
+            }
+            double pw = o.Panel != null ? o.Panel[0] : 0, ph = o.Panel != null ? o.Panel[1] : 0;
+            double[][] st = o.St ?? new[]
+            {
+                new double[] { 0, 0 },
+                new double[] { o.Panel != null ? o.Panel[0] : 1, 0 },
+                new double[] { o.Panel != null ? o.Panel[0] : 1, o.Panel != null ? o.Panel[1] : 1 },
+                new double[] { 0, o.Panel != null ? o.Panel[1] : 1 },
+            };
+            int a = Vert(p[0], n, st[0][0], st[0][1], pw, ph, S, m, nm);
+            Vert(p[1], n, st[1][0], st[1][1], pw, ph, S, m, nm);
+            Vert(p[2], n, st[2][0], st[2][1], pw, ph, S, m, nm);
+            Vert(p[3], n, st[3][0], st[3][1], pw, ph, S, m, nm);
+            Idx.Add(a); Idx.Add(a + 1); Idx.Add(a + 2);
+            Idx.Add(a); Idx.Add(a + 2); Idx.Add(a + 3);
+            return this;
+        }
+
+        // plushgeo.js flat(o): a ground-level rectangle, subdivided every Seg metres (the far-detail copies: one cell).
+        public PlushBuilder Flat(FlatOpts o)
+        {
+            double seg = Far ? 1e4 : (o.Seg ?? 12);
+            int nx = Math.Max(1, (int)Math.Ceiling((o.X1 - o.X0) / seg));
+            int nz = Math.Max(1, (int)Math.Ceiling((o.Z1 - o.Z0) / seg));
+            PlushStyle S = o.Style ?? PlushStyle.Make();
+            double W = o.X1 - o.X0, D = o.Z1 - o.Z0;
+            int start = VCount;
+            for (int j = 0; j <= nz; j++)
+                for (int i = 0; i <= nx; i++)
+                {
+                    double x = o.X0 + (W * i) / nx, z = o.Z0 + (D * j) / nz;
+                    Jk = o.Jit != null ? o.Jit(x, z) : 1;
+                    double s, t, pw, ph;
+                    if (o.World) { s = x; t = -z; pw = 0; ph = 0; }
+                    else if (o.AlongZ) { s = z - o.Z0; t = o.FlipAcross ? (o.X1 - x) : (x - o.X0); pw = D; ph = W; }
+                    else { s = x - o.X0; t = o.FlipAcross ? (z - o.Z0) : (o.Z1 - z); pw = W; ph = D; }
+                    if (o.NoPanel) { pw = 0; ph = 0; }
+                    Vert(new[] { x, o.Y, z }, new[] { 0.0, 1.0, 0.0 }, s, t, pw, ph, S, null, null);
+                }
+            Jk = 1;
+            int Wn = nx + 1;
+            for (int j = 0; j < nz; j++)
+                for (int i = 0; i < nx; i++)
+                {
+                    int v0 = start + j * Wn + i, v1 = v0 + 1, v2 = v0 + Wn + 1, v3 = v0 + Wn;
+                    Idx.Add(v0); Idx.Add(v3); Idx.Add(v2);
+                    Idx.Add(v0); Idx.Add(v2); Idx.Add(v1);
+                }
+            return this;
+        }
+
+        // plushgeo.js roof(o): two puffy slabs meeting at a ridge along local X, felt gable ends and a ridge roll.
+        public PlushBuilder Roof(RoofOpts o)
+        {
+            double t = o.T ?? 0.45, over = o.Over ?? 0.6;
+            double half = o.D / 2, ang = Math.Atan2(o.H, half);
+            double L = Math.Sqrt(o.H * o.H + half * half) + over;
+            double[] baseM = o.M ?? PlushMath.Identity();
+            foreach (int side in new[] { 1, -1 })
+            {
+                // slab local: top face up, -Z end at the ridge
+                double[] rot = PlushMath.RotationX(ang);
+                double[] yaw = PlushMath.RotationY(side > 0 ? 0 : Math.PI);
+                double[] tr0 = PlushMath.Translation(0, -t / 2, L / 2);   // the ridge end at the origin
+                double[] tr1 = PlushMath.Translation(0, o.H, 0);
+                double[] m = PlushMath.Mul(PlushMath.Mul(PlushMath.Mul(PlushMath.Mul(baseM, tr1), yaw), rot), tr0);
+                Box(new BoxOpts
+                {
+                    W = o.W + over * 2, H = t, D = L, R = t * 0.45, Puff = t * 0.35,
+                    Seg = Far ? 1e3 : (Lean ? 3 : 2), Style = o.Style, M = m,
+                });
+            }
+            PlushStyle gs = o.Gable ?? o.Style ?? PlushStyle.Make();
+            double[] gnm = o.M != null ? PlushMath.NormalMatrix(o.M) : null;
+            foreach (int sx in new[] { 1, -1 })
+            {
+                double x = sx * (o.W / 2 - 0.02);
+                double[] p0, p1;
+                if (sx > 0) { p0 = new[] { x, 0, half }; p1 = new[] { x, 0, -half }; }
+                else { p0 = new[] { x, 0, -half }; p1 = new[] { x, 0, half }; }
+                double[] p2 = new[] { x, o.H, 0.0 };
+                int a = Vert(p0, new[] { (double)sx, 0.0, 0.0 }, 0, 0, 0, 0, gs, o.M, gnm);
+                Vert(p1, new[] { (double)sx, 0.0, 0.0 }, o.D, 0, 0, 0, gs, o.M, gnm);
+                Vert(p2, new[] { (double)sx, 0.0, 0.0 }, half, o.H, 0, 0, gs, o.M, gnm);
+                Idx.Add(a); Idx.Add(a + 1); Idx.Add(a + 2);
+            }
+            if (!o.NoRidge)
+            {
+                double[] rm = PlushMath.Mul(PlushMath.Mul(baseM, PlushMath.Translation(0, o.H + 0.05, 0)), PlushMath.RotationZ(Math.PI / 2));
+                PlushStyle rs = o.Ridge ?? o.Style;
+                // the ridge roll is straight, so lean builds give it no rows along its length
+                Cyl(new CylOpts
+                {
+                    R = t * 0.75, H = o.W + over * 2 + 0.1, RR = t * 0.5, N = Lean ? 8 : 10,
+                    Seg = Lean ? 1e3 : (double?)null, Style = rs, M = rm, CapBottom = rs,
+                });
+            }
+            return this;
+        }
+
         // plushgeo.js geometry(geo, S, m, stScale): a three.js geometry added with one style. An indexed geometry is copied
         // out triangle by triangle, so its vertices are no longer shared.
         public PlushBuilder Geometry(IndexedGeometry geo, PlushStyle S, double[] m, double stScale = 1)
@@ -393,6 +598,38 @@ namespace WackyTown.Plush
                 Idx.Add(start + i);
             }
             return this;
+        }
+
+        // plushgeo.js append(b): add another builder's geometry to this one.
+        public PlushBuilder Append(PlushBuilder b)
+        {
+            int baseV = VCount;
+            Pos.AddRange(b.Pos);
+            Nrm.AddRange(b.Nrm);
+            Col.AddRange(b.Col);
+            St.AddRange(b.St);
+            Pan.AddRange(b.Pan);
+            Styles.AddRange(b.Styles);
+            foreach (int i in b.Idx) Idx.Add(i + baseV);
+            return this;
+        }
+
+        // plushgeo.js halfExtent: the largest half-size of the vertex bounds along any axis (metres).
+        public double HalfExtent()
+        {
+            double e = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+                for (int i = k; i < Pos.Count; i += 3)
+                {
+                    double v = Pos[i];
+                    if (v < lo) lo = v;
+                    if (v > hi) hi = v;
+                }
+                if (hi >= lo) e = Math.Max(e, (hi - lo) / 2);
+            }
+            return e;
         }
 
         // three.js TorusGeometry(radius, tube, radialSegments, tubularSegments) with the full arc.

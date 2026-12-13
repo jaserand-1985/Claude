@@ -59,6 +59,13 @@ if (args.Length == 1 && args[0] == "--garage")
     return GarageCheck.Run(Console.Out);
 }
 
+// --primitives prints the town's plush primitives (PrimitivesCheck.cs) for diff against tools/plush/dump_primitives_js.mjs. It
+// needs no data files, so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--primitives")
+{
+    return PrimitivesCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

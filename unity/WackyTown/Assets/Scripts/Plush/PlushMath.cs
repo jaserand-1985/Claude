@@ -92,5 +92,61 @@ namespace WackyTown.Plush
             double s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.Pow(c, 1 / 2.4) - 0.055;
             return (int)Math.Floor(255 * s + 0.5);
         }
+
+        // three.js Matrix4 helpers, for the town's roofs and ridges. Each takes its sixteen numbers row by row, as three.js's
+        // set() does, and stores them column by column, so the numbers can be read against three.js's source directly.
+        public static double[] Identity()
+        {
+            return FromRows(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+        }
+
+        // three.js makeTranslation(x, y, z)
+        public static double[] Translation(double x, double y, double z)
+        {
+            return FromRows(1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 0, 0, 0, 1);
+        }
+
+        // three.js makeRotationX(t)
+        public static double[] RotationX(double t)
+        {
+            double c = Math.Cos(t), s = Math.Sin(t);
+            return FromRows(1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1);
+        }
+
+        // three.js makeRotationY(t)
+        public static double[] RotationY(double t)
+        {
+            double c = Math.Cos(t), s = Math.Sin(t);
+            return FromRows(c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1);
+        }
+
+        // three.js makeRotationZ(t)
+        public static double[] RotationZ(double t)
+        {
+            double c = Math.Cos(t), s = Math.Sin(t);
+            return FromRows(c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+        }
+
+        // a times b, as three.js multiplyMatrices does it: each entry is four products added from the first to the last.
+        public static double[] Mul(double[] a, double[] b)
+        {
+            var te = new double[16];
+            for (int c = 0; c < 4; c++)
+                for (int r = 0; r < 4; r++)
+                    te[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+            return te;
+        }
+
+        static double[] FromRows(double n11, double n12, double n13, double n14, double n21, double n22, double n23, double n24,
+            double n31, double n32, double n33, double n34, double n41, double n42, double n43, double n44)
+        {
+            return new[]
+            {
+                n11, n21, n31, n41,
+                n12, n22, n32, n42,
+                n13, n23, n33, n43,
+                n14, n24, n34, n44,
+            };
+        }
     }
 }

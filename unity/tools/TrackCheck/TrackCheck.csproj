@@ -42,6 +42,7 @@
     <Compile Include="UnitTestRunner.cs" />
     <Compile Include="RaceCheck.cs" />
     <Compile Include="GarageCheck.cs" />
+    <Compile Include="PrimitivesCheck.cs" />
   </ItemGroup>
 
 </Project>
