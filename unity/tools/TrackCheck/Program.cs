@@ -33,6 +33,18 @@ if (args.Length == 2 && args[0] == "--octahedron")
     return OctahedronCheck.Run(args[1], Console.Out);
 }
 
+// --sfx <out.log> writes the sound scenario's calls to the audio context, for diff against dump_sfx_js.mjs (SfxCheck.cs).
+if (args.Length == 2 && args[0] == "--sfx")
+{
+    return SfxCheck.Run(args[1], Console.Out);
+}
+
+// --sfx-render <out.wav> renders the same scenario through the mini Web Audio graph: levels, the cost, and a WAV to listen to.
+if (args.Length == 2 && args[0] == "--sfx-render")
+{
+    return SfxCheck.Render(args[1], Console.Out);
+}
+
 // --chevrons <data folder> <track id> <out.csv> writes the speed pad and gap warning chevrons for compare_chevrons.mjs
 // (ChevronCheck.cs).
 if (args.Length == 4 && args[0] == "--chevrons")

@@ -27,6 +27,7 @@
     <Compile Include="CarCheck.cs" />
     <Compile Include="CameraCheck.cs" />
     <Compile Include="OctahedronCheck.cs" />
+    <Compile Include="SfxCheck.cs" />
     <Compile Include="ChevronCheck.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\SeededRandom.cs" Link="Port\Track\SeededRandom.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntPalette.cs" Link="Port\Track\StuntPalette.cs" />
@@ -65,6 +66,8 @@
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntPlace.cs" Link="Port\Track\StuntPlace.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntLandmarks.cs" Link="Port\Track\StuntLandmarks.cs" />
     <Compile Include="PlaceCheck.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Audio\WebAudio.cs" Link="Port\Audio\WebAudio.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Audio\Sfx.cs" Link="Port\Audio\Sfx.cs" />
   </ItemGroup>
 
 </Project>
