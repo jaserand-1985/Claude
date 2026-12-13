@@ -52,7 +52,7 @@ namespace WackyTown.Driving
         // util.js damp, which vehicles.js uses: lerp(a, b, 1 - exp(-lambda * dt))
         public static double Damp(double a, double b, double lambda, double dt)
         {
-            double t = 1 - Math.Exp(-lambda * dt);
+            double t = 1 - JsMath.Exp(-lambda * dt);
             return a + (b - a) * t;
         }
 

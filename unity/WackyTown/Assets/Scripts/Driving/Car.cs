@@ -170,7 +170,7 @@ namespace WackyTown.Driving
                     // full pull off the line, fading towards top speed (Pow sets how late it fades)
                     double x = Math.Max(vf, 0) / top;
                     double pw = s.Pow != 0 ? s.Pow : 3;
-                    a += s.Accel * AccMul * DmgMul * Throttle * Mathx.Clamp(1 - Math.Pow(x, pw), 0, 1) * BoostAcc;
+                    a += s.Accel * AccMul * DmgMul * Throttle * Mathx.Clamp(1 - JsMath.Pow(x, pw), 0, 1) * BoostAcc;
                     if (x > 1) a -= (vf - top) * 1.2; // faster than this car can go (after a nitro, downhill): ease back
                 }
             }
@@ -199,7 +199,7 @@ namespace WackyTown.Driving
             if (Handbrake && spd > 5) target *= 1.55;
             // a battered car pulls one way and then the other
             double wob = Mathx.Clamp((Dmg - 0.5) * 2, 0, 1);
-            if (wob > 0 && spd > 3) target += Math.Sin(WobT * 2.1) * Math.Sin(WobT * 0.37 + 1) * wob * 0.22 * s.Steer * steerScale;
+            if (wob > 0 && spd > 3) target += JsMath.Sin(WobT * 2.1) * JsMath.Sin(WobT * 0.37 + 1) * wob * 0.22 * s.Steer * steerScale;
             YawRate = Mathx.Damp(YawRate, target, Handbrake ? 6 : 11, dt);
             Vf = vf;
             Vl = vl;

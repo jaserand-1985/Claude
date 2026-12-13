@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using WackyTown.Plush;
+using WackyTown.Driving;
 using WackyTown.Tracks;
 
 namespace WackyTown.Town
@@ -249,7 +250,7 @@ namespace WackyTown.Town
                     },
                     Panel = new double[] { L, TownLayout.ROAD }, Style = road, N = new double[] { 0, 1, 0 },
                 });
-                double zm = (za + zb) / 2, hm = (ha + hb) / 2, pitch = Math.Atan2(hb - ha, zb - za);
+                double zm = (za + zb) / 2, hm = (ha + hb) / 2, pitch = JsMath.Atan2(hb - ha, zb - za);
                 S.Box(new BoxOpts
                 {
                     W = TownLayout.ROAD + 1.4, H = 0.9, D = (zb - za) + 0.25, R = 0.3, Puff = 0, Seg = 4, Style = deck,
@@ -284,7 +285,7 @@ namespace WackyTown.Town
         {
             double t = (z - z0) / L;
             t = t < 0 ? 0 : (t > 1 ? 1 : t);
-            return H * Math.Sin(Math.PI * t);
+            return H * JsMath.Sin(Math.PI * t);
         }
 
         // ---------------------------------------------------------------- blocks
@@ -438,7 +439,7 @@ namespace WackyTown.Town
                 M = PlushMath.TRS(cx, TownLayout.CURB - 0.05, cz),
             });
             double w = rng.Range(8.5, 11), d = rng.Range(7.5, 9.5);
-            double fx = Math.Sin(rot), fz = Math.Cos(rot);
+            double fx = JsMath.Sin(rot), fz = JsMath.Cos(rot);
             double hx = cx - fx * 1.5, hz = cz - fz * 1.5;                 // set back from the street
             int floors = rng.Chance(0.4) ? 2 : 1;
             double fh = 3.0, H = floors * fh;
@@ -490,7 +491,7 @@ namespace WackyTown.Town
             // the yard: the fence's posts along the street, the mailbox, and up to two trees
             double ox = cx + fx * (Math.Abs(fx) > 0.5 ? (p.X1 - p.X0) / 2 - 0.8 : 0);
             double oz = cz + fz * (Math.Abs(fz) > 0.5 ? (p.Z1 - p.Z0) / 2 - 0.8 : 0);
-            double rx = Math.Cos(rot), rz = -Math.Sin(rot);
+            double rx = JsMath.Cos(rot), rz = -JsMath.Sin(rot);
             double span = Math.Abs(fx) > 0.5 ? p.Z1 - p.Z0 : p.X1 - p.X0;
             for (double s = -span / 2 + 1.2; s < span / 2 - 1; s += 2.0)
             {
@@ -798,12 +799,12 @@ namespace WackyTown.Town
             foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
             {
                 Tree(S, cx + a * 15, cz + b * 15, rng, "pom");
-                Props.Add(new TownProp("bench", cx + a * 11, cz + b * 11, Math.Atan2(-a, -b)));
+                Props.Add(new TownProp("bench", cx + a * 11, cz + b * 11, JsMath.Atan2(-a, -b)));
             }
             for (int k = 0; k < 8; k++)
             {
                 double ang = (k / 8.0) * Math.PI * 2 + 0.4;
-                Props.Add(new TownProp("planter", cx + Math.Cos(ang) * 10, cz + Math.Sin(ang) * 10, 0));
+                Props.Add(new TownProp("planter", cx + JsMath.Cos(ang) * 10, cz + JsMath.Sin(ang) * 10, 0));
             }
         }
 
@@ -1054,9 +1055,9 @@ namespace WackyTown.Town
                 {
                     R = 0.3, H = 3.6, RR = 0.1, N = 8,
                     Style = PlushStyle.Make("#fff3dc", FabKind.Cord, PatKind.None, null, SeamKind.None),
-                    M = PlushMath.TRS(gx + Math.Cos(a) * 4, TownLayout.CURB + 2, gz + Math.Sin(a) * 4),
+                    M = PlushMath.TRS(gx + JsMath.Cos(a) * 4, TownLayout.CURB + 2, gz + JsMath.Sin(a) * 4),
                 });
-                AddCircle(gx + Math.Cos(a) * 4, gz + Math.Sin(a) * 4, 0.35, 4, "pole");
+                AddCircle(gx + JsMath.Cos(a) * 4, gz + JsMath.Sin(a) * 4, 0.35, 4, "pole");
             }
             S.Cyl(new CylOpts
             {
@@ -1266,7 +1267,7 @@ namespace WackyTown.Town
                 double a = (k / 26.0) * Math.PI * 2 + hr.Range(-0.1, 0.1);
                 double d0 = hr.Range(480, 760), r = hr.Range(70, 150);
                 double dist = d0;
-                double ca = Math.Abs(Math.Cos(a)), sa = Math.Abs(Math.Sin(a));
+                double ca = Math.Abs(JsMath.Cos(a)), sa = Math.Abs(JsMath.Sin(a));
                 for (;;)
                 {
                     double ex = Math.Max(0, ca * dist - clearOf), ez = Math.Max(0, sa * dist - clearOf);
@@ -1279,7 +1280,7 @@ namespace WackyTown.Town
                 {
                     R = r, Sy = sy, W = 18, H = 6, TopOnly = true,
                     Style = PlushStyle.Make(colour, FabKind.Weave, PatKind.Patchwork, new double[] { 30, 0, 0, 0 }, SeamKind.None, 4),
-                    M = PlushMath.TRS(Math.Cos(a) * dist, -2, Math.Sin(a) * dist),
+                    M = PlushMath.TRS(JsMath.Cos(a) * dist, -2, JsMath.Sin(a) * dist),
                 });
             }
         }
@@ -1374,7 +1375,7 @@ namespace WackyTown.Town
                     solid.Box(new BoxOpts
                     {
                         W = 0.6, H = r.H, D = r.Len, R = 0.25, Puff = 0.08, Seg = 3, Style = felt,
-                        M = PlushMath.TRS(r.X + sx * r.W / 2, r.H / 2 - 0.4, (z0 + z1) / 2, 0, -Math.Atan2(r.H, r.Len) * r.Dir * 0.0),
+                        M = PlushMath.TRS(r.X + sx * r.W / 2, r.H / 2 - 0.4, (z0 + z1) / 2, 0, -JsMath.Atan2(r.H, r.Len) * r.Dir * 0.0),
                     });
                 }
                 solid.Box(new BoxOpts
@@ -1414,7 +1415,7 @@ namespace WackyTown.Town
         // footprint: a box of the building's size, turned by rot, and its shadow
         void Footprint(double x, double z, double w, double d, double rot, double h)
         {
-            bool sw = Math.Abs(Math.Sin(rot)) > 0.5;
+            bool sw = Math.Abs(JsMath.Sin(rot)) > 0.5;
             double hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2;
             AddBox(x - hw, z - hd, x + hw, z + hd, h, "building");
             Ao.Add(new TownAo { Box = true, X0 = x - hw, Z0 = z - hd, X1 = x + hw, Z1 = z + hd, H = h });
@@ -1528,9 +1529,9 @@ namespace WackyTown.Town
                     string c = rng.Pick(new[] { "#e84a5f", "#ffd166", "#f7a1c4" });
                     apples.Add(new TownApple
                     {
-                        X = x + Math.Cos(a) * Math.Cos(e) * R,
-                        Y = TownLayout.CURB + h + R * 0.6 + Math.Sin(e) * R,
-                        Z = z + Math.Sin(a) * Math.Cos(e) * R,
+                        X = x + JsMath.Cos(a) * JsMath.Cos(e) * R,
+                        Y = TownLayout.CURB + h + R * 0.6 + JsMath.Sin(e) * R,
+                        Z = z + JsMath.Sin(a) * JsMath.Cos(e) * R,
                         Colour = c,
                     });
                 }

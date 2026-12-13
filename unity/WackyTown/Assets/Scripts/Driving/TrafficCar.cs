@@ -112,7 +112,7 @@ namespace WackyTown.Driving
         // The two circles the car is made of, as x, z, x, z (vehicles.js's circles()).
         public double[] Circles()
         {
-            double fx = Math.Sin(Heading), fz = Math.Cos(Heading);
+            double fx = JsMath.Sin(Heading), fz = JsMath.Cos(Heading);
             return new[] { Pos.X + fx * Half, Pos.Z + fz * Half, Pos.X - fx * Half, Pos.Z - fz * Half };
         }
     }

@@ -50,6 +50,7 @@
     <Compile Include="PeopleCheck.cs" />
     <Compile Include="TownCarCheck.cs" />
     <Compile Include="TownNavCheck.cs" />
+    <Compile Include="CopsCheck.cs" />
   </ItemGroup>
 
 </Project>

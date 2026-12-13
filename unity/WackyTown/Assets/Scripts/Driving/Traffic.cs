@@ -143,7 +143,7 @@ namespace WackyTown.Driving
             else vt = turnV;
 
             // queue behind whatever is ahead
-            double fx = Math.Sin(c.Heading), fz = Math.Cos(c.Heading);
+            double fx = JsMath.Sin(c.Heading), fz = JsMath.Cos(c.Heading);
             double look = 7 + c.Speed * 1.3 + c.L * 0.5;
             near.Clear();
             grid.Query(c.Pos.X + fx * look * 0.5, c.Pos.Z + fz * look * 0.5, look * 0.6 + 3, near);
@@ -235,7 +235,7 @@ namespace WackyTown.Driving
                     c.Vel.X *= ns / sp;
                     c.Vel.Z *= ns / sp;
                 }
-                c.YawRate *= Math.Exp(-2.2 * dt);
+                c.YawRate *= JsMath.Exp(-2.2 * dt);
                 c.Heading = WrapAngle(c.Heading + c.YawRate * dt);
                 c.Pos.X += c.Vel.X * dt;
                 c.Pos.Z += c.Vel.Z * dt;
@@ -249,8 +249,8 @@ namespace WackyTown.Driving
                 }
                 WallPush.Collide(Builder.Solid, c.Circles(), c.R, c.Pos.Y, c.Bounce, ref c.Pos, ref c.Vel, ref c.YawRate,
                     ref c.SquashV, ref c.RollV, c.Events, solidScratch);
-                c.Roll = Math.Sin(c.T * 9) * 0.1 * Math.Min(1, ns / 6);
-                c.Pitch = Math.Cos(c.T * 7) * 0.06 * Math.Min(1, ns / 6);
+                c.Roll = JsMath.Sin(c.T * 9) * 0.1 * Math.Min(1, ns / 6);
+                c.Pitch = JsMath.Cos(c.T * 7) * 0.06 * Math.Min(1, ns / 6);
                 if (ns < 0.25 && Math.Abs(c.YawRate) < 0.2)
                 {
                     c.State = "dazed";
@@ -339,12 +339,12 @@ namespace WackyTown.Driving
                 hx = cp.Tx;
                 hz = cp.Tz;
             }
-            double h = Math.Atan2(hx, hz);
+            double h = JsMath.Atan2(hx, hz);
             c.YawRate = c.LastHeading.HasValue && dt > 0 ? WrapAngle(h - c.LastHeading.Value) / dt : 0;
             c.Heading = h;
             c.LastHeading = h;
             c.Pos.Set(x, Layout.GroundAt(x, z).H, z);
-            c.Vel.Set(Math.Sin(h) * c.Speed, 0, Math.Cos(h) * c.Speed);
+            c.Vel.Set(JsMath.Sin(h) * c.Speed, 0, JsMath.Cos(h) * c.Speed);
         }
 
         // traffic.js's enterLane: the car is now on the lane from a to b, and it picks the road it takes after b

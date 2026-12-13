@@ -116,6 +116,13 @@ if (args.Length == 1 && args[0] == "--town-nav")
     return TownNavCheck.Run(Console.Out);
 }
 
+// --town-cops runs the police chase (CopsCheck.cs) against a fake game, for diff against tools/town/dump_cops_js.mjs (cops.js).
+// It needs no data files.
+if (args.Length == 1 && args[0] == "--town-cops")
+{
+    return CopsCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

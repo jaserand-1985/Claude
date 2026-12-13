@@ -30,7 +30,7 @@ namespace WackyTown.Driving
         // The two circles the car is made of, as x, z, x, z pairs (vehicles.js's circles()).
         public double[] Circles()
         {
-            double fx = Math.Sin(Heading), fz = Math.Cos(Heading);
+            double fx = JsMath.Sin(Heading), fz = JsMath.Cos(Heading);
             return new[] { Pos.X + fx * Half, Pos.Z + fz * Half, Pos.X - fx * Half, Pos.Z - fz * Half };
         }
 
@@ -77,7 +77,7 @@ namespace WackyTown.Driving
         void StepTown(double dt)
         {
             TownLayout T = Town;
-            double fx = Math.Sin(Heading), fz = Math.Cos(Heading), rx = -fz, rz = fx;
+            double fx = JsMath.Sin(Heading), fz = JsMath.Cos(Heading), rx = -fz, rz = fx;
             double vf = Vel.X * fx + Vel.Z * fz;
             double vl = Vel.X * rx + Vel.Z * rz;
             TownGround g = T.GroundAt(Pos.X, Pos.Z);

@@ -180,7 +180,7 @@ namespace WackyTown.Town
                 WalkPoint q = RingAt(p.Ring, p.S);
                 p.X = q.X;
                 p.Z = q.Z;
-                double want = Math.Atan2(q.Hx * p.Dir, q.Hz * p.Dir);
+                double want = JsMath.Atan2(q.Hx * p.Dir, q.Hz * p.Dir);
                 p.Yaw += Mathx.WrapAngle(want - p.Yaw) * Math.Min(1, dt * 8);
                 if (random() < dt * 0.02) p.Dir = -p.Dir;
             }
@@ -196,14 +196,14 @@ namespace WackyTown.Town
                 {
                     p.X += (dx / d) * p.Speed * 1.3 * dt;
                     p.Z += (dz / d) * p.Speed * 1.3 * dt;
-                    p.Yaw += Mathx.WrapAngle(Math.Atan2(dx, dz) - p.Yaw) * Math.Min(1, dt * 8);
+                    p.Yaw += Mathx.WrapAngle(JsMath.Atan2(dx, dz) - p.Yaw) * Math.Min(1, dt * 8);
                 }
             }
             p.Y = layout.GroundAt(p.X, p.Z).H;
-            p.Roll = Math.Sin(p.Phase) * 0.13;
+            p.Roll = JsMath.Sin(p.Phase) * 0.13;
             p.Pitch = 0.05;
-            p.Bob = Math.Abs(Math.Sin(p.Phase)) * 0.09;
-            p.Squash *= Math.Exp(-8 * dt);
+            p.Bob = Math.Abs(JsMath.Sin(p.Phase)) * 0.09;
+            p.Squash *= JsMath.Exp(-8 * dt);
         }
 
         // In the air, after a dive or a bonk: gravity, spin, and landing on the ground (or on a wall, which turns it back).
@@ -216,7 +216,7 @@ namespace WackyTown.Town
             if (p.State == "dive")
             {
                 p.Pitch += (1.45 - p.Pitch) * Math.Min(1, dt * 7);
-                p.Roll *= Math.Exp(-6 * dt);
+                p.Roll *= JsMath.Exp(-6 * dt);
             }
             else
             {
@@ -264,8 +264,8 @@ namespace WackyTown.Town
         {
             double lie = p.State == "dizzy" ? 2.6 : 0.9;
             p.Pitch += (p.LandPitch - p.Pitch) * Math.Min(1, dt * 10);
-            p.Roll *= Math.Exp(-10 * dt);
-            p.Squash *= Math.Exp(-6 * dt);
+            p.Roll *= JsMath.Exp(-10 * dt);
+            p.Squash *= JsMath.Exp(-6 * dt);
             if (p.T > lie)
             {
                 p.State = "getup";
@@ -276,7 +276,7 @@ namespace WackyTown.Town
         // Getting up, then walking back to the sidewalk from wherever it lies.
         void GetUp(Townsperson p, double dt)
         {
-            p.Pitch *= Math.Exp(-7 * dt);
+            p.Pitch *= JsMath.Exp(-7 * dt);
             p.Roll = 0;
             if (p.T > 0.55)
             {
@@ -345,7 +345,7 @@ namespace WackyTown.Town
             p.Vx = dx * power + ux * 1.5;
             p.Vz = dz * power + uz * 1.5;
             p.Vy = 5.2;
-            p.Yaw = Math.Atan2(dx, dz);
+            p.Yaw = JsMath.Atan2(dx, dz);
             Events.Add(new PedEvent { Kind = PedEventKind.Eek, X = p.X, Z = p.Z, Voice = VoiceOf(p.Species) });
         }
 

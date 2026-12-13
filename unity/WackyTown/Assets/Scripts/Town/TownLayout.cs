@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WackyTown.Driving;
 using WackyTown.Tracks;
 
 namespace WackyTown.Town
@@ -245,7 +246,7 @@ namespace WackyTown.Town
         void AddBridge(TownSegment s)
         {
             double x = s.A.X, z0 = s.A.Z + HR, z1 = s.B.Z - HR, L = z1 - z0, H = 2.6;
-            Func<double, double> hAt = (z) => H * Math.Sin(Math.PI * Clamp((z - z0) / L, 0, 1));
+            Func<double, double> hAt = (z) => H * JsMath.Sin(Math.PI * Clamp((z - z0) / L, 0, 1));
             AddFeature(new TownFeature("bridge", minX: x - HR, maxX: x + HR, minZ: z0, maxZ: z1,
                 height: (px, pz) => hAt(pz)));
         }

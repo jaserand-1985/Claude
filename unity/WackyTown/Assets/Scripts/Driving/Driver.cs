@@ -55,7 +55,7 @@ namespace WackyTown.Driving
             Sx = c.Pos.X;
             Sz = c.Pos.Z;
             if (F == null) return;
-            List<NavPoint> points = nav.Route(F, c.Pos.X, c.Pos.Z, Math.Sin(c.Heading), Math.Cos(c.Heading), raw);
+            List<NavPoint> points = nav.Route(F, c.Pos.X, c.Pos.Z, JsMath.Sin(c.Heading), JsMath.Cos(c.Heading), raw);
             double px = c.Pos.X, pz = c.Pos.Z;
             for (int k = 0; k < points.Count; k++)
             {
@@ -67,7 +67,7 @@ namespace WackyTown.Driving
                     double bx = n2.X - w.X, bz = n2.Z - w.Z, bl = Mathx.Hypot2(bx, bz);
                     if (al > 7 && bl > 7)
                     {
-                        double turn = Math.Abs(Mathx.WrapAngle(Math.Atan2(bx, bz) - Math.Atan2(ax, az)));
+                        double turn = Math.Abs(Mathx.WrapAngle(JsMath.Atan2(bx, bz) - JsMath.Atan2(ax, az)));
                         if (turn > 0.3)
                         {
                             Route.Add(new RoutePoint { X = w.X - (ax / al) * 4.5, Z = w.Z - (az / al) * 4.5, Corner = turn });
@@ -100,7 +100,7 @@ namespace WackyTown.Driving
             }
             if (ReplanT > 3) Replan();
             double px = c.Pos.X, pz = c.Pos.Z;
-            double fx = Math.Sin(c.Heading), fz = Math.Cos(c.Heading), rx = -fz, rz = fx;
+            double fx = JsMath.Sin(c.Heading), fz = JsMath.Cos(c.Heading), rx = -fz, rz = fx;
             double sp = Math.Max(0, c.Speed);
 
             // where are we along the path? advance past the legs we have finished
@@ -156,13 +156,13 @@ namespace WackyTown.Driving
                 lane = lat > 0 ? -3.8 : 3.8;
                 blockD = Math.Min(blockD, along);
             }
-            Avoid = Mathx.Lerp(Avoid, lane, 1 - Math.Exp(-3 * dt));
+            Avoid = Mathx.Lerp(Avoid, lane, 1 - JsMath.Exp(-3 * dt));
             double ddx = tx - px, ddz = tz - pz, dl = OrElse(Mathx.Hypot2(ddx, ddz), 1);
             tx += (-ddz / dl) * Avoid;
             tz += (ddx / dl) * Avoid; // the right of (dx, dz) is (-dz, dx)
             Tx = tx;
             Tz = tz;
-            double ang = Mathx.WrapAngle(Math.Atan2(tx - px, tz - pz) - c.Heading);
+            double ang = Mathx.WrapAngle(JsMath.Atan2(tx - px, tz - pz) - c.Heading);
             double steer = Mathx.Clamp(ang * 2.4, -1, 1);
 
             // speed: brake in time for the corners coming up
@@ -236,7 +236,7 @@ namespace WackyTown.Driving
                     if (v < bv) { bv = v; best = a; }
                 }
             }
-            c.Place(n.X, n.Z, Math.Atan2(best.X - n.X, best.Z - n.Z));
+            c.Place(n.X, n.Z, JsMath.Atan2(best.X - n.X, best.Z - n.Z));
             c.Sunk = false;
             Stucks = 0;
             StuckT = 0;

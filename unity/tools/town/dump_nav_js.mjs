@@ -6,6 +6,9 @@
 //   node unity/tools/town/compare_traffic.mjs /tmp/nav_js.txt /tmp/nav_cs.txt
 // Math.random is replaced by util.js's mulberry32 just before the car is made, and three.js's uuids are fixed in the copy (see
 // dump_people_js.mjs), as in dump_town_car_js.mjs.
+// Math.pow is fdlibm's here, as in the C# port (fdlibm_pow.mjs says why).
+import { pow as fdlibmPow } from './fdlibm_pow.mjs';
+Math.pow = fdlibmPow;
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
