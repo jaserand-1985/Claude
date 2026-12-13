@@ -61,6 +61,9 @@
     <Compile Include="TownGameCheck.cs" />
     <Compile Include="TownRaceCheck.cs" />
     <Compile Include="MinimapCheck.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntPlace.cs" Link="Port\Track\StuntPlace.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntLandmarks.cs" Link="Port\Track\StuntLandmarks.cs" />
+    <Compile Include="PlaceCheck.cs" />
   </ItemGroup>
 
 </Project>
