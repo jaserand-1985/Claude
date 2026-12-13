@@ -37,6 +37,12 @@ if (args.Length == 2 && args[0] == "--pillars-fixed")
     return PillarCheck.RunFixed(args[1], Console.Out);
 }
 
+// --fabric writes a SHA-256 of each layer of the fabric texture array (FabricTexture.cs), for tools/fabric/dump_fabric_js.mjs.
+if (args.Length == 1 && args[0] == "--fabric")
+{
+    return FabricCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size
