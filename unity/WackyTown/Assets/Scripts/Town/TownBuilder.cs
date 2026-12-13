@@ -618,9 +618,38 @@ namespace WackyTown.Town
 
         // ---------------------------------------------------------------- the river, the verge and the lights
 
-        // buildRiver: the rails along both banks, except at the bridges and the jump, and the river's landmark
+        // buildRiver: the water in 60 m strips, and along each bank its wall and its promenade (grass outside the town). Then the
+        // rails along both banks, except at the bridges and the jump, and the river's landmark.
         void BuildRiver()
         {
+            double z0 = TownLayout.RiverZ0, z1 = TownLayout.RiverZ1;
+            PlushStyle water = PlushStyle.Make("#2f7aa6", FabKind.Satin, PatKind.Water, null, SeamKind.None);
+            PlushStyle bank = PlushStyle.Make("#9aa4c6", FabKind.Felt, PatKind.Bricks, new double[] { 1.4, 0.7, 0.18, 0 }, SeamKind.None);
+            PlushStyle prom = PlushStyle.Make("#d9cfc0", FabKind.Felt, PatKind.None, null, SeamKind.Stitched, 1.3);
+            PlushStyle grass = PlushStyle.Make("#78c46a", FabKind.Terry, PatKind.None, null, SeamKind.None);
+            for (double x = -HALF - 60; x < HALF + 60; x += 60)
+            {
+                DualBuilder ground = Chunks.Get(x + 30, (z0 + z1) / 2).Ground;
+                ground.Flat(new FlatOpts { X0 = x, Z0 = z0, X1 = x + 60, Z1 = z1, Y = TownLayout.WaterY, Seg = 15, World = true, Style = water });
+                bool inTown = x >= -HALF && x + 60 <= HALF;
+                for (int side = 0; side < 2; side++)
+                {
+                    double zb = side == 0 ? z0 : z1;
+                    int dir = side == 0 ? 1 : -1;
+                    ground.Box(new BoxOpts
+                    {
+                        W = 60, H = 3.2, D = 0.8, R = 0.3, Puff = 0.1, Seg = 10, Style = bank,
+                        M = PlushMath.TRS(x + 30, TownLayout.WaterY + 0.15, zb - dir * 0.4),
+                    });
+                    // the promenade between the road and the river (outside the town it is a grassy bank)
+                    double pz0 = dir > 0 ? z0 - TownLayout.WALK : z1, pz1 = dir > 0 ? z0 : z1 + TownLayout.WALK;
+                    ground.Box(new BoxOpts
+                    {
+                        W = 60, H = 0.5, D = pz1 - pz0, R = 0.2, Puff = 0.04, Seg = 10, Style = inTown ? prom : grass,
+                        M = PlushMath.TRS(x + 30, TownLayout.CURB - 0.25, (pz0 + pz1) / 2),
+                    });
+                }
+            }
             for (double x = -HALF + 2; x < HALF; x += 2.2)
             {
                 bool nearBridge = false;
@@ -667,10 +696,69 @@ namespace WackyTown.Town
             }
         }
 
-        // buildRamps: the ramps' features are in the layout; the river jump is the landmark
+        // buildRamps: each ramp is a wedge, its sloped top a striped quad with two side walls and a lip at its top end. The ramps'
+        // features are in the layout; the river jump is the landmark.
         void BuildRamps()
         {
+            double[] ink = PlushMath.LinearFromHex("#2a2d43");
+            PlushStyle stripes = PlushStyle.Make("#f2c14e", FabKind.Felt, PatKind.Stripes, new double[] { 0.8, ink[0], ink[1], ink[2] }, SeamKind.Stitched);
+            PlushStyle felt = PlushStyle.Make("#2a2d43", FabKind.Felt, PatKind.None, null, SeamKind.Stitched);
+            foreach (RampSpec r in RampSpecs())
+            {
+                DualBuilder solid = Chunks.Get(r.X, r.Z0).Solid;
+                double z0 = r.Z0, z1 = r.Z0 + r.Len * r.Dir;
+                double hyp = Math.Sqrt(r.Len * r.Len + r.H * r.H);
+                double[][] top =
+                {
+                    new double[] { r.X - r.W / 2, 0.05, z0 }, new double[] { r.X + r.W / 2, 0.05, z0 },
+                    new double[] { r.X + r.W / 2, r.H, z1 }, new double[] { r.X - r.W / 2, r.H, z1 },
+                };
+                if (r.Dir < 0) Array.Reverse(top);
+                solid.Quad(new QuadOpts
+                {
+                    Pts = r.Dir > 0 ? new double[][] { top[1], top[0], top[3], top[2] } : top,
+                    Panel = new double[] { r.W, hyp },
+                    St = new double[][] { new double[] { r.W, 0 }, new double[] { 0, 0 }, new double[] { 0, hyp }, new double[] { r.W, hyp } },
+                    Style = stripes,
+                });
+                foreach (int sx in new[] { -1, 1 })
+                {
+                    solid.Box(new BoxOpts
+                    {
+                        W = 0.6, H = r.H, D = r.Len, R = 0.25, Puff = 0.08, Seg = 3, Style = felt,
+                        M = PlushMath.TRS(r.X + sx * r.W / 2, r.H / 2 - 0.4, (z0 + z1) / 2, 0, -Math.Atan2(r.H, r.Len) * r.Dir * 0.0),
+                    });
+                }
+                solid.Box(new BoxOpts
+                {
+                    W = r.W + 0.6, H = r.H + 0.05, D = 0.7, R = 0.25, Puff = 0.08, Seg = 3, Style = felt,
+                    M = PlushMath.TRS(r.X, (r.H + 0.05) / 2, z1 + r.Dir * 0.3),
+                });
+            }
             Landmarks.Add(new TownLandmark { Name = "River Jump", X = TownLayout.LX(4), Z = TownLayout.LX(TownLayout.RiverRow) + HR + 3 });
+        }
+
+        // one stunt ramp: its foot at (X, Z0), its length along the road, the way it runs (Dir), its height and its width
+        sealed class RampSpec
+        {
+            public readonly double X, Z0, Len, H, W;
+            public readonly int Dir;
+
+            public RampSpec(double x, double z0, double len, double h, double w, int dir)
+            {
+                X = x; Z0 = z0; Len = len; H = h; W = w; Dir = dir;
+            }
+        }
+
+        // the three ramps: the river jump, and the two ramps at the ends of the streets beside the river
+        static RampSpec[] RampSpecs()
+        {
+            return new[]
+            {
+                new RampSpec(TownLayout.LX(4), TownLayout.LX(TownLayout.RiverRow) + TownLayout.HR - 0.5, 7, 2.8, 9, 1),
+                new RampSpec(TownLayout.LX(0) - 3, TownLayout.LX(2) + TownLayout.HR + 14, 8, 2.2, 5, 1),
+                new RampSpec(TownLayout.LX(10) + 3, TownLayout.LX(8) - TownLayout.HR - 14, 8, 2.2, 5, -1),
+            };
         }
 
         // ---------------------------------------------------------------- shared pieces
