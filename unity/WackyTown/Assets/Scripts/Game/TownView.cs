@@ -100,6 +100,12 @@ namespace WackyTown.Game
         bool paused;                // the pause menu is up: the world stands still
         Transform follow;           // what the chase camera follows: the player's car, placed each frame
 
+        // The sky dome and its fog, made once the camera is known. A stunt park takes its own tint once its road is built (the road says its
+        // theme), and the sky goes back to the time of day when the park ends.
+        SkyView sky;
+        TrackView stuntRoad;
+        bool skyTinted;
+
         // A stunt track's race, while one is on (PlayStunt): its controller makes the race and its cars, and this view draws its HUD and marks.
         StuntRaceController stunt;
         GameObject stuntRoot;       // the stunt track's objects: its road and the controller (with the race's cars under it)
@@ -128,6 +134,7 @@ namespace WackyTown.Game
         void Start()
         {
             Build();
+            EnsureSky();
         }
 
         // Builds the town: its chunks, pieces, wheels, countryside and contact-shadow map. It runs once.
@@ -255,7 +262,10 @@ namespace WackyTown.Game
             road.transform.SetParent(stuntRoot.transform, false);
             road.AddComponent<MeshFilter>();
             road.AddComponent<MeshRenderer>();
-            road.AddComponent<TrackView>().trackId = courseId; // it builds the road when it starts
+            stuntRoad = road.AddComponent<TrackView>();
+            stuntRoad.trackId = courseId; // it builds the road when it starts
+            skyTinted = false;
+            EnsureSky();
 
             stunt = stuntRoot.AddComponent<StuntRaceController>();
             stunt.courseId = courseId;
@@ -275,6 +285,12 @@ namespace WackyTown.Game
         // race's HUD, its marks and the banners' time go on. The race steps in its controller, which reports its events and its results.
         void UpdateStunt(float dt)
         {
+            // the park takes its own sky once its road is built: modes.js's StuntRace.setup sets the tint, render.js's setSkyTint
+            if (!skyTinted && sky != null && stuntRoad != null && stuntRoad.Built)
+            {
+                sky.SetTint(SkyTint.Of(stuntRoad.Theme));
+                skyTinted = true;
+            }
             if (stunt == null || stunt.Race == null || stunt.PlayerView == null) return; // the controller makes the race on its first frame
             StuntRace race = stunt.Race;
             Vector3 cam = CameraPosition();
@@ -337,6 +353,10 @@ namespace WackyTown.Game
         void StopStunt()
         {
             if (stuntRoot == null) return;
+            // the park's sky gives way to the time of day, as modes.js's cleanup does
+            if (sky != null && skyTinted) sky.SetTint(null);
+            skyTinted = false;
+            stuntRoad = null;
             if (stunt != null) stunt.Paused = true;
             if (chase != null && follow != null) chase.target = follow;
             if (follow != null) focus = follow; // the streaming must not keep the destroyed car
@@ -602,6 +622,28 @@ namespace WackyTown.Game
         public void SetChase(bool on)
         {
             if (chase != null) chase.enabled = on;
+        }
+
+        // The sky, made the first time it is needed, once the camera is there (the dome follows the camera, as render.js's sky does)
+        void EnsureSky()
+        {
+            if (sky != null) return;
+            Camera cam = MainCamera;
+            if (cam == null) return;
+            sky = new SkyView(cam.transform, GameSettings.Get(GameSettings.Quality), GameSettings.Get(GameSettings.TimeOfDay));
+        }
+
+        // Settings: the time of day and the graphics setting change the sky and its fog
+        public void SetTimeOfDay(string name)
+        {
+            EnsureSky();
+            if (sky != null) sky.SetTimeOfDay(name);
+        }
+
+        public void SetSkyQuality(string setting)
+        {
+            EnsureSky();
+            if (sky != null) sky.SetQuality(setting);
         }
 
         // The Settings screen's speed units: the HUD's speed is in km/h, or in miles an hour, from now on.

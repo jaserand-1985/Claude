@@ -23,6 +23,10 @@ namespace WackyTown.Tracks
         public string trackId = "loom";
         public Material roadMaterial; // optional; the plush vertex-colour material is made when this is empty
 
+        // The park's theme (null for a park with none), and whether the road is built. A stunt park's sky takes its tint from the theme.
+        public string Theme { get; private set; }
+        public bool Built { get; private set; }
+
         // A game point or direction (right-handed) in Unity's left-handed world.
         public static Vector3 ToUnity(double x, double y, double z) =>
             new Vector3((float)x, (float)y, (float)(-z));
@@ -43,6 +47,7 @@ namespace WackyTown.Tracks
                 return;
             }
 
+            Theme = data.theme;
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
             StuntPalette pal = StuntPalette.For(trackId);
             GetComponent<MeshFilter>().sharedMesh = ToMesh(RoadMesh.Build(path, pal), "Road " + trackId);
@@ -63,6 +68,7 @@ namespace WackyTown.Tracks
             StuntLandmarks landmarks = StuntLandmarks.Build(path, data, pal);
             AddPlushMesh("Landmarks", landmarks.Builder);
             AddPlushMesh("Park ground", StuntScenery.Ground(path, data, file.park, trackId, landmarks.Footprints));
+            Built = true;
         }
 
         // A child object by name, made the first time it is asked for.

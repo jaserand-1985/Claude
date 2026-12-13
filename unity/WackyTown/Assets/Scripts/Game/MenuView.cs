@@ -246,7 +246,7 @@ namespace WackyTown.Game
             }
             UiKit.MakeText(settingsPanel, "Settings note", new Vector2(0.5f, 0.5f), new Vector2(0f, -345f), new Vector2(980f, 80f), 28,
                            TMPro.TextAlignmentOptions.Center, ink).text =
-                "Graphics, steering, time of day, sound and music are saved, but the Unity version does not use them yet.";
+                "Steering, sound and music are saved, but not used yet. Graphics and time of day change only the sky and its fog.";
             UiKit.MakeButton(settingsPanel, "Settings done", new Vector2(0f, -450f), new Vector2(320f, 100f), UiKit.Hex("#e84a5f"), white, "Done", 48, Back);
 
             HideAll();

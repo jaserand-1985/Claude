@@ -265,6 +265,8 @@ namespace WackyTown.Game
         {
             GameSettings.Set(key, choice);
             if (key == GameSettings.Units) view.SetKmH(GameSettings.KmH);
+            if (key == GameSettings.TimeOfDay) view.SetTimeOfDay(choice);
+            if (key == GameSettings.Quality) view.SetSkyQuality(choice);
             menu.ShowSettings(SettingLines());
         }
 
