@@ -12,6 +12,12 @@ namespace WackyTown.Driving
             return v < a ? a : v > b ? b : v;
         }
 
+        // util.js's lerp: a + (b - a) * t
+        public static double Lerp(double a, double b, double t)
+        {
+            return a + (b - a) * t;
+        }
+
         // JavaScript's Math.sign: 1, -1, or 0 for zero
         public static double Sign(double v)
         {

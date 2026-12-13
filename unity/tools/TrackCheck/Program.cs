@@ -109,6 +109,13 @@ if (args.Length == 1 && args[0] == "--town-car")
     return TownCarCheck.Run(Console.Out);
 }
 
+// --town-nav prints the town's junctions, road distances, routes, lines of sight and a drive past a parked car (TownNavCheck.cs),
+// for diff against tools/town/dump_nav_js.mjs (nav.js). It needs no data files.
+if (args.Length == 1 && args[0] == "--town-nav")
+{
+    return TownNavCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

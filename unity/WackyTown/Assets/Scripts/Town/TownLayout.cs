@@ -18,6 +18,7 @@ namespace WackyTown.Town
         public int K, I, J;
         public double X, Z, Phase;
         public int Deg;
+        public int Idx;   // its place in the list of junctions that Nav keeps
         public readonly List<TownNode> Adj = new List<TownNode>();
         public readonly List<TownSegment> Segs = new List<TownSegment>();
     }
@@ -324,7 +325,7 @@ namespace WackyTown.Town
         }
 
         // is there road along the z line of grid column ri at this z? A junction square counts as road.
-        bool RoadAlongZ(int ri, double z)
+        public bool RoadAlongZ(int ri, double z)
         {
             double fz = z / P + N / 2.0;
             if (fz < -0.1 || fz > N + 0.1) return false;
@@ -334,13 +335,20 @@ namespace WackyTown.Town
         }
 
         // is there road along the x line of grid row rj at this x? A junction square counts as road.
-        bool RoadAlongX(int rj, double x)
+        public bool RoadAlongX(int rj, double x)
         {
             double fx = x / P + N / 2.0;
             if (fx < -0.1 || fx > N + 0.1) return false;
             int i0 = (int)Clamp(Math.Floor(fx), 0, N - 1);
             if (Math.Abs(x - LX(JsRound(fx))) < HR) return nodeByKey.ContainsKey(Key(JsRound(fx), rj));
             return SegBetween(i0, rj, i0 + 1, rj) != null;
+        }
+
+        // the junction at grid point (i, j), or null when no road reaches it
+        public TownNode NodeAt(int i, int j)
+        {
+            TownNode n;
+            return nodeByKey.TryGetValue(Key(i, j), out n) ? n : null;
         }
 
         // the road between two neighbouring junctions, or null when there is none
@@ -385,7 +393,7 @@ namespace WackyTown.Town
 
         // Math.round in JavaScript: halves round up, so 2.5 gives 3 and -2.5 gives -2. C#'s Math.Round rounds halves to even,
         // so it is not used.
-        static int JsRound(double v)
+        public static int JsRound(double v)
         {
             return (int)Math.Floor(v + 0.5);
         }
