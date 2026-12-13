@@ -7,7 +7,9 @@ using WackyTown.Tracks;
 // Checks the C# port of trackgeo.js against the numbers the three.js code gives (track_reference.json).
 // Exit code 0 when every track matches, 1 when anything differs.
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
-string dataDir = args.Length > (drive ? 1 : 0) ? args[drive ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
+bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
+bool flagged = drive || pose;
+string dataDir = args.Length > (flagged ? 1 : 0) ? args[flagged ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
 var options = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 TrackFile file = JsonSerializer.Deserialize<TrackFile>(File.ReadAllText(Path.Combine(dataDir, "stunt_tracks.json")), options);
 ReferenceFile reference = JsonSerializer.Deserialize<ReferenceFile>(File.ReadAllText(Path.Combine(dataDir, "track_reference.json")), options);
@@ -15,6 +17,12 @@ ReferenceFile reference = JsonSerializer.Deserialize<ReferenceFile>(File.ReadAll
 if (drive)
 {
     DriveTrace.Run(file, Console.Out);
+    return 0;
+}
+
+if (pose)
+{
+    PoseCheck.Run(file, Console.Out);
     return 0;
 }
 
