@@ -1,0 +1,55 @@
+using System;
+using System.Globalization;
+using System.IO;
+using WackyTown.Tracks;
+
+// Builds the road geometry (RoadMesh.cs) for every stunt track and prints its size and bounds, then checks that it is
+// well formed: every position finite, every normal unit length, and no triangle with zero area. The last column counts
+// the problems; it should be 0 on every track.
+public static class MeshCheck
+{
+    public static void Run(TrackFile file, TextWriter o)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        o.WriteLine("id\tvertices\ttriangles\tdegenerate\tbad\tminX\tmaxX\tminY\tmaxY\tminZ\tmaxZ");
+        foreach (TrackData data in file.tracks)
+        {
+            TrackPath tr = TrackBuilder.Build(data, 15);
+            RoadMesh m = RoadMesh.Build(tr);
+            double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+            double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+            int bad = 0;
+            for (int v = 0; v < m.VertexCount; v++)
+            {
+                double x = m.Positions[v * 3], y = m.Positions[v * 3 + 1], z = m.Positions[v * 3 + 2];
+                double nx = m.Normals[v * 3], ny = m.Normals[v * 3 + 1], nz = m.Normals[v * 3 + 2];
+                if (!(double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(z))) bad++;
+                if (Math.Abs(Math.Sqrt(nx * nx + ny * ny + nz * nz) - 1) > 1e-6) bad++;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+                minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+            }
+            int degenerate = 0;
+            for (int t = 0; t < m.TriangleCount; t++)
+            {
+                int a = m.Triangles[t * 3], b = m.Triangles[t * 3 + 1], c = m.Triangles[t * 3 + 2];
+                double e1x = m.Positions[b * 3] - m.Positions[a * 3], e1y = m.Positions[b * 3 + 1] - m.Positions[a * 3 + 1], e1z = m.Positions[b * 3 + 2] - m.Positions[a * 3 + 2];
+                double e2x = m.Positions[c * 3] - m.Positions[a * 3], e2y = m.Positions[c * 3 + 1] - m.Positions[a * 3 + 1], e2z = m.Positions[c * 3 + 2] - m.Positions[a * 3 + 2];
+                double cx = e1y * e2z - e1z * e2y, cy = e1z * e2x - e1x * e2z, cz = e1x * e2y - e1y * e2x;
+                if (Math.Sqrt(cx * cx + cy * cy + cz * cz) < 1e-12) degenerate++;
+            }
+            string[] cols =
+            {
+                data.id,
+                m.VertexCount.ToString(inv),
+                m.TriangleCount.ToString(inv),
+                degenerate.ToString(inv),
+                bad.ToString(inv),
+                minX.ToString("F1", inv), maxX.ToString("F1", inv),
+                minY.ToString("F1", inv), maxY.ToString("F1", inv),
+                minZ.ToString("F1", inv), maxZ.ToString("F1", inv),
+            };
+            o.WriteLine(string.Join("\t", cols));
+        }
+    }
+}

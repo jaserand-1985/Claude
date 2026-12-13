@@ -20,6 +20,8 @@
     <Compile Include="..\..\WackyTown\Assets\Scripts\Driving\*.cs" Link="Port\Driving\%(Filename)%(Extension)" />
     <Compile Include="DriveTrace.cs" />
     <Compile Include="PoseCheck.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Track\RoadMesh.cs" Link="Port\RoadMesh.cs" />
+    <Compile Include="MeshCheck.cs" />
   </ItemGroup>
 
 </Project>
