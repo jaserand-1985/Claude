@@ -59,12 +59,13 @@ The car models are different: they are drawn in the car's own frame, so the car'
 
 ## Known limits
 
-- `TrackLibrary` reads StreamingAssets with `File.ReadAllText`. That works in the editor and on Windows. Android and WebGL need `UnityWebRequest`, which is not written yet.
-- Not written yet: the plush fabric (seams, patterns, sheen: the shader draws base colours only), the car's spinning and steering wheels, the dents and tufts, driving on the town streets (`Car.Step` throws `NotSupportedException` there), the town part of the camera (`camera.js` pulls the view in towards the buildings, and needs the town's boxes), the interface, audio, the HUD, gates and results screen of the stunt races and clocks (their rules and a controller are in), the town courses, joyride, the garage's screen (the buy buttons and the text that says what each level does), the town's buildings and the rest of its build step (its layout, ground and features are in), traffic, pedestrians, cops, props, Android and WebGL.
+- `TrackLibrary` reads StreamingAssets with `File.ReadAllText`. That works in the editor and on Windows. Android and WebGL need `UnityWebRequest`, which is not written yet, and no Android or WebGL build has been made.
+- Touch controls and gamepad are written, for both input systems, but untested: no phone or controller has been tried. Tilt steering (the `steering` setting's `tilt`) is not written.
+- Not written yet: the sun and sky lighting of `render.js` (see `SkyView`), the car body's dents and split-seam tufts (the damage is tracked, not drawn), the fabric's shop sign (pattern 10 needs the sign atlas) and night lights (`uNight` is 0), and bumps between two cars on the town streets (`CarCollisions.Collide` throws there; the stunt races are its only caller).
+- The stunt tracks' road, pillars and cushion use URP's Lit shader in plain colours, not the plush fabric.
 - A rival that finishes after the player gets the player's finish time, as `modes.js` gives it, because the race's clock stops when the player finishes. The port keeps that.
-- The chase camera's mode names only go to the Console (for example "Camera: Far cam"). The game shows them as a toast, which is not drawn yet.
-- The fabric textures and patterns are not drawn, so the road, the pillars and the cushion show plain colours. The speed pads, gap warnings, reel pillars, finish cushion and road colours are new, and their first Unity compile is still to come.
-- The track code, the road geometry and the car models compile in Unity and pass their EditMode tests. The car has been run on the loom track in Play Mode, and the chase camera follows it there. Its far and bumper modes, the knock shakes and the loop view have not been checked in Unity yet.
+- On a stunt track the chase camera's mode names only go to the Console (for example "Camera: Far cam"). On the town streets they show as a toast, as the game does.
+- Device checks compile the project and run the EditMode tests headless in the Editor. The car has been run on the loom track in Play Mode, and the chase camera follows it there. The far and bumper modes, the knock shakes, the loop view and the C key have not been checked in Play yet.
 - The wheels sit about 1.2 cm above the road, because the 14-sided wheel's flat faces are 0.4485 m from its centre, not 0.46 m. The three.js game has the same gap.
 - The game's loops are not circles. Their tightest part, at the top, is about 9.7 m on the 14 m loom loop. A plain circle in a test scene is gentler than the real track.
 - The Unity save starts empty. It does not read the values the browser saved, so the bank, the best times and the upgrades start again on Unity.
