@@ -90,7 +90,7 @@ export class PlushBuilder {
     _v.set(p[0], p[1], p[2]); _n.set(n[0], n[1], n[2]);
     if (m) { _v.applyMatrix4(m); _n.applyMatrix3(nm).normalize(); }
     this.pos.push(_v.x, _v.y, _v.z); this.nrm.push(_n.x, _n.y, _n.z);
-    let k = S.ao;
+    let k = S.ao * (this.jk ?? 1);
     if (this.groundY !== null) { const h = _v.y - this.groundY; k *= 0.62 + 0.38 * Math.min(1, Math.max(0, h / 1.4)); }
     this.col.push(S.c[0] * k, S.c[1] * k, S.c[2] * k);
     this.st.push(s, t); this.pan.push(pw, ph);
@@ -273,8 +273,10 @@ export class PlushBuilder {
     const alongZ = o.along === 'z';
     const flip = o.flipAcross;
     const start = this.vcount;
+    const jit = o.jit;     // optional: a brightness factor for each vertex's (x, z), for patchy colour
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const x = o.x0 + (W * i) / nx, z = o.z0 + (D * j) / nz;
+      this.jk = jit ? jit(x, z) : 1;
       let s, t, pw, ph;
       if (o.st === 'world') { s = x; t = -z; pw = 0; ph = 0; }
       else if (alongZ) { s = z - o.z0; t = flip ? (o.x1 - x) : (x - o.x0); pw = D; ph = W; }
@@ -282,6 +284,7 @@ export class PlushBuilder {
       if (o.panel === false) { pw = 0; ph = 0; }
       this._vert([x, o.y ?? 0, z], [0, 1, 0], s, t, pw, ph, S, null, null);
     }
+    this.jk = 1;
     const Wn = nx + 1;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const v0 = start + j * Wn + i, v1 = v0 + 1, v2 = v0 + Wn + 1, v3 = v0 + Wn;

@@ -47,9 +47,11 @@ export const ENGINES = {
 // it climbs with the revs), Q, dB]; lp: the low-pass cutoff [at idle, added at the redline, added on full throttle];
 // am: the firing pattern that pumps the sound [shape, depth at idle, depth at the redline]; noise: a rasp or
 // clatter riding on the same pattern [filter, Hz, Q, level, how much the pattern gates it]; level: loudness trim.
+// every engine is trimmed by this (1 was the old level), so all the cars are a little quieter
+const ENGINE_TRIM = 0.85;
 const VOICES = {
   scooter: { tones: [['pulse', 1, 1], ['square', 0.5, 0.25]], drive: 1.6, formant: [1150, 2.4, 10], lp: [900, 2600, 900], q: 1.5, am: ['pulse35', 0.75, 0.4], noise: ['highpass', 2600, 0.7, 0.35, 0.9], level: 1.3 },
-  race: { tones: [['sawtooth', 1, 0.5, -9], ['sawtooth', 1, 0.5, 9], ['sawtooth', 2, 0.32]], drive: 1.3, formant: [-3.4, 4.5, 9], lp: [1100, 4600, 1400], q: 2, am: ['sine', 0.35, 0.06], noise: ['highpass', 5200, 0.5, 0.1, 0.3], level: 0.9 },
+  race: { tones: [['sawtooth', 1, 0.42, -3], ['sawtooth', 1, 0.42, 3], ['sawtooth', 2, 0.12]], drive: 1.1, formant: [-3.4, 4.5, 4], lp: [900, 1200, 400], q: 0.9, am: ['sine', 0.35, 0.06], noise: ['highpass', 5200, 0.5, 0.05, 0.3], level: 0.85 },
   diesel: { tones: [['square', 1, 0.75], ['triangle', 0.5, 0.7], ['sawtooth', 2, 0.4]], drive: 3, formant: [430, 1.3, 10], lp: [560, 1300, 600], q: 1.2, am: ['pulse15', 0.7, 0.4], noise: ['bandpass', 2300, 1.4, 1.35, 1], level: 1.25 },
   v8: { tones: [['sawtooth', 1, 0.85], ['square', 0.5, 0.6]], drive: 3.5, formant: [540, 1.6, 8], lp: [520, 2100, 900], q: 2.5, am: ['burble', 0.85, 0.35], noise: ['lowpass', 1100, 0.8, 0.45, 1], level: 0.95 }
 };
@@ -168,7 +170,7 @@ class EngineVoice {
     this.lp.frequency.setTargetAtTime(V.lp[0] + V.lp[1] * r + V.lp[2] * thr, t, 0.05);
     this.mod.frequency.setTargetAtTime(e.puttHz, t, 0.05);
     // loudness: g, of which a share (depth) rides on the firing pattern: gain = g (1 - depth) + g depth pattern
-    const g = (0.07 + 0.06 * r + 0.07 * thr) * (e.shifting ? 0.5 : 1) * V.level;
+    const g = (0.07 + 0.06 * r + 0.07 * thr) * (e.shifting ? 0.5 : 1) * V.level * ENGINE_TRIM;
     const depth = V.am[1] + (V.am[2] - V.am[1]) * r, mu = this.amMean;
     this.amp.gain.setTargetAtTime(g * (1 - depth + depth * mu), t, 0.04);
     this.mA.gain.setTargetAtTime(g * depth, t, 0.04);
@@ -186,7 +188,7 @@ class EngineVoice {
 }
 
 // Tyre noise by car: [filter Hz, Q, level]. The Hot Dogger sizzles instead.
-const SQUEAL = { jumper: [2500, 9, 0.16], zippy: [1900, 7, 0.18], sundae: [1150, 5, 0.2], hotdog: [1700, 6, 0.06], police: [1800, 7, 0.18] };
+const SQUEAL = { jumper: [2500, 9, 0.16], zippy: [1900, 7, 0.12], sundae: [1150, 5, 0.2], hotdog: [1700, 6, 0.06], police: [1800, 7, 0.18] };
 
 export class Sfx {
   constructor() {
@@ -264,11 +266,11 @@ export class Sfx {
     this.f = e.f; this.rev = e.rpm; this.gear = e.gear;
     this.voice.set(e, t, true);
     this.tOsc.frequency.setTargetAtTime(1500 + 2600 * e.rpm, t, 0.08);
-    this.tG.gain.setTargetAtTime(e.turbo * 0.022, t, 0.08);
+    this.tG.gain.setTargetAtTime(e.turbo * 0.012, t, 0.08);
     // quirks: a turbo blow-off on upshifts, crackles and pops when a V8 comes off the throttle, air brakes and a
     // reversing beeper on a big truck
     const E = ENGINES[car.type] || {}, thr = car.throttle || 0;
-    if (this.upshifted) { this.upshifted = false; if (E.turbo && thr > 0.5 && e.gear > 2) this.noise(0.22, 0.05, 'highpass', 4200, 2600); }
+    if (this.upshifted) { this.upshifted = false; if (E.turbo && thr > 0.5 && e.gear > 2) this.noise(0.22, 0.03, 'highpass', 4200, 2600); }
     if (E.pops && (this.lastThr || 0) > 0.7 && thr < 0.1 && e.rpm > 0.4) {
       const n = 4 + Math.floor(Math.random() * 4);
       for (let k = 0; k < n; k++) this.noise(0.035, 0.1, 'bandpass', 450 + Math.random() * 600, 280, 0.04 + k * (0.05 + Math.random() * 0.07), 2);
