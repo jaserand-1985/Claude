@@ -17,6 +17,7 @@ namespace WackyTown.Driving
     {
         public double X, Z;
         public string Kind;
+        public string Colour;   // a rival's car colour in a race; null for the kind's own colour
     }
 
     // What the joyride's screen shows (modes.js hud).

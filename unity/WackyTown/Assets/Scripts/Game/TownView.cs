@@ -295,8 +295,11 @@ namespace WackyTown.Game
         {
             game.Finish(Math.Min(dt, 0.1f));
             DrawCars();
-            if (hud != null) hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
-            if (hud != null) hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
+            if (hud != null && game.Mode != null)
+            {
+                hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
+                hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
+            }
             if (hud != null) hud.Damage(game.Player);
             if (hud != null) hud.Ability(game.Player);
         }
@@ -457,6 +460,9 @@ namespace WackyTown.Game
         public void Coin() { }
 
         public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
+
+        // The town race's results screen is not ported yet, so the results are only counted by the view for now.
+        public void ShowResults(RaceResult result) { }
 
         public void HideMarks() { }
 

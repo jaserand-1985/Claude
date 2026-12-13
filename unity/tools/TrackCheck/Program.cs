@@ -107,6 +107,12 @@ if (args.Length == 1 && args[0] == "--town-game-abilities")
     return TownGameCheck.RunAbilities(Console.Out);
 }
 
+// --town-game-race runs the town race through TownGame (StartRace, the frame, the rivals and the results): a smoke run (TownGameCheck.RunRace).
+if (args.Length == 1 && args[0] == "--town-game-race")
+{
+    return TownGameCheck.RunRace(Console.Out);
+}
+
 // --town-race and --town-clock run the town race (Driving/TownRace.cs) on Button Dash and on Riverside Rumble, and print what
 // tools/town/dump_race_js.mjs prints for modes.js's RaceMode (TownRaceCheck.cs). They need no data files.
 if (args.Length == 1 && args[0] == "--town-race")

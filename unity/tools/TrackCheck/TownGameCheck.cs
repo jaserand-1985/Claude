@@ -19,7 +19,8 @@ public static class TownGameCheck
     sealed class View : ITownView
     {
         readonly TextWriter output;
-        public int Bigs, Popups, Toasts, Stuffed, Resets;
+        public int Bigs, Popups, Toasts, Stuffed, Resets, Results;
+        public RaceResult Result;
 
         public View(TextWriter output)
         {
@@ -54,6 +55,23 @@ public static class TownGameCheck
             Resets++;
         }
 
+        public void ShowResults(RaceResult result)
+        {
+            Results++;
+            Result = result;
+            output.WriteLine("results " + result.Title + " | " + result.Sub + "; earned " + result.Earned + " (bonus " + result.Bonus +
+                             "); time " + (result.Time.HasValue ? F(result.Time.Value) : "--") + "; best " +
+                             (result.Best.HasValue ? F(result.Best.Value) : "--") + (result.IsBest ? " (a new best)" : ""));
+            if (result.Rows != null)
+            {
+                foreach (RaceRow row in result.Rows)
+                {
+                    output.WriteLine("  " + row.Pos + ". " + row.Name + " " + (row.Time.HasValue ? F(row.Time.Value) : "--") +
+                                     (row.Me ? " (you)" : ""));
+                }
+            }
+        }
+
         public void Stuffing(double x, double y, double z, double count, double size)
         {
             Stuffed++;
@@ -78,6 +96,86 @@ public static class TownGameCheck
     public static int RunAbilities(TextWriter output)
     {
         return Scenario(output, 3, 5400);
+    }
+
+    // --town-game-race: a smoke run of the town race through TownGame (StartRace, Frame, Finish, the rivals and the results). A nav driver
+    // steers the player, and its steering goes in as keys, as a player's would, so the game's own steering runs too. It is not a parity
+    // check: main.js's glue has no browser dump. It catches the exceptions and the stalls, and checks that the race ends and that the bank
+    // holds what the race paid.
+    public static int RunRace(TextWriter output)
+    {
+        return RaceScenario(output, "dash", RaceKind.Race, 14400);
+    }
+
+    static int RaceScenario(TextWriter output, string courseId, RaceKind kind, int maxFrames)
+    {
+        var layout = new TownLayout();
+        var builder = new TownBuilder(layout, 7);
+        builder.Build();
+        var random = new SeededRandom(Seed);
+        var traffic = new Traffic(layout, builder, random.Next, 34);
+        var props = new Props(layout, builder.Props, random.Next);
+        var particles = new Particles(random.Next);
+        var store = new MemoryGameStore();
+        var view = new View(output);
+        var game = new TownGame(layout, builder, traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, view, random.Next);
+        TownCourse course = TownCourses.Find(courseId);
+        game.StartRace(course, kind);
+        TownRace race = game.Race;
+        output.WriteLine("race " + course.Id + " " + (kind == RaceKind.Race ? "race" : "clock") + " length " + F(race.Length) +
+                         " checkpoints " + race.Checkpoints.Count + " racers " + race.Racers.Count);
+
+        var pilot = new Driver(game.Player, game.Nav, 1);
+        int lastField = -1, frame = 0;
+        for (; frame < maxFrames && view.Results == 0; frame++)
+        {
+            Car p = game.Player;
+            if (p == null)
+            {
+                output.WriteLine("ended early at frame " + frame);
+                return 1;
+            }
+            bool gas = false, brake = false, left = false, right = false, handbrake = false;
+            TownRacer mine = race.Racers[0];
+            if (race.Started && !race.Over)
+            {
+                if (mine.Cp < race.Checkpoints.Count && mine.Cp != lastField)
+                {
+                    pilot.SetField(race.FieldAt(mine.Cp));
+                    lastField = mine.Cp;
+                }
+                pilot.Update(Dt, game.Obstacles);
+                if (pilot.Hopeless) pilot.Unstick();
+                gas = p.Throttle > 0;
+                brake = p.Brake > 0;
+                left = p.Steer > 0.05;
+                right = p.Steer < -0.05;
+                handbrake = p.Handbrake;
+            }
+            game.Frame(Dt, gas, brake, left, right, handbrake);
+            traffic.Update(Dt, game.Time, p.Pos.X, p.Pos.Z, true, game.StopFor);
+            props.Update(Dt, p.Pos.X, p.Pos.Z);
+            game.Finish(Dt);
+            if (frame % 900 == 0)
+            {
+                output.WriteLine("t " + F(race.T) + " cp " + mine.Cp + "/" + race.Checkpoints.Count + " place " + mine.Pos +
+                                 " x " + F(p.Pos.X) + " z " + F(p.Pos.Z) + " speed " + F(p.Speed) + " cars " + game.Cars.Count);
+            }
+        }
+
+        int bank = Garage.Bank(store);
+        output.WriteLine("end frame " + frame + " finished " + race.Finished + " failed " + (race.Failed ? 1 : 0) + " results " +
+                         view.Results + " cars " + game.Cars.Count + " bank " + bank);
+        if (view.Results == 0)
+        {
+            output.WriteLine("the race did not end in " + maxFrames + " frames");
+            return 1;
+        }
+        bool bankOk = bank == view.Result.Earned;
+        output.WriteLine(bankOk
+            ? "OK    the bank holds what the race paid (" + bank + ")"
+            : "FAIL  the bank holds " + bank + " but the race paid " + view.Result.Earned);
+        return bankOk ? 0 : 1;
     }
 
     // The keys for a frame of a scenario, as DriveInput would read them.

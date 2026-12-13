@@ -34,6 +34,17 @@ namespace WackyTown.Driving
         public int Pos;        // the place now (1 for the leader)
     }
 
+    // What the race's HUD shows (modes.js hud): the place out of the racers, the next checkpoint, the time or the clock's time left, and
+    // whether the countdown is still running.
+    public struct RaceHud
+    {
+        public RaceKind Kind;
+        public int Pos, Of, Cp, Cps;
+        public double T;
+        public double? Left;
+        public bool Counting;
+    }
+
     // modes.js RaceMode: a Checkpoint Race (you against three rivals) or Beat the Clock (you alone) on a town course. The rivals are driven
     // with the nav fields to their next checkpoint, and rubber-banded so that the race stays close. The gates, the balloons and the arrow are
     // the view's, and they read this state. Not ported yet: the sounds, and the HUD's and the minimap's marks.
@@ -298,6 +309,61 @@ namespace WackyTown.Driving
                 Rows = rows,
                 Left = Kind == RaceKind.Clock && !Failed ? (double?)(Course.Clock - me.Time) : null,
             };
+        }
+
+        // modes.js hud(): the place (the racers' count until the order is known, as it is during the countdown), the next checkpoint (the last
+        // one once the player has finished), the time, and the clock's time left.
+        public RaceHud Hud()
+        {
+            TownRacer me = Racers[0];
+            return new RaceHud
+            {
+                Kind = Kind,
+                Pos = me.Pos > 0 ? me.Pos : Racers.Count,
+                Of = Racers.Count,
+                Cp = Math.Min(me.Cp + (me.Done ? 0 : 1), Checkpoints.Count),
+                Cps = Checkpoints.Count,
+                T = T,
+                Left = Kind == RaceKind.Clock ? (double?)Math.Max(0, Course.Clock - T) : null,
+                Counting = !Started,
+            };
+        }
+
+        // modes.js mapMarks(): the next checkpoint and the one after it while the player has not finished, and every rival in its car's
+        // colour (the rivals stay on the map after they finish, as they do in modes.js).
+        public List<MapMark> MapMarks()
+        {
+            var marks = new List<MapMark>();
+            TownRacer me = Racers[0];
+            if (!me.Done)
+            {
+                TownCheckpoint c = Checkpoints[me.Cp];
+                marks.Add(new MapMark { X = c.X, Z = c.Z, Kind = "cp" });
+                if (me.Cp + 1 < Checkpoints.Count)
+                {
+                    TownCheckpoint n = Checkpoints[me.Cp + 1];
+                    marks.Add(new MapMark { X = n.X, Z = n.Z, Kind = "cp2" });
+                }
+            }
+            foreach (TownRacer r in Racers)
+            {
+                if (r.Me) continue;
+                marks.Add(new MapMark { X = r.Car.Pos.X, Z = r.Car.Pos.Z, Kind = "rival", Colour = RivalColour(r.Car.Type) });
+            }
+            return marks;
+        }
+
+        // The rivals' car colours (CARS in vehicles.js), which the minimap draws them in. CarModels.DefaultColour has the same colours.
+        static string RivalColour(string type)
+        {
+            switch (type)
+            {
+                case "jumper": return "#3fb8af";
+                case "zippy": return "#e84a5f";
+                case "sundae": return "#f7a1c4";
+                case "hotdog": return "#f2a541";
+                default: return "#ffffff";
+            }
         }
 
         // modes.js cleanup(): the rivals' cars leave the streets.

@@ -17,6 +17,7 @@ namespace WackyTown.Driving
         void HideMarks();
         void ResetChase(Car car);
         void Stuffing(double x, double y, double z, double count, double size);
+        void ShowResults(RaceResult result);  // the town race's results screen (ui.js results)
     }
 
     // The town's game on the streets, as main.js runs it for the joyride: the player's car and the cops' cruisers, with their physics,
@@ -27,7 +28,7 @@ namespace WackyTown.Driving
     //
     // Not ported yet, and left out on purpose: the sounds, the sparkles and the scraps of a smash, the chase camera's shakes, the
     // townsfolk's bonks (the mode's onBonk), the bumps between loose traffic and other traffic, and the stars of a Sprinkle Blast.
-    public sealed class TownGame : IJoyrideGame, ICopsHost
+    public sealed class TownGame : IJoyrideGame, ICopsHost, ITownRaceGame
     {
         public const string CarType = "jumper";  // the car the player drives (main.js's settings.car; the garage's choice is not ported)
         public const double RoofHeight = 2.0;    // the roof height the harnesses use; the model's own height is not ported yet
@@ -53,6 +54,7 @@ namespace WackyTown.Driving
         readonly List<Delayed> delayed = new List<Delayed>();    // setTimeout's callbacks, by game time
         Car player;
         JoyrideMode mode;
+        TownRace race;
         double steer;
         bool inputEnabled = true;
         double time;
@@ -83,6 +85,7 @@ namespace WackyTown.Driving
         public IReadOnlyList<Car> Cars { get { return cars; } }
         public bool Driving { get { return player != null; } }
         public JoyrideMode Mode { get { return mode; } }
+        public TownRace Race { get { return race; } }
         public Cops Cops { get { return cops; } }
         public double Time { get { return time; } }
 
@@ -115,12 +118,35 @@ namespace WackyTown.Driving
             EndDrive();
         }
 
+        // modes.js RaceMode.make and main.js startMode for a town race: the player's car with its garage upgrades, then the race's start (the
+        // grid, the rivals, and the input off until GO). After that the traffic is reset round the car, and the cars near the grid are
+        // cleared, as they are for the joyride.
+        public void StartRace(TownCourse course, RaceKind kind)
+        {
+            EndDrive();
+            player = new Car(CarType, Garage.Tuned(CarType, Garage.Levels(store, CarType)), RoofHeight, random);
+            player.Bind(town, builder);
+            cars.Add(player);
+            inputEnabled = true;
+            race = new TownRace(course, kind, player, town, nav, obstacles, this, store);
+            race.Start();
+            traffic.Reset(player.Pos.X, player.Pos.Z);
+            ClearNearStart();
+            SyncStopFor();
+        }
+
         void EndDrive()
         {
             if (mode != null)
             {
                 mode.Cleanup();
                 mode = null;
+            }
+            if (race != null)
+            {
+                race.Cleanup();
+                race = null;
+                view.HideMarks();
             }
             cops.Clear();
             cops.Enabled = false;
@@ -144,7 +170,8 @@ namespace WackyTown.Driving
             player.Brake = on && brake ? 1 : 0;
             player.Handbrake = on && handbrake;
             FillObstacles();
-            mode.Update(dt);
+            if (mode != null) mode.Update(dt);
+            if (race != null) race.Update(dt);
             cops.Update(dt);
             Physics(dt);
             time += dt;
@@ -592,7 +619,10 @@ namespace WackyTown.Driving
                 return;
             }
             c.Repair();
-            c.Respawn();
+            // modes.js unwreck: a rival in a race is unstuck where it is, and every other car goes back to its last safe spot
+            TownRacer racer = race != null ? race.Racers.Find(r => r.Car == c) : null;
+            if (!me && racer != null && racer.Driver != null) racer.Driver.Unstick();
+            else c.Respawn();
             if (me) view.ResetChase(c);
             view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 12, 0.7);
         }
@@ -692,6 +722,21 @@ namespace WackyTown.Driving
         public void RemoveCar(Car car)
         {
             cars.Remove(car);
+        }
+
+        // modes.js addCar for a rival: a car of that type, with its garage upgrades, kept among the cars and seen by the traffic.
+        public Car AddCar(string type, CarSpec spec)
+        {
+            var car = new Car(type, spec, RoofHeight, random);
+            car.Bind(town, builder);
+            cars.Add(car);
+            SyncStopFor();
+            return car;
+        }
+
+        public void ShowResults(RaceResult result)
+        {
+            view.ShowResults(result);
         }
 
         public void Stuffing(double x, double y, double z, double count, double size)
