@@ -73,7 +73,7 @@ namespace WackyTown.Driving
 
     // A car of traffic: its own driving (traffic.js's TCar). It keeps to its lane, queues, stops at red lights, and when shoved it
     // slides and bounces off the town's walls like the player's car (Traffic.Knock).
-    public sealed class TrafficCar : Body, IDanger
+    public sealed class TrafficCar : Body, IDanger, IPropHit
     {
         public readonly int Kind;
         public readonly TrafficKind KindInfo;
@@ -115,5 +115,14 @@ namespace WackyTown.Driving
             double fx = JsMath.Sin(Heading), fz = JsMath.Cos(Heading);
             return new[] { Pos.X + fx * Half, Pos.Z + fz * Half, Pos.X - fx * Half, Pos.Z - fz * Half };
         }
+
+        // What a prop sees of a car when the car knocks it over (IPropHit, props.js's car argument). Radius and Circles are IDanger's.
+        double IPropHit.Mass { get { return Mass; } }
+        double IPropHit.Height { get { return Pos.Y; } }
+        double IPropHit.VelX { get { return Vel.X; } }
+        double IPropHit.VelZ { get { return Vel.Z; } }
+        void IPropHit.Nudge(double dx, double dz) { Pos.X -= dx; Pos.Z -= dz; }
+        void IPropHit.Slow(double factor) { Vel.X *= factor; Vel.Z *= factor; }
+        void IPropHit.AddSquash(double dv) { SquashV += dv; }
     }
 }

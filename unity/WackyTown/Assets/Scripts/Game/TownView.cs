@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WackyTown.Driving;
 using WackyTown.Plush;
 using WackyTown.Town;
 
@@ -64,6 +65,12 @@ namespace WackyTown.Game
         int[] lods;
         TrafficView traffic;
         TownsfolkView people;
+        Props props;
+        Particles particles;
+        PropsView propsView;
+        Action<PropInstance, IPropHit, double> smashProp;
+        readonly System.Random propRandom = new System.Random();
+        readonly List<TrafficCar> looseCars = new List<TrafficCar>();
 
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
         readonly List<WheelView> wheels = new List<WheelView>();
@@ -115,6 +122,10 @@ namespace WackyTown.Game
             BuildContactShadows(town);
             traffic = new TrafficView(layout, town, tinted);
             people = new TownsfolkView(layout, town, tinted);
+            props = new Props(layout, town.Props, () => propRandom.NextDouble());
+            particles = new Particles(() => propRandom.NextDouble());
+            propsView = new PropsView(props, particles, tinted);
+            smashProp = (p, car, sp) => Props.Smash(particles, p, sp);
         }
 
         // Each chunk's mesh, its bounds for the level of detail, and whether its far-detail solids cast shadows.
@@ -214,15 +225,33 @@ namespace WackyTown.Game
             UpdateTraffic();
         }
 
-        // The traffic moves on and is drawn for the camera, with its spawns kept away from the focus. The townsfolk walk on after it,
-        // and the cars that have been knocked loose can bonk them.
+        // The traffic moves on and is drawn for the camera, with its spawns kept away from the focus. The cars that have been knocked
+        // loose knock props over before it moves on. Then the townsfolk walk on, the cars that have been knocked loose can bonk them,
+        // and the props and their particles move on and are drawn, as main.js's update does.
         void UpdateTraffic()
         {
             Camera cam = viewCamera != null ? viewCamera : Camera.main;
             if (traffic == null || cam == null) return;
             Vector3 f = focus != null ? focus.position : cam.transform.position;
+            CollideProps(Time.deltaTime);
             traffic.Frame(Time.deltaTime, cam, f);
             if (people != null) people.Frame(Time.deltaTime, cam, f, traffic);
+            if (propsView != null) propsView.Frame(Time.deltaTime, cam);
+        }
+
+        // main.js update(): the physics runs in up to eight steps of at most 1/120 s, and each step collides the cars with the props
+        // (collide). Only the cars that have been knocked loose knock props over. The player's car is not in the town yet.
+        void CollideProps(float dt)
+        {
+            if (props == null) return;
+            double step = Math.Min(dt, 0.1);
+            int steps = (int)Math.Max(1, Math.Min(8, Math.Ceiling(step * 120 - 0.01)));
+            looseCars.Clear();
+            traffic.AddLooseCars(looseCars);
+            for (int s = 0; s < steps; s++)
+            {
+                foreach (TrafficCar car in looseCars) props.Collide(car, smashProp);
+            }
         }
 
         // updateLOD: which chunks show their full detail, and which wheels show their near shape, from the camera and the focus.
@@ -323,6 +352,7 @@ namespace WackyTown.Game
             Discard(countryside);
             if (traffic != null) traffic.Release();
             if (people != null) people.Release();
+            if (propsView != null) propsView.Release();
             if (chunkMeshes != null)
                 foreach (Mesh mesh in chunkMeshes) Discard(mesh);
             foreach (PieceModel model in pieceModels) Discard(model.Mesh);
