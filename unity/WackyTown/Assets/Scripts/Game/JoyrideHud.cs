@@ -40,6 +40,13 @@ namespace WackyTown.Game
         readonly UnityEngine.UI.Image abilBack, abilFill;
         readonly TMPro.TextMeshProUGUI abilLabel;
 
+        // the race's results screen, on a canvas of its own, so that the HUD can go while it shows
+        const int ResultRows = 4;   // the most rows in a results table: the four racers
+        readonly GameObject resultsRoot;
+        readonly UnityEngine.UI.Image resultsPanel;
+        readonly TMPro.TextMeshProUGUI resultsTitle, resultsSub, resultsTime, resultsNote, resultsEarned;
+        readonly TMPro.TextMeshProUGUI[] resultsPos, resultsName, resultsRowTime;
+
         public JoyrideHud()
         {
             root = new GameObject("Joyride HUD", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
@@ -97,6 +104,48 @@ namespace WackyTown.Game
             abilLabel = MakeText(abilBack.transform, "Ability label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                                  Vector2.zero, new Vector2(260f, 54f), 31, TMPro.TextAlignmentOptions.Center);
             abilBack.gameObject.SetActive(false);
+
+            // the race's results (ui.js results and #results): a cream panel over the town, hidden until a race ends
+            resultsRoot = new GameObject("Race results", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
+            Canvas resultsCanvas = resultsRoot.GetComponent<Canvas>();
+            resultsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            resultsCanvas.sortingOrder = 20;
+            UnityEngine.UI.CanvasScaler resultsScaler = resultsRoot.GetComponent<UnityEngine.UI.CanvasScaler>();
+            resultsScaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            resultsScaler.referenceResolution = new Vector2(1920f, 1080f);
+            resultsScaler.matchWidthOrHeight = 0.5f;
+
+            resultsPanel = MakeBar(resultsRoot.transform, "Results panel", new Color(1f, 0.965f, 0.878f, 0.96f), new Vector2(1000f, 860f));
+            resultsPanel.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+            resultsPanel.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            resultsPanel.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            Transform panel = resultsPanel.transform;
+            var anchorTop = new Vector2(0.5f, 1f);
+            resultsTitle = MakeText(panel, "Results title", anchorTop, anchorTop, new Vector2(0f, -50f), new Vector2(940f, 90f), 66,
+                                    TMPro.TextAlignmentOptions.Center);
+            resultsSub = MakeText(panel, "Results course", anchorTop, anchorTop, new Vector2(0f, -140f), new Vector2(940f, 50f), 36,
+                                  TMPro.TextAlignmentOptions.Center);
+            resultsTime = MakeText(panel, "Results time", anchorTop, anchorTop, new Vector2(0f, -200f), new Vector2(940f, 140f), 110,
+                                   TMPro.TextAlignmentOptions.Center);
+            resultsNote = MakeText(panel, "Results note", anchorTop, anchorTop, new Vector2(0f, -344f), new Vector2(940f, 100f), 36,
+                                   TMPro.TextAlignmentOptions.Center);
+            resultsPos = new TMPro.TextMeshProUGUI[ResultRows];
+            resultsName = new TMPro.TextMeshProUGUI[ResultRows];
+            resultsRowTime = new TMPro.TextMeshProUGUI[ResultRows];
+            for (int k = 0; k < ResultRows; k++)
+            {
+                float y = -460f - k * 64f;
+                resultsPos[k] = MakeText(panel, "Row place " + (k + 1), anchorTop, anchorTop, new Vector2(-300f, y), new Vector2(80f, 60f), 38,
+                                         TMPro.TextAlignmentOptions.Right);
+                resultsName[k] = MakeText(panel, "Row name " + (k + 1), anchorTop, anchorTop, new Vector2(-190f, y), new Vector2(420f, 60f), 38,
+                                          TMPro.TextAlignmentOptions.Left);
+                resultsRowTime[k] = MakeText(panel, "Row time " + (k + 1), anchorTop, anchorTop, new Vector2(300f, y), new Vector2(260f, 60f), 38,
+                                             TMPro.TextAlignmentOptions.Right);
+            }
+            var anchorBottom = new Vector2(0.5f, 0f);
+            resultsEarned = MakeText(panel, "Results earned", anchorBottom, anchorBottom, new Vector2(0f, 50f), new Vector2(940f, 60f), 38,
+                                     TMPro.TextAlignmentOptions.Center);
+            resultsRoot.SetActive(false);
         }
 
         // ui.js big(text, kind): the banner in the middle. The bad tone is red, and the others are the joyride's yellow.
@@ -196,6 +245,77 @@ namespace WackyTown.Game
             }
         }
 
+        // Shows or hides the HUD (ui.js hud(on)): the panel and everything on it, the map included.
+        public void SetShown(bool on)
+        {
+            root.SetActive(on);
+        }
+
+        // ui.js updateHud for a race: the place (a checkpoint race only), the checkpoint, and the time, or the clock's time left, which turns
+        // red under ten seconds. A race has no fuzz and no bust meter, as its cops are off.
+        public void ShowRace(RaceHud hud, double speed)
+        {
+            bool clock = hud.Kind == RaceKind.Clock;
+            double left = hud.Left ?? 0;
+            string time = HudFormat.Time(clock ? left : hud.T);
+            if (clock && left < 10) time = "<color=#e84a5f>" + time + "</color>";
+            string place = hud.Kind == RaceKind.Race
+                ? "Place <color=#e84a5f>" + hud.Pos.ToString(CultureInfo.InvariantCulture) + "</color><size=60%>/" +
+                  hud.Of.ToString(CultureInfo.InvariantCulture) + "</size>\n"
+                : "";
+            scoreText.text = place + "Checkpoint " + hud.Cp.ToString(CultureInfo.InvariantCulture) + "<size=60%>/" +
+                             hud.Cps.ToString(CultureInfo.InvariantCulture) + "</size>\n" + (clock ? "Time left " : "Time ") + time;
+            long mph = (long)System.Math.Floor(System.Math.Abs(speed) * 2.237 + 0.5);
+            speedText.text = mph.ToString(CultureInfo.InvariantCulture) + " mph";
+            fuzzText.text = "";
+            bustBack.gameObject.SetActive(false);
+            bustFill.gameObject.SetActive(false);
+        }
+
+        // ui.js results(r): the race's results on their own screen over the town. The time, what is left on the clock, the best time or a
+        // new best, the rows of a checkpoint race (the player's in bold), and the points that go to the garage.
+        public void ShowResults(RaceResult result)
+        {
+            resultsTitle.text = result.Title;
+            resultsSub.text = result.Sub;
+            resultsTime.text = result.Time.HasValue ? HudFormat.Time(result.Time.Value) : "--";
+            var notes = new List<string>();
+            if (result.Left.HasValue) notes.Add(HudFormat.Time(result.Left.Value) + " to spare");
+            notes.Add(result.IsBest ? "New best time!" : "Best: " + (result.Best.HasValue ? HudFormat.Time(result.Best.Value) : "--:--"));
+            resultsNote.text = string.Join("\n", notes);
+            for (int k = 0; k < ResultRows; k++)
+            {
+                string place = "", name = "", time = "";
+                if (result.Rows != null && k < result.Rows.Count)
+                {
+                    RaceRow row = result.Rows[k];
+                    place = row.Pos + ".";
+                    name = row.Name;
+                    time = row.Time.HasValue ? HudFormat.Time(row.Time.Value) : "--";
+                    if (row.Me)
+                    {
+                        place = "<b>" + place + "</b>";
+                        name = "<b>" + name + "</b>";
+                        time = "<b>" + time + "</b>";
+                    }
+                }
+                resultsPos[k].text = place;
+                resultsName[k].text = name;
+                resultsRowTime[k].text = time;
+            }
+            resultsEarned.text = result.Earned > 0
+                ? "+" + HudFormat.Points(result.Earned) + " points for upgrades" +
+                  (result.Bonus > 0 ? " (with a " + HudFormat.Points(result.Bonus) + " first-win bonus)" : "")
+                : "";
+            resultsRoot.SetActive(true);
+        }
+
+        // The results screen goes, when a race starts again or the joyride does.
+        public void HideResults()
+        {
+            resultsRoot.SetActive(false);
+        }
+
         // Adds the minimap in the corner, over the town's layout and its landmarks.
         public void AddMap(TownLayout layout, IList<TownLandmark> landmarks)
         {
@@ -209,7 +329,7 @@ namespace WackyTown.Game
             mapMarks.Clear();
             foreach (MapMark m in marks)
             {
-                mapMarks.Add(new MinimapMark { X = m.X, Z = m.Z, Kind = m.Kind });
+                mapMarks.Add(new MinimapMark { X = m.X, Z = m.Z, Kind = m.Kind, Colour = m.Colour });
             }
             map.Draw(car, mapMarks, time);
         }

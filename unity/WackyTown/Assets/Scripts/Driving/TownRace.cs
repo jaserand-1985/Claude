@@ -58,11 +58,13 @@ namespace WackyTown.Driving
         public readonly List<TownCheckpoint> Checkpoints = new List<TownCheckpoint>();
         public readonly List<TownRacer> Racers = new List<TownRacer>(); // the player first, then the rivals
         public readonly double Length;      // the course's length along the roads
+        public TownCheckpoint StartGate;    // the start gate, a little ahead of the grid (set by Start)
         public double T;                    // the time since GO
         public double Count = CountdownFrom;
         public bool Started, Over, Failed;
 
         readonly Car player;
+        readonly TownLayout layout;
         readonly Nav nav;
         readonly IList<IDanger> obstacles;
         readonly ITownRaceGame game;
@@ -83,6 +85,7 @@ namespace WackyTown.Driving
             Course = course;
             Kind = kind;
             this.player = player;
+            this.layout = layout;
             this.nav = nav;
             this.obstacles = obstacles;
             this.game = game;
@@ -125,6 +128,9 @@ namespace WackyTown.Driving
             double h = Course.StartH;
             double fx = Math.Sin(h), fz = Math.Cos(h), rx = -fz, rz = fx;
             double x0 = TownLayout.LX(Course.StartI), z0 = TownLayout.LX(Course.StartJ);
+            // modes.js start(): the start gate, seven metres ahead of the grid's front, turned to the road
+            double gx = x0 + fx * 7, gz = z0 + fz * 7;
+            StartGate = new TownCheckpoint { X = gx, Y = layout.GroundAt(gx, gz).H, Z = gz, Yaw = Math.Abs(fx) > 0.5 ? Math.PI / 2 : 0 };
             double[][] slots = { new[] { 0.0, -2.9 }, new[] { 0.0, 2.9 }, new[] { -9.0, -2.9 }, new[] { -9.0, 2.9 } };
             Action<Car, int> put = (car, k) =>
             {

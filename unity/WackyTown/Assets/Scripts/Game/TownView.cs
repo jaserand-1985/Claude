@@ -28,6 +28,11 @@ namespace WackyTown.Game
         public bool joyride;
         public ChaseCamera chase;
 
+        // Starts a town race on this course instead of the joyride, once the town is built: dash, river or tour (TownCourses). raceClock
+        // starts Beat the Clock rather than the Checkpoint Race. Until the menu can start a race, this is how one is started in the scene.
+        public string townRace;
+        public bool raceClock;
+
         // The high detail tier of tiers.js: full detail within lod0Radius metres of the camera, and the shadow span. The level of
         // detail uses 1.5 times the span, as main.js does.
         public float lod0Radius = 160f;
@@ -79,7 +84,9 @@ namespace WackyTown.Game
         TownLayout layout;          // the town's layout and its solids, for the cars that drive in it
         TownBuilder solids;
         TownGame game;              // the joyride's game, or null while the town is only drawn
-        JoyrideHud hud;             // the joyride's HUD, made with the game
+        JoyrideHud hud;             // the joyride's HUD, made with the game (and the race's, and its results)
+        RaceMarks raceMarks;        // the race's gates, balloons and pointer, made with the game
+        bool resultsShown;          // the race's results are up: the HUD is off, as ui.js hides it
         Transform follow;           // what the chase camera follows: the player's car, placed each frame
         readonly Dictionary<string, Mesh> carMeshes = new Dictionary<string, Mesh>(); // one plush model per kind of car
 
@@ -140,12 +147,43 @@ namespace WackyTown.Game
             this.layout = layout;
             solids = town;
             if (joyride) StartJoyride();
+            else if (!string.IsNullOrEmpty(townRace)) StartRace(townRace, raceClock ? RaceKind.Clock : RaceKind.Race);
         }
 
         // The joyride: the player's car on the streets, bound to the town's solids, with the chase camera on it and the mode started
         // (TownGame.StartJoyride). The save file is the stunt race's, so the bank and the bests are shared between them.
         void StartJoyride()
         {
+            EnsureDriving();
+            hud.HideResults();
+            resultsShown = false;
+            hud.SetShown(true);
+            game.StartJoyride();
+        }
+
+        // The town race (TownGame.StartRace) on a course of the town, with its rivals, its gates and balloons, its HUD and its results. It
+        // starts once the town is built. The menu will start the races; until it does, the scene can (townRace and raceClock).
+        public void StartRace(string courseId, RaceKind kind)
+        {
+            TownCourse course = TownCourses.Find(courseId);
+            if (course == null || solids == null)
+            {
+                Debug.LogError("TownView: no town race called " + courseId + ", or the town is not built yet.");
+                return;
+            }
+            EnsureDriving();
+            hud.HideResults();
+            resultsShown = false;
+            hud.SetShown(true);
+            game.StartRace(course, kind);
+            Vector3 cam = CameraPosition();
+            raceMarks.Begin(game.Race, game.Time, cam.x, -cam.z);
+        }
+
+        // The joyride and the race share one game, its HUD and map, the marks and the follow point. They are made on the first start.
+        void EnsureDriving()
+        {
+            if (game != null) return;
             hud = new JoyrideHud();
             hud.AddMap(layout, solids.Landmarks);
             var store = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
@@ -154,7 +192,14 @@ namespace WackyTown.Game
             follow = new GameObject("Joyride follow").transform;
             if (focus == null) focus = follow;
             if (chase != null) chase.target = follow;
-            game.StartJoyride();
+            raceMarks = new RaceMarks(plush, tinted);
+        }
+
+        // The camera's place in the game's frame, whose z is Unity's turned round (see DriveStep).
+        Vector3 CameraPosition()
+        {
+            Camera cam = viewCamera != null ? viewCamera : Camera.main;
+            return cam != null ? cam.transform.position : Vector3.zero;
         }
 
         // Each chunk's mesh, its bounds for the level of detail, and whether its far-detail solids cast shadows.
@@ -295,13 +340,27 @@ namespace WackyTown.Game
         {
             game.Finish(Math.Min(dt, 0.1f));
             DrawCars();
-            if (hud != null && game.Mode != null)
+            // ui.js updates the HUD only while the game is on, not on the results screen
+            if (hud != null && !resultsShown)
             {
-                hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
-                hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
+                if (game.Mode != null)
+                {
+                    hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
+                    hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
+                }
+                else if (game.Race != null)
+                {
+                    hud.ShowRace(game.Race.Hud(), game.Player.Speed);
+                    hud.Map(game.Player, game.Race.MapMarks(), game.Time);
+                }
+                hud.Damage(game.Player);
+                hud.Ability(game.Player);
             }
-            if (hud != null) hud.Damage(game.Player);
-            if (hud != null) hud.Ability(game.Player);
+            if (raceMarks != null && game.Race != null)
+            {
+                Vector3 cam = CameraPosition();
+                raceMarks.Frame(game.Race, dt, game.Time, cam.x, -cam.z);
+            }
         }
 
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
@@ -461,10 +520,20 @@ namespace WackyTown.Game
 
         public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
 
-        // The town race's results screen is not ported yet, so the results are only counted by the view for now.
-        public void ShowResults(RaceResult result) { }
+        // ui.js results and hud(false): the race's results come up over the town, and the HUD goes until the next start.
+        public void ShowResults(RaceResult result)
+        {
+            resultsShown = true;
+            if (hud == null) return;
+            hud.SetShown(false);
+            hud.ShowResults(result);
+        }
 
-        public void HideMarks() { }
+        // The race's marks go when the race ends (the game's endMode), so that nothing is drawn until the next race begins.
+        public void HideMarks()
+        {
+            if (raceMarks != null) raceMarks.HideAll();
+        }
 
         public void Stuffing(double x, double y, double z, double count, double size) { }
 

@@ -87,6 +87,12 @@ if (args.Length == 1 && args[0] == "--prop-models")
     return PropModelsCheck.Run(Console.Out);
 }
 
+// --race-models prints the town race's marks as models (RaceModelsCheck.cs), for diff against tools/town/dump_race_models_js.mjs.
+if (args.Length == 1 && args[0] == "--race-models")
+{
+    return RaceModelsCheck.Run(Console.Out);
+}
+
 // --joyride runs the joyride mode (JoyrideCheck.cs) through a scripted drive, for diff against tools/town/dump_joyride_js.mjs
 // (modes.js). It needs no data files, so it is handled before they are read.
 if (args.Length == 1 && args[0] == "--joyride")
