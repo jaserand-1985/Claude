@@ -5,7 +5,7 @@ using WackyTown.Tracks;
 namespace WackyTown.Town
 {
     // A thing the town puts on the ground, as town.js's props: a lamp post, a bin, a news stand, a hydrant, a fence post, a
-    // mailbox, a bench, a flower, a rail or a cone. Type is the prop's name in the game.
+    // mailbox, a bench, a flower, a planter, a cone or a rail. Type is the prop's name in the game.
     public sealed class TownProp
     {
         public readonly string Type;
@@ -20,23 +20,188 @@ namespace WackyTown.Town
         }
     }
 
-    // The town's placing, as town.js's build does it. Each block draws its random numbers from its own seed, so a block can be
-    // placed on its own, in the order the build visits the blocks. Only the placed data is here so far (the props); the shapes
-    // and the colours come with the geometry.
+    // A box or a circle that the placing puts in the solid world (addBox and addCircle in town.js). A box has its two corners;
+    // a circle has its centre and radius. Top is the height the solid reaches, and Kind says what it is ('building', 'tree',
+    // 'pole', 'fountain', 'tent', 'fair', 'steps', 'hedge' or 'rail').
+    public sealed class TownSolid
+    {
+        public bool Circle;
+        public double MinX, MinZ, MaxX, MaxZ;
+        public double X, Z, R;
+        public double Top;
+        public string Kind;
+    }
+
+    // A footprint for the baked contact shadows (the ao list in town.js): a box from (X0, Z0) to (X1, Z1) of height H, or a
+    // circle at (Cx, Cz) of radius R.
+    public sealed class TownAo
+    {
+        public bool Box;
+        public double X0, Z0, X1, Z1, H;
+        public double Cx, Cz, R;
+    }
+
+    // A named place on the map and for the races: the park, the river, the fountain.
+    public sealed class TownLandmark
+    {
+        public string Name;
+        public double X, Z;
+    }
+
+    // A thing that moves or turns: the fountain's water, the ducks on the pond, the ferris wheel. R is NaN where it has no radius.
+    public sealed class TownAnim
+    {
+        public string Type;
+        public double X, Y, Z;
+        public double R = double.NaN;
+    }
+
+    // Where the police car starts, as the police station's block sets it.
+    public sealed class TownSpawn
+    {
+        public double X, Z, H;
+    }
+
+    // The town's placing, as town.js's build does it: the bridges' rails, every block (its sidewalks, its plots and the
+    // buildings, trees and benches on them), the river's rails and landmark, the verge's trees and hedges, the traffic lights'
+    // poles and the ramps' landmark. Each block draws its random numbers from its own seed, and the verge from another, so each
+    // part can be checked on its own. Only what the game keeps as data is placed here: the solids, the shadows, the props, the
+    // landmarks, the moving things and the police spawn. The shapes and the colours go to the geometry, which is not ported yet,
+    // so the colours are only drawn for their random numbers.
     public sealed class TownBuilder
     {
-        readonly int seed;
-        public readonly List<TownProp> Props = new List<TownProp>();
+        const double HR = TownLayout.HR, WALK = TownLayout.WALK, CURB = TownLayout.CURB;
+        const double HALF = TownLayout.HALF, EDGE = TownLayout.EDGE;
 
-        public TownBuilder(int seed = 7)
+        readonly TownLayout layout;
+        readonly int seed;
+
+        public readonly List<TownSolid> Solids = new List<TownSolid>();
+        public readonly List<TownAo> Ao = new List<TownAo>();
+        public readonly List<TownProp> Props = new List<TownProp>();
+        public readonly List<TownLandmark> Landmarks = new List<TownLandmark>();
+        public readonly List<TownAnim> Anim = new List<TownAnim>();
+        public TownSpawn PoliceSpawn;
+
+        public TownBuilder(TownLayout layout, int seed = 7)
         {
+            this.layout = layout;
             this.seed = seed;
+        }
+
+        // build(): the roads, every block, the river, the verge, the traffic lights and the ramps. The features (the bridges,
+        // the park's pond and jump hill, the ramps) come from the layout, in the order town.js adds them.
+        public void Build()
+        {
+            layout.AddGroundFeatures();
+            BuildRoads();
+            for (int bi = 0; bi < TownLayout.N; bi++)
+            {
+                for (int bj = 0; bj < TownLayout.N; bj++) BuildCell(layout.Cell(bi, bj));
+            }
+            BuildRiver();
+            BuildOutskirts();
+            BuildSignals();
+            BuildRamps();
         }
 
         // the random numbers of one block: new RNG(seed * 977 + bi * 31 + bj * 7) in buildCell
         public SeededRandom CellRandom(TownCell c)
         {
             return new SeededRandom((uint)(seed * 977 + c.Bi * 31 + c.Bj * 7));
+        }
+
+        // ---------------------------------------------------------------- roads
+
+        // buildRoads: the junctions and the roads are geometry. A bridge also has a rail along each side of its deck.
+        void BuildRoads()
+        {
+            foreach (TownSegment s in layout.Segments)
+            {
+                if (!s.Bridge) continue;
+                double x = s.A.X, z0 = s.A.Z + HR, z1 = s.B.Z - HR;
+                foreach (int sx in new[] { -1, 1 })
+                {
+                    AddBox(x + sx * (HR + 0.4) - 0.35, z0, x + sx * (HR + 0.4) + 0.35, z1, 4, "rail");
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- blocks
+
+        // buildCell: the river row is built with the river, and a park's first block builds the whole park. Every other block
+        // has its sidewalks, then what its type stands on.
+        void BuildCell(TownCell c)
+        {
+            if (c.Type == "river") return;
+            double x0 = TownLayout.LX(c.Bi), z0 = TownLayout.LX(c.Bj), x1 = TownLayout.LX(c.Bi + 1), z1 = TownLayout.LX(c.Bj + 1);
+            double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+            SeededRandom rng = CellRandom(c);
+            if (c.Type == "park")
+            {
+                BuildParkPiece(c, rng);
+                return;
+            }
+            double sx0 = x0 + HR, sz0 = z0 + HR, sx1 = x1 - HR, sz1 = z1 - HR;     // the slab, to the sidewalks' outer edge
+            double lx0 = sx0 + WALK, lz0 = sz0 + WALK, lx1 = sx1 - WALK, lz1 = sz1 - WALK; // the lot inside the sidewalks
+            SidewalkProps(c, sx0, sz0, sx1, sz1, rng);
+            var lot = new Plot(lx0, lz0, lx1, lz1);
+            var plots = new[]
+            {
+                new Plot(lx0, lz0, cx, cz), new Plot(cx, lz0, lx1, cz), new Plot(lx0, cz, cx, lz1), new Plot(cx, cz, lx1, lz1),
+            };
+            switch (c.Type)
+            {
+                case "plaza":
+                    BuildPlaza(cx, cz, rng);
+                    break;
+                case "hall":
+                    BuildHall(cx, cz, rng);
+                    break;
+                case "fair":
+                    BuildFair(cx, cz, rng);
+                    break;
+                case "watertower":
+                    BuildWaterTower(cx - 6, cz - 6);
+                    for (int k = 1; k <= 3; k++) BuildHousePlot(plots[k], FrontOf(rng, lot, plots[k]), rng);
+                    break;
+                case "police":
+                case "fire":
+                case "school":
+                {
+                    BuildCivic(cx, cz, lx1 - lx0 - 4, lz1 - lz0 - 10, rng);
+                    if (c.Type == "police") PoliceSpawn = new TownSpawn { X = cx, Z = z1, H = 0 };
+                    break;
+                }
+                case "down":
+                    if (rng.Chance(0.3))
+                    {
+                        double big = rng.Range(26, 32);
+                        BuildTower(cx, cz, big, big, FrontOf(rng, lot, lot), rng, rng.Int(7, 11));
+                    }
+                    else
+                    {
+                        foreach (Plot p in plots)
+                        {
+                            BuildTower(p.CenterX, p.CenterZ, rng.Range(14, 18), rng.Range(14, 18), FrontOf(rng, lot, p), rng, rng.Int(4, 9));
+                        }
+                    }
+                    break;
+                case "mid":
+                    foreach (Plot p in plots)
+                    {
+                        if (rng.Chance(0.12))
+                        {
+                            BuildMiniPark(p, rng);
+                            continue;
+                        }
+                        BuildShop(p.CenterX, p.CenterZ, rng.Range(13, 17.5), rng.Range(12, 17), FrontOf(rng, lot, p), rng, rng.Int(2, 4));
+                    }
+                    break;
+                default:
+                    foreach (Plot p in plots) BuildHousePlot(p, FrontOf(rng, lot, p), rng);
+                    break;
+            }
         }
 
         // sidewalkProps: a lamp post every 17 m or so along each kerb, a bin or a news stand between them (not in the suburbs),
@@ -69,6 +234,421 @@ namespace WackyTown.Town
                     Props.Add(new TownProp("hydrant", x, e.az + (e.bz - e.az) * t, e.rot));
                 }
             }
+        }
+
+        // frontOf: the way a plot faces, towards the nearest street, the longer frontage first. The four sides are sorted by
+        // their gap (a stable sort, as Array.sort gives in the game), then one number picks the nearest or the next.
+        double FrontOf(SeededRandom rng, Plot lot, Plot p)
+        {
+            double[] gap = { p.Z0 - lot.Z0, lot.Z1 - p.Z1, p.X0 - lot.X0, lot.X1 - p.X1 };
+            double[] rot = { Math.PI, 0, -Math.PI / 2, Math.PI / 2 };
+            for (int i = 1; i < 4; i++)
+            {
+                for (int j = i; j > 0 && gap[j - 1] > gap[j]; j--)
+                {
+                    (gap[j - 1], gap[j]) = (gap[j], gap[j - 1]);
+                    (rot[j - 1], rot[j]) = (rot[j], rot[j - 1]);
+                }
+            }
+            return rng.Chance(0.75) ? rot[0] : rot[1];
+        }
+
+        // ---------------------------------------------------------------- houses, shops and towers
+
+        // buildHousePlot: a lawn, a house set back from the street with a roof and a chimney, a fence along the street, a mailbox and
+        // two trees in the yard
+        void BuildHousePlot(Plot p, double rot, SeededRandom rng)
+        {
+            double cx = p.CenterX, cz = p.CenterZ;
+            rng.Pick(new[] { "#7cc46e", "#86c96a", "#6fbf73" });          // the lawn's green
+            double w = rng.Range(8.5, 11), d = rng.Range(7.5, 9.5);
+            double fx = Math.Sin(rot), fz = Math.Cos(rot);
+            double hx = cx - fx * 1.5, hz = cz - fz * 1.5;                 // set back from the street
+            int floors = rng.Chance(0.4) ? 2 : 1;
+            double fh = 3.0, H = floors * fh;
+            rng.Pick(Walls());                                             // the walls' colour
+            rng.Pick(Roofs());                                             // the roof's colour
+            WallStyle(rng);
+            rng.Range(2.4, 3.4);                                           // the roof's height
+            rng.Chance(0.5);                                               // felt or knit
+            rng.Pick(new[] { "#8e44ad", "#2a9d8f", "#c0392b", "#3d5a80", "#6d4c41" }); // the door
+            rng.Chance(0.6);                                               // a chimney, or not
+            Footprint(hx, hz, w, d, rot, H + 3);
+            // the yard: the fence's posts along the street, the mailbox, and up to two trees
+            double ox = cx + fx * (Math.Abs(fx) > 0.5 ? (p.X1 - p.X0) / 2 - 0.8 : 0);
+            double oz = cz + fz * (Math.Abs(fz) > 0.5 ? (p.Z1 - p.Z0) / 2 - 0.8 : 0);
+            double rx = Math.Cos(rot), rz = -Math.Sin(rot);
+            double span = Math.Abs(fx) > 0.5 ? p.Z1 - p.Z0 : p.X1 - p.X0;
+            for (double s = -span / 2 + 1.2; s < span / 2 - 1; s += 2.0)
+            {
+                if (Math.Abs(s) < 1.6) continue;
+                Props.Add(new TownProp("fence", ox + rx * s, oz + rz * s, rot));
+            }
+            Props.Add(new TownProp("mailbox", ox + rx * 2.4 - fx * 0.2, oz + rz * 2.4 - fz * 0.2, rot));
+            for (int k = 0; k < 2; k++)
+            {
+                int side = k == 0 ? -1 : 1;
+                if (rng.Chance(0.75))
+                {
+                    double tx = ox + rx * side * rng.Range(4.5, 7) - fx * rng.Range(2.2, 3.4);
+                    double tz = oz + rz * side * rng.Range(4.5, 7) - fz * rng.Range(2.2, 3.4);
+                    Tree(tx, tz, rng, null);
+                }
+            }
+        }
+
+        // buildShop: a ground floor with a shop window, floors above it, a parapet, an awning and a sign, and sometimes an air
+        // conditioner on the roof
+        void BuildShop(double x, double z, double w, double d, double rot, SeededRandom rng, int floors)
+        {
+            double gh = 3.8, uh = (floors - 1) * 3.3, H = gh + uh;
+            rng.Pick(Walls());                                             // the walls' colour
+            rng.Pick(new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff" }); // the ground floor's colour
+            WallStyle(rng);
+            rng.Pick(Trims());                                             // the parapet's colour
+            rng.Int(0, 31);                                                // the sign's index
+            AwningAndSign(rng);
+            if (rng.Chance(0.6))
+            {
+                rng.Range(-w / 4, w / 4);
+                rng.Range(-d / 4, 0);
+            }
+            Footprint(x, z, w + 0.3, d + 0.3, rot, H + 1);
+        }
+
+        // buildTower: a base, one or two sections of floors (each with a trim band), an awning and a sign, and a crown
+        void BuildTower(double x, double z, double w, double d, double rot, SeededRandom rng, int floors)
+        {
+            double gh = 4.2, fh = 3.4;
+            rng.Pick(Walls());                                             // the first section's colour
+            rng.Pick(Walls());                                             // the second section's colour
+            rng.Pick(new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff" }); // the base's colour
+            double y = CURB + gh;
+            int sections = floors > 6 ? 2 : 1;
+            double cw = w, cd = d;
+            int fl = floors - 1;
+            for (int s = 0; s < sections; s++)
+            {
+                int n = s == sections - 1 ? fl : (int)Math.Ceiling(fl * 0.6);
+                fl -= n;
+                double h = n * fh;
+                bool quilt = rng.Chance(0.2);
+                if (!quilt)
+                {
+                    rng.Pick(WallFabs());
+                    rng.Range(0.45, 0.62);
+                    rng.Range(0.5, 0.62);
+                }
+                y += h;
+                rng.Pick(Trims());                                         // the trim band above the section
+                cw -= rng.Range(2, 4);
+                cd -= rng.Range(2, 4);
+            }
+            rng.Int(0, 31);                                                // the sign's index
+            AwningAndSign(rng);
+            rng.Chance(0.5);                                               // the crown: a water tank or an antenna
+            Footprint(x, z, w + 0.4, d + 0.4, rot, y + 2);
+        }
+
+        // buildCivic: the police, fire and school buildings, with a sign and two trees at the front. The sign, the flags and the
+        // lamp are geometry.
+        void BuildCivic(double x, double z, double w, double d, SeededRandom rng)
+        {
+            const double H = 9;
+            Footprint(x, z, w, d, 0, H + 1);
+            foreach (int sx in new[] { -1, 1 }) Tree(x + sx * (w / 2 - 1), z + d / 2 + 3.2, rng, "pom");
+        }
+
+        // buildMiniPark: a little lawn with three trees and a bench
+        void BuildMiniPark(Plot p, SeededRandom rng)
+        {
+            double cx = p.CenterX, cz = p.CenterZ;
+            for (int k = 0; k < 3; k++)
+            {
+                double tx = cx + rng.Range(-5, 5);
+                double tz = cz + rng.Range(-5, 5);
+                Tree(tx, tz, rng, null);
+            }
+            Props.Add(new TownProp("bench", cx, cz + 3, 0));
+        }
+
+        // buildPlaza: the Big Button fountain, with four trees and benches at its corners and planters round it
+        void BuildPlaza(double cx, double cz, SeededRandom rng)
+        {
+            AddCircle(cx, cz, 7.6, 2.2, "fountain");
+            Ao.Add(new TownAo { Box = false, Cx = cx, Cz = cz, R = 8 });
+            Anim.Add(new TownAnim { Type = "fountain", X = cx, Z = cz, Y = CURB + 2.2 });
+            Landmarks.Add(new TownLandmark { Name = "Big Button Fountain", X = cx, Z = cz });
+            foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+            {
+                Tree(cx + a * 15, cz + b * 15, rng, "pom");
+                Props.Add(new TownProp("bench", cx + a * 11, cz + b * 11, Math.Atan2(-a, -b)));
+            }
+            for (int k = 0; k < 8; k++)
+            {
+                double ang = (k / 8.0) * Math.PI * 2 + 0.4;
+                Props.Add(new TownProp("planter", cx + Math.Cos(ang) * 10, cz + Math.Sin(ang) * 10, 0));
+            }
+        }
+
+        // buildHall: Fluffington Hall, a big civic building with a clock tower. Its steps are a solid, and two trees stand at its sides.
+        void BuildHall(double cx, double cz, SeededRandom rng)
+        {
+            const double w = 30, d = 18, H = 11, th = 13;
+            double z = cz - 4;
+            Footprint(cx, z, w, d, 0, H + th + 8);
+            AddBox(cx - 13, z + d / 2, cx + 13, z + d / 2 + 4.8, 2, "steps");
+            Ao.Add(new TownAo { Box = true, X0 = cx - 13, Z0 = z + d / 2, X1 = cx + 13, Z1 = z + d / 2 + 4.8, H = 3 });
+            Landmarks.Add(new TownLandmark { Name = "Town Hall", X = cx, Z = z });
+            foreach (int sx in new[] { -1, 1 }) Tree(cx + sx * 18, cz + 14, rng, "pom");
+        }
+
+        // buildWaterTower: four legs and a tank, with four poles at the corners of the legs
+        void BuildWaterTower(double x, double z)
+        {
+            foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+            {
+                AddCircle(x + a * 3.2, z + b * 3.2, 0.5, 14, "pole");
+            }
+            Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = 5 });
+            Landmarks.Add(new TownLandmark { Name = "Water Tower", X = x, Z = z });
+        }
+
+        // buildFair: the ferris wheel, three striped tents and six cones in the fairground. The wheel turns (buildAnimated).
+        void BuildFair(double cx, double cz, SeededRandom rng)
+        {
+            double wx = cx + 6, wz = cz + 4, hub = 17;
+            AddBox(wx - 6, wz - 3.4, wx + 6, wz + 3.4, 30, "fair");
+            Ao.Add(new TownAo { Box = true, X0 = wx - 6, Z0 = wz - 3, X1 = wx + 6, Z1 = wz + 3, H = 6 });
+            Anim.Add(new TownAnim { Type = "wheel", X = wx, Y = CURB + hub, Z = wz, R = 13 });
+            Landmarks.Add(new TownLandmark { Name = "Ferris Wheel", X = wx, Z = wz });
+            foreach (var (tx, tz) in new[] { (cx - 12, cz - 10), (cx - 12, cz + 8), (cx + 10, cz - 12) })
+            {
+                AddCircle(tx, tz, 4.1, 6, "tent");
+                Ao.Add(new TownAo { Box = false, Cx = tx, Cz = tz, R = 4.5 });
+            }
+            for (int k = 0; k < 6; k++)
+            {
+                double x = cx + rng.Range(-16, 16);
+                double z = cz + rng.Range(10, 17);
+                Props.Add(new TownProp("cone", x, z, rng.Range(0, 6)));
+            }
+        }
+
+        // ---------------------------------------------------------------- the park's first block
+
+        // buildParkPiece: the park's lawn is geometry in every park block; the first block places the rest. That is the
+        // pond and the jump hill (features, in the layout), the ducks, the gazebo's poles, the trees, the benches and the flowers.
+        void BuildParkPiece(TownCell c, SeededRandom rng)
+        {
+            if (c.Bi != 6 || c.Bj != 2) return; // the rest is placed once
+            double pkX0 = TownLayout.LX(6) + HR, pkZ0 = TownLayout.LX(2) + HR, pkX1 = TownLayout.LX(8) - HR, pkZ1 = TownLayout.LX(4) - HR;
+            double pcx = (pkX0 + pkX1) / 2, pcz = (pkZ0 + pkZ1) / 2;
+            double pr = 15, px = pcx + 24, pz = pcz + 24;       // the pond
+            Anim.Add(new TownAnim { Type = "ducks", X = px, Z = pz, R = pr * 0.6, Y = CURB + 0.25 });
+            double hx = pcx - 26, hz = pcz - 24, hr = 13;        // the jump hill
+            double gx = pcx + 26, gz = pcz - 26;                 // the gazebo
+            for (int k = 0; k < 6; k++)
+            {
+                double a = (k / 6.0) * Math.PI * 2;
+                AddCircle(gx + Math.Cos(a) * 4, gz + Math.Sin(a) * 4, 0.35, 4, "pole");
+            }
+            Landmarks.Add(new TownLandmark { Name = "Park", X = pcx, Z = pcz });
+            for (int k = 0; k < 34; k++)
+            {
+                double x = rng.Range(pkX0 + 4, pkX1 - 4), z = rng.Range(pkZ0 + 4, pkZ1 - 4);
+                if (Math.Abs(x - pcx) < 6 || Math.Abs(z - pcz) < 6) continue;
+                if (Math.Pow(x - px, 2) + Math.Pow(z - pz, 2) < Math.Pow(pr + 4, 2)
+                    || Math.Pow(x - hx, 2) + Math.Pow(z - hz, 2) < Math.Pow(hr + 3, 2)
+                    || Math.Pow(x - gx, 2) + Math.Pow(z - gz, 2) < 64) continue;
+                Tree(x, z, rng, null);
+            }
+            Props.Add(new TownProp("bench", pcx + 6, pcz - 14, Math.PI / 2));
+            Props.Add(new TownProp("bench", pcx - 6, pcz + 14, -Math.PI / 2));
+            Props.Add(new TownProp("bench", pcx - 14, pcz + 6, 0));
+            Props.Add(new TownProp("bench", pcx + 14, pcz - 6, Math.PI));
+            for (int k = 0; k < 10; k++)
+            {
+                double x = rng.Range(pkX0 + 6, pkX1 - 6), z = rng.Range(pkZ0 + 6, pkZ1 - 6);
+                Props.Add(new TownProp("flower", x, z, 0));
+            }
+        }
+
+        // ---------------------------------------------------------------- the river, the verge and the lights
+
+        // buildRiver: the rails along both banks, except at the bridges and the jump, and the river's landmark
+        void BuildRiver()
+        {
+            for (double x = -HALF + 2; x < HALF; x += 2.2)
+            {
+                bool nearBridge = false;
+                foreach (int i in new[] { 2, 5, 8 })
+                {
+                    if (Math.Abs(x - TownLayout.LX(i)) < HR + 1.5) nearBridge = true;
+                }
+                if (nearBridge) continue;
+                if (Math.Abs(x - TownLayout.LX(4)) < 6) continue;
+                Props.Add(new TownProp("rail", x, TownLayout.RiverZ0 - 0.6, 0));
+                Props.Add(new TownProp("rail", x, TownLayout.RiverZ1 + 0.6, Math.PI));
+            }
+            Landmarks.Add(new TownLandmark { Name = "River", X = 0, Z = (TownLayout.RiverZ0 + TownLayout.RiverZ1) / 2 });
+        }
+
+        // buildOutskirts: the trees along the verge (the grass and the hedges are geometry), then the hedges' solid walls
+        void BuildOutskirts()
+        {
+            double o0 = HALF + HR, o1 = EDGE;
+            var rng = new SeededRandom((uint)(seed + 99));
+            for (int k = 0; k < 120; k++)
+            {
+                int side = k % 4;
+                double t = rng.Range(-EDGE + 8, EDGE - 8), off = rng.Range(o0 + 8, o1 - 9);
+                double x = side == 0 ? t : side == 1 ? t : side == 2 ? -off : off;
+                double z = side == 0 ? -off : side == 1 ? off : t;
+                if (z > TownLayout.RiverZ0 - 12 && z < TownLayout.RiverZ1 + 12) continue;
+                Tree(x, z, rng, null);
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                AddBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 60, "hedge");
+                AddBox(s > 0 ? EDGE : -EDGE - 6, -EDGE - 6, s > 0 ? EDGE + 6 : -EDGE, EDGE + 6, 60, "hedge");
+            }
+        }
+
+        // buildSignals: a pole at each junction that has three or more roads
+        void BuildSignals()
+        {
+            foreach (TownNode n in layout.Nodes)
+            {
+                if (n.Deg < 3) continue;
+                AddCircle(n.X + HR + 1.4, n.Z + HR + 1.4, 0.35, 6, "pole");
+            }
+        }
+
+        // buildRamps: the ramps' features are in the layout; the river jump is the landmark
+        void BuildRamps()
+        {
+            Landmarks.Add(new TownLandmark { Name = "River Jump", X = TownLayout.LX(4), Z = TownLayout.LX(TownLayout.RiverRow) + HR + 3 });
+        }
+
+        // ---------------------------------------------------------------- shared pieces
+
+        // footprint: a box of the building's size, turned by rot, and its shadow
+        void Footprint(double x, double z, double w, double d, double rot, double h)
+        {
+            bool sw = Math.Abs(Math.Sin(rot)) > 0.5;
+            double hw = (sw ? d : w) / 2, hd = (sw ? w : d) / 2;
+            AddBox(x - hw, z - hd, x + hw, z + hd, h, "building");
+            Ao.Add(new TownAo { Box = true, X0 = x - hw, Z0 = z - hd, X1 = x + hw, Z1 = z + hd, H = h });
+        }
+
+        // wallStyle: the wall's fabric and whether it is bricks or windows (two numbers)
+        void WallStyle(SeededRandom rng)
+        {
+            rng.Pick(WallFabs());
+            rng.Chance(0.18);
+        }
+
+        // awningAndSign: a striped awning with a row of pompoms, and a sign. Both are geometry; they draw their colours.
+        void AwningAndSign(SeededRandom rng)
+        {
+            rng.Pick(new[] { "#e84a5f", "#2a9d8f", "#3d5a80", "#f2a541", "#6a4c93", "#43aa8b" });
+            rng.Pick(SignColours());
+            rng.Pick(SignColours());
+        }
+
+        // tree: a pine (kind 'pine') or a pompom tree (kind 'pom'). With no kind given, one number chooses. The trunk's circle
+        // is a solid and the crown's circle is a shadow.
+        void Tree(double x, double z, SeededRandom rng, string kind)
+        {
+            if (kind == null) kind = rng.Chance(0.25) ? "pine" : "pom";
+            if (kind == "pine")
+            {
+                double ph = rng.Range(6, 8.5);
+                rng.Pick(new[] { "#3f8f5a", "#4c9a63", "#2f7d55" });
+                rng.Range(0, 6);
+                rng.Range(0, 6);
+                rng.Range(0, 6);
+                AddCircle(x, z, 0.6, ph, "tree");
+                Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = 2.2 });
+                return;
+            }
+            double h = rng.Range(3.2, 4.6);
+            rng.Pick(new[] { "#5fb85a", "#6cc25e", "#4ea84a", "#88c057", "#7cc46e" });
+            double R = rng.Range(2.0, 2.8);
+            if (rng.Chance(0.6))
+            {
+                rng.Range(-1.2, 1.2);
+                rng.Range(-1.2, 1.2);
+            }
+            if (rng.Chance(0.3))
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    rng.Range(0, 6.28);
+                    rng.Range(-0.3, 0.9);
+                    rng.Pick(new[] { "#e84a5f", "#ffd166", "#f7a1c4" });
+                }
+            }
+            AddCircle(x, z, 0.7, h + R, "tree");
+            Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = R * 0.9 });
+        }
+
+        void AddBox(double minX, double minZ, double maxX, double maxZ, double top, string kind)
+        {
+            Solids.Add(new TownSolid { Circle = false, MinX = minX, MinZ = minZ, MaxX = maxX, MaxZ = maxZ, Top = top, Kind = kind });
+        }
+
+        void AddCircle(double x, double z, double r, double top, string kind)
+        {
+            Solids.Add(new TownSolid { Circle = true, X = x, Z = z, R = r, Top = top, Kind = kind });
+        }
+
+        static string[] Walls()
+        {
+            return new[]
+            {
+                "#e8735a", "#f2c14e", "#7fc8f0", "#b39ddb", "#8fd6b4", "#ffb38a", "#e84a5f", "#fff1d6", "#6fb98f",
+                "#f7a1c4", "#9ad0ec", "#ffd6a5", "#c3aed6", "#f4978e", "#84c5be", "#ffe08a", "#f6bd60", "#90be6d",
+            };
+        }
+
+        static string[] Roofs()
+        {
+            return new[] { "#c0392b", "#3d5a80", "#6a4c93", "#2a9d8f", "#e76f51", "#355070", "#8e44ad", "#d35400", "#b5446e" };
+        }
+
+        static string[] Trims()
+        {
+            return new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff", "#f2c14e", "#e84a5f" };
+        }
+
+        // the wall fabrics, as the game's names for them (they become fabrics with the geometry)
+        static string[] WallFabs()
+        {
+            return new[] { "FELT", "FELT", "FLEECE", "WEAVE", "KNIT", "TWILL", "CORD" };
+        }
+
+        static string[] SignColours()
+        {
+            return new[] { "#3d5a80", "#2a2d43", "#6a4c93", "#264653", "#8e2a40" };
+        }
+
+        // a plot of land, from (X0, Z0) to (X1, Z1)
+        struct Plot
+        {
+            public readonly double X0, Z0, X1, Z1;
+
+            public Plot(double x0, double z0, double x1, double z1)
+            {
+                X0 = x0;
+                Z0 = z0;
+                X1 = x1;
+                Z1 = z1;
+            }
+
+            public double CenterX { get { return (X0 + X1) / 2; } }
+            public double CenterZ { get { return (Z0 + Z1) / 2; } }
         }
     }
 }

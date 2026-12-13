@@ -99,7 +99,7 @@ public static class TownCheck
         }
 
         // the sidewalk props of each block that has sidewalks (not the river or the park), each from the block's own numbers
-        var builder = new TownBuilder(7);
+        var builder = new TownBuilder(layout, 7);
         for (int bi = 0; bi < TownLayout.N; bi++)
         {
             for (int bj = 0; bj < TownLayout.N; bj++)
@@ -115,6 +115,39 @@ public static class TownCheck
         {
             output.WriteLine("sidewalk " + prop.Type + " " + Fixed(prop.X, 6) + " " + Fixed(prop.Z, 6) + " " + Fixed(prop.Rot, 6));
         }
+
+        // the whole placing, as build() does it, from a fresh town: the solids in the order they are added, then the shadows, the
+        // props, the landmarks, the moving things and the police spawn
+        var full = new TownBuilder(new TownLayout(), 7);
+        full.Build();
+        foreach (TownSolid solid in full.Solids)
+        {
+            output.WriteLine(solid.Circle
+                ? "solid circle " + Fixed(solid.X, 6) + " " + Fixed(solid.Z, 6) + " " + Fixed(solid.R, 6) + " " + Fixed(solid.Top, 6) + " " + solid.Kind
+                : "solid box " + Fixed(solid.MinX, 6) + " " + Fixed(solid.MinZ, 6) + " " + Fixed(solid.MaxX, 6) + " " + Fixed(solid.MaxZ, 6) + " " + Fixed(solid.Top, 6) + " " + solid.Kind);
+        }
+        foreach (TownAo shadow in full.Ao)
+        {
+            output.WriteLine(shadow.Box
+                ? "ao box " + Fixed(shadow.X0, 6) + " " + Fixed(shadow.Z0, 6) + " " + Fixed(shadow.X1, 6) + " " + Fixed(shadow.Z1, 6) + " " + Fixed(shadow.H, 6)
+                : "ao circle " + Fixed(shadow.Cx, 6) + " " + Fixed(shadow.Cz, 6) + " " + Fixed(shadow.R, 6));
+        }
+        foreach (TownProp fullProp in full.Props)
+        {
+            output.WriteLine("prop " + fullProp.Type + " " + Fixed(fullProp.X, 6) + " " + Fixed(fullProp.Z, 6) + " " + Fixed(fullProp.Rot, 6));
+        }
+        foreach (TownLandmark landmark in full.Landmarks)
+        {
+            output.WriteLine("landmark " + landmark.Name + " " + Fixed(landmark.X, 6) + " " + Fixed(landmark.Z, 6));
+        }
+        foreach (TownAnim moving in full.Anim)
+        {
+            output.WriteLine("anim " + moving.Type + " " + Fixed(moving.X, 6) + " " + Fixed(moving.Y, 6) + " " + Fixed(moving.Z, 6) + " "
+                + (double.IsNaN(moving.R) ? "-" : Fixed(moving.R, 6)));
+        }
+        output.WriteLine(full.PoliceSpawn == null
+            ? "police none"
+            : "police " + Fixed(full.PoliceSpawn.X, 6) + " " + Fixed(full.PoliceSpawn.Z, 6) + " " + Fixed(full.PoliceSpawn.H, 6));
         return 0;
     }
 

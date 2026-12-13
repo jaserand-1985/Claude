@@ -15,10 +15,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.resolve(process.argv[2] ?? path.join(here, '..', '..', '..', 'wacky-town-rampage', 'www', 'js'));
 
 const STUBS = {
-  'stub_three.js': 'export const unused = null;\n',
-  'stub_plushgeo.js': 'export class PlushBuilder {}\nexport const style = () => ({});\nexport const TRS = () => null;\nexport const col = () => [];\n',
+  // the stand-ins take any call and return another stand-in, so the placing runs without the geometry. The fabric, pattern and
+  // seam names are their own strings, so that the game's comparisons between them keep their meaning.
+  'stub_three.js': 'const sink = () => new Proxy(function () {}, { get: () => sink(), apply: () => sink(), construct: () => sink(), set: () => true });\nexport class Matrix4 { constructor() { return sink(); } }\nexport const unused = null;\n',
+  'stub_plushgeo.js': 'const sink = () => new Proxy(function () {}, { get: () => sink(), apply: () => sink(), construct: () => sink(), set: () => true });\nexport class PlushBuilder { constructor() { return sink(); } }\nexport const style = () => ({});\nexport const TRS = () => sink();\nexport const col = () => [];\n',
   'stub_plushchunks.js': 'const noop = () => {};\nexport const Pieces = new Proxy(function () {}, { get: () => noop });\nexport class PieceSet {}\nexport class DualBuilder {}\n',
-  'stub_fabric.js': 'export const FAB = {};\nexport const PAT = {};\nexport const SEAM = {};\nexport const SHOP_NAMES = [];\n',
+  'stub_fabric.js': 'const keyed = () => new Proxy({}, { get: (_t, key) => String(key) });\nexport const FAB = keyed();\nexport const PAT = keyed();\nexport const SEAM = keyed();\nexport const SHOP_NAMES = [];\n',
 };
 
 const PATCHES = [
@@ -126,4 +128,36 @@ async function run(dir) {
     t.sidewalkProps(block, x0 + HR, z0 + HR, x1 - HR, z1 - HR, new RNG(7 * 977 + bi * 31 + bj * 7));
   }
   for (const p of t.props) console.log(`sidewalk ${p.type} ${p.x.toFixed(6)} ${p.z.toFixed(6)} ${p.rot.toFixed(6)}`);
+
+  // the whole placing, as build() does it, from a fresh town: the solids in the order they are added, then the shadows, the props,
+  // the landmarks, the moving things and the police spawn. The geometry calls go to the stand-ins.
+  const full = new Town(7);
+  const solids = [];
+  const addBoxOriginal = full.addBox.bind(full);
+  const addCircleOriginal = full.addCircle.bind(full);
+  full.addBox = (minX, minZ, maxX, maxZ, top = 30, kind = 'building') => {
+    solids.push(`solid box ${minX.toFixed(6)} ${minZ.toFixed(6)} ${maxX.toFixed(6)} ${maxZ.toFixed(6)} ${top.toFixed(6)} ${kind}`);
+    return addBoxOriginal(minX, minZ, maxX, maxZ, top, kind);
+  };
+  full.addCircle = (x, z, r, top = 10, kind = 'tree') => {
+    solids.push(`solid circle ${x.toFixed(6)} ${z.toFixed(6)} ${r.toFixed(6)} ${top.toFixed(6)} ${kind}`);
+    return addCircleOriginal(x, z, r, top, kind);
+  };
+  full.buildRoads(() => chunk);
+  for (let bi = 0; bi < N; bi++) for (let bj = 0; bj < N; bj++) full.buildCell(full.cells[bi][bj], () => chunk);
+  full.buildRiver(() => chunk);
+  full.buildOutskirts(() => chunk);
+  full.buildSignals(() => chunk);
+  full.buildRamps(() => chunk);
+  for (const line of solids) console.log(line);
+  for (const a of full.ao) {
+    console.log(a.x0 !== undefined
+      ? `ao box ${a.x0.toFixed(6)} ${a.z0.toFixed(6)} ${a.x1.toFixed(6)} ${a.z1.toFixed(6)} ${a.h.toFixed(6)}`
+      : `ao circle ${a.cx.toFixed(6)} ${a.cz.toFixed(6)} ${a.r.toFixed(6)}`);
+  }
+  for (const p of full.props) console.log(`prop ${p.type} ${p.x.toFixed(6)} ${p.z.toFixed(6)} ${p.rot.toFixed(6)}`);
+  for (const l of full.landmarks) console.log(`landmark ${l.name} ${l.x.toFixed(6)} ${l.z.toFixed(6)}`);
+  for (const a of full.anim) console.log(`anim ${a.type} ${a.x.toFixed(6)} ${a.y.toFixed(6)} ${a.z.toFixed(6)} ${a.r === undefined ? '-' : a.r.toFixed(6)}`);
+  const spawn = full.policeSpawn;
+  console.log(spawn ? `police ${spawn.x.toFixed(6)} ${spawn.z.toFixed(6)} ${spawn.h.toFixed(6)}` : 'police none');
 }
