@@ -17,7 +17,7 @@ const srcDir = path.resolve(process.argv[2] ?? path.join(here, '..', '..', '..',
 const STUBS = {
   'stub_three.js': 'export const unused = null;\n',
   'stub_plushgeo.js': 'export class PlushBuilder {}\nexport const style = () => ({});\nexport const TRS = () => null;\nexport const col = () => [];\n',
-  'stub_plushchunks.js': 'export class Pieces {}\nexport class PieceSet {}\nexport class DualBuilder {}\n',
+  'stub_plushchunks.js': 'const noop = () => {};\nexport const Pieces = new Proxy(function () {}, { get: () => noop });\nexport class PieceSet {}\nexport class DualBuilder {}\n',
   'stub_fabric.js': 'export const FAB = {};\nexport const PAT = {};\nexport const SEAM = {};\nexport const SHOP_NAMES = [];\n',
 };
 
@@ -48,6 +48,7 @@ async function run(dir) {
 
   const url = (f) => pathToFileURL(path.join(dir, f)).href;
   const { Town, N, LX, EDGE } = await import(url('town.js'));
+  const { RNG } = await import(url('util.js'));
   const t = new Town(7);
 
   for (let bi = 0; bi < N; bi++) {
@@ -82,4 +83,28 @@ async function run(dir) {
       }
     }
   }
+
+  // the features that stand on the ground, added as build() adds them: the bridges with the roads, the park's pond and jump hill
+  // with the park's first block, and the ramps last. Only those three steps run, and the geometry they ask for goes to a stand-in
+  // that accepts any call. Each feature's box is printed, then the ground at a grid of points across it and 2 m around it.
+  const added = [];
+  const addFeature = t.addFeature.bind(t);
+  t.addFeature = (f) => { added.push(f); return addFeature(f); };
+  const sink = () => new Proxy(function () {}, { get: () => sink(), apply: () => sink(), set: () => true });
+  const chunk = { ground: sink(), solid: sink(), pieces: sink(), lod1: sink() };
+  const get = () => chunk;
+  t.buildRoads(get);
+  t.buildParkPiece(t.cells[6][2], get, new RNG(7 * 977 + 6 * 31 + 2 * 7));
+  t.buildRamps(get);
+  added.forEach((f, index) => {
+    console.log(`feature ${index} ${f.type} ${f.minX.toFixed(6)} ${f.maxX.toFixed(6)} ${f.minZ.toFixed(6)} ${f.maxZ.toFixed(6)}`);
+  });
+  added.forEach((f, index) => {
+    for (let x = f.minX - 2; x <= f.maxX + 2; x += 0.75) {
+      for (let z = f.minZ - 2; z <= f.maxZ + 2; z += 0.75) {
+        const g = t.groundAt(x, z);
+        console.log(`probe ${index} ${x.toFixed(6)} ${z.toFixed(6)} ${g.h.toFixed(6)} ${g.type}`);
+      }
+    }
+  });
 }

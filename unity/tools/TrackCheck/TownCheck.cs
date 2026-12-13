@@ -4,7 +4,8 @@ using System.IO;
 using WackyTown.Town;
 
 // --town prints the town's layout and ground in the same lines as tools/town/dump_town_js.mjs, which prints them from town.js:
-// the block types, the junctions, the roads, the ground at a grid of points, and the traffic lights. Compare the two with diff.
+// the block types, the junctions, the roads, the ground at a grid of points, and the traffic lights. Then the features that
+// stand on the ground (the bridges, the ramps, the pond and the jump hill) and the ground across each one. Compare the two with diff.
 // It needs no data files, so Program.cs handles it first.
 public static class TownCheck
 {
@@ -51,6 +52,28 @@ public static class TownCheck
                 {
                     double t = k * 0.5;
                     output.WriteLine("light " + n.K + " " + axis + " " + Fixed(t, 1) + " " + TownLayout.Signal(n, axis, t));
+                }
+            }
+        }
+
+        // the features that stand on the ground, added as town.js's build adds them: each one's box, then the ground at a grid of
+        // points across its box and 2 m around it
+        layout.AddGroundFeatures();
+        for (int f = 0; f < layout.Features.Count; f++)
+        {
+            TownFeature feature = layout.Features[f];
+            output.WriteLine("feature " + f + " " + feature.Type + " " + Fixed(feature.MinX, 6) + " " + Fixed(feature.MaxX, 6)
+                + " " + Fixed(feature.MinZ, 6) + " " + Fixed(feature.MaxZ, 6));
+        }
+        for (int f = 0; f < layout.Features.Count; f++)
+        {
+            TownFeature feature = layout.Features[f];
+            for (double x = feature.MinX - 2; x <= feature.MaxX + 2; x += 0.75)
+            {
+                for (double z = feature.MinZ - 2; z <= feature.MaxZ + 2; z += 0.75)
+                {
+                    TownGround g = layout.GroundAt(x, z);
+                    output.WriteLine("probe " + f + " " + Fixed(x, 6) + " " + Fixed(z, 6) + " " + Fixed(g.H, 6) + " " + g.Type);
                 }
             }
         }

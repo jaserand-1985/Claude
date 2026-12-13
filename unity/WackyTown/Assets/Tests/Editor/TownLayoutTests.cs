@@ -4,7 +4,8 @@ using WackyTown.Town;
 namespace WackyTown.Tests
 {
     // Checks the town's grid, roads and ground (Town/TownLayout.cs) against town.js: the block types, the river, the park,
-    // the roads and their bridges, the ground under a point, and the traffic lights. TownCheck.cs (TrackCheck --town) prints
+    // the roads and their bridges, the ground under a point, the features that stand on it (the bridges, the ramps, the pond
+    // and the jump hill), and the traffic lights. TownCheck.cs (TrackCheck --town) prints
     // the whole layout, and tools/town/dump_town_js.mjs prints the same lines from town.js.
     [TestFixture]
     public class TownLayoutTests
@@ -100,6 +101,63 @@ namespace WackyTown.Tests
             }
             // 7.5 seconds of green in every 18
             Assert.AreEqual(7.5 / 18, (double)green / steps, 0.01);
+        }
+
+        [Test]
+        public void TheFeaturesAreThereOnceTheGroundFeaturesAreAdded()
+        {
+            var layout = new TownLayout();
+            Assert.AreEqual("road", layout.GroundAt(0, 90).Type, "before the build, the bridge's place is the road along the grid");
+            layout.AddGroundFeatures();
+            Assert.AreEqual(8, layout.Features.Count, "three bridges, the pond, the jump hill and three ramps");
+            Assert.AreEqual("bridge", layout.Features[0].Type);
+            Assert.AreEqual("pond", layout.Features[3].Type);
+            Assert.AreEqual("hill", layout.Features[4].Type);
+            Assert.AreEqual("ramp", layout.Features[5].Type);
+            layout.AddGroundFeatures();
+            Assert.AreEqual(8, layout.Features.Count, "a second call adds nothing");
+        }
+
+        [Test]
+        public void ABridgeArchesOverTheRiverAtItsMiddle()
+        {
+            var layout = new TownLayout();
+            layout.AddGroundFeatures();
+            TownGround middle = layout.GroundAt(0, 90);
+            Assert.AreEqual("bridge", middle.Type);
+            Assert.AreEqual(2.6, middle.H, 1e-9);
+            Assert.AreEqual("water", layout.GroundAt(30, 90).Type, "beside the bridge the river is still water");
+        }
+
+        [Test]
+        public void ThePondIsWaterInThePark()
+        {
+            var layout = new TownLayout();
+            layout.AddGroundFeatures();
+            TownGround pond = layout.GroundAt(144, -96);
+            Assert.AreEqual("pond", pond.Type);
+            Assert.AreEqual(TownLayout.CURB + 0.15, pond.H, 1e-12);
+            Assert.AreEqual("grass", layout.GroundAt(120, -120).Type, "the park away from the pond and the hill is grass");
+        }
+
+        [Test]
+        public void TheJumpHillIsAMoundInThePark()
+        {
+            var layout = new TownLayout();
+            layout.AddGroundFeatures();
+            TownGround top = layout.GroundAt(94, -144);
+            Assert.AreEqual("hill", top.Type);
+            Assert.AreEqual(TownLayout.CURB + 3.6, top.H, 1e-9);
+        }
+
+        [Test]
+        public void ARampRisesAlongItsRun()
+        {
+            var layout = new TownLayout();
+            layout.AddGroundFeatures();
+            TownGround halfway = layout.GroundAt(-60, 69);
+            Assert.AreEqual("ramp", halfway.Type);
+            Assert.AreEqual(0.05 + 0.5 * 2.8, halfway.H, 1e-9, "half way up a 7 m run to 2.8 m");
         }
     }
 }

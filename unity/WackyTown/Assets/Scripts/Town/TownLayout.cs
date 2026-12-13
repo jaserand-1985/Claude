@@ -32,8 +32,8 @@ namespace WackyTown.Town
         public bool Bridge;
     }
 
-    // What lies under a point: the height of the surface, and its type (road, walk, grass or water, and later bridge, ramp
-    // and pond).
+    // What lies under a point: the height of the surface, and its type (road, walk, grass or water, or one of the features:
+    // bridge, ramp, pond or hill).
     public struct TownGround
     {
         public readonly double H;
@@ -46,13 +46,39 @@ namespace WackyTown.Town
         }
     }
 
+    // A feature that stands on the ground: a bridge, a ramp, the pond or the jump hill. Its height is a function of the point,
+    // as the closures in town.js are, and it counts only for points inside its box (edges included). Type is the name the
+    // ground takes there: "bridge", "ramp", "pond" or "hill".
+    public sealed class TownFeature
+    {
+        public readonly string Type;
+        public readonly double MinX, MaxX, MinZ, MaxZ;
+        readonly Func<double, double, double> height;
+
+        public TownFeature(string type, double minX, double maxX, double minZ, double maxZ, Func<double, double, double> height)
+        {
+            Type = type;
+            MinX = minX;
+            MaxX = maxX;
+            MinZ = minZ;
+            MaxZ = maxZ;
+            this.height = height;
+        }
+
+        // the height of the feature's surface at a point, or -1e9 where it has none (outside the pond or the hill)
+        public double Height(double x, double z)
+        {
+            return height(x, z);
+        }
+    }
+
     // The town's grid, roads and ground: the layout and the queries of town.js (layout, groundAt, roadAlongZ, roadAlongX,
     // segBetween, nearestNode and signal). The town is a 10 by 10 grid of blocks, 60 m apart, with roads 12 m wide, a river
     // along row 6 and bridges in columns 2, 5 and 8. Nothing here touches Unity.
     //
-    // Not yet ported: the features that stand on the ground (the bridges, the ramps, the mounds and the ponds) and the
-    // buildings. The build step adds them. Until then the ground has none of them, the same as a new Town in town.js before
-    // its build.
+    // The features that stand on the ground (the three bridges, the pond and jump hill in the park, and the three ramps) are
+    // added by AddGroundFeatures, in the order town.js's build adds them. A new layout has none until then, as a new Town in
+    // town.js has none until its build. Not yet ported: the buildings and the rest of the build step (the geometry).
     public sealed class TownLayout
     {
         public const int N = 10;
@@ -67,6 +93,8 @@ namespace WackyTown.Town
         readonly Dictionary<int, TownNode> nodeByKey = new Dictionary<int, TownNode>();
         readonly List<TownNode> nodes = new List<TownNode>();          // in the order the game creates them
         readonly List<TownSegment> segments = new List<TownSegment>();
+        readonly List<TownFeature> features = new List<TownFeature>();
+        bool groundFeaturesAdded;
 
         public TownLayout()
         {
@@ -76,6 +104,7 @@ namespace WackyTown.Town
 
         public IReadOnlyList<TownNode> Nodes { get { return nodes; } }
         public IReadOnlyList<TownSegment> Segments { get { return segments; } }
+        public IReadOnlyList<TownFeature> Features { get { return features; } }
 
         public TownCell Cell(int bi, int bj)
         {
@@ -193,11 +222,86 @@ namespace WackyTown.Town
             return n;
         }
 
+        // ---------------------------------------------------------------- ground features
+
+        // Adds the features that stand on the ground, in the order town.js's build adds them: the bridges (with the roads), the
+        // park's pond and jump hill (with the park's first block), and then the three ramps. A second call does nothing.
+        public void AddGroundFeatures()
+        {
+            if (groundFeaturesAdded) return;
+            groundFeaturesAdded = true;
+            foreach (TownSegment s in segments)
+            {
+                if (s.Bridge) AddBridge(s);
+            }
+            AddPark();
+            AddRamp(LX(4), LX(RiverRow) + HR - 0.5, 7, 2.8, 9, 1);
+            AddRamp(LX(0) - 3, LX(2) + HR + 14, 8, 2.2, 5, 1);
+            AddRamp(LX(10) + 3, LX(8) - HR - 14, 8, 2.2, 5, -1);
+        }
+
+        // buildBridge: the deck arches over the river, 2.6 m high in the middle and level with the road at each end
+        void AddBridge(TownSegment s)
+        {
+            double x = s.A.X, z0 = s.A.Z + HR, z1 = s.B.Z - HR, L = z1 - z0, H = 2.6;
+            Func<double, double> hAt = (z) => H * Math.Sin(Math.PI * Clamp((z - z0) / L, 0, 1));
+            AddFeature(new TownFeature("bridge", minX: x - HR, maxX: x + HR, minZ: z0, maxZ: z1,
+                height: (px, pz) => hAt(pz)));
+        }
+
+        // buildParkPiece, for the park's first block: the pond and the jump hill. The paths, the trees and the gazebo belong to
+        // the build step.
+        void AddPark()
+        {
+            double pkX0 = LX(6) + HR, pkZ0 = LX(2) + HR, pkX1 = LX(8) - HR, pkZ1 = LX(4) - HR;
+            double pcx = (pkX0 + pkX1) / 2, pcz = (pkZ0 + pkZ1) / 2;
+
+            double pr = 15, px = pcx + 24, pz = pcz + 24;
+            AddFeature(new TownFeature("pond", minX: px - pr, maxX: px + pr, minZ: pz - pr, maxZ: pz + pr,
+                height: (x, z) => (Math.Pow(x - px, 2) + Math.Pow(z - pz, 2) < pr * pr ? CURB + 0.15 : -1e9)));
+
+            double hx = pcx - 26, hz = pcz - 24, hr = 13, hh = 3.6;
+            AddFeature(new TownFeature("hill", minX: hx - hr, maxX: hx + hr, minZ: hz - hr, maxZ: hz + hr,
+                height: (x, z) =>
+                {
+                    double d2 = (Math.Pow(x - hx, 2) + Math.Pow(z - hz, 2)) / (hr * hr);
+                    return d2 < 1 ? CURB + hh * Math.Sqrt(1 - d2) : -1e9;
+                }));
+        }
+
+        // buildRamps: a stunt ramp, w metres wide, that starts at z0, runs len metres in direction dir (1 or -1) and rises to h
+        void AddRamp(double x, double z0, double len, double h, double w, int dir)
+        {
+            double z1 = z0 + len * dir;
+            AddFeature(new TownFeature("ramp", minX: x - w / 2, maxX: x + w / 2, minZ: Math.Min(z0, z1), maxZ: Math.Max(z0, z1),
+                height: (px, pz) => 0.05 + Clamp((pz - z0) / (z1 - z0), 0, 1) * h));
+        }
+
+        void AddFeature(TownFeature f)
+        {
+            features.Add(f);
+        }
+
         // ---------------------------------------------------------------- queries
 
-        // groundAt(x, z): the height of the drivable surface at a point, and what it is
+        // groundAt(x, z): the height of the drivable surface at a point, and what it is. A feature comes first, then the roads
+        // and the rest of the grid.
         public TownGround GroundAt(double x, double z)
         {
+            TownFeature best = null;
+            double bh = -1e9;
+            foreach (TownFeature f in features)
+            {
+                if (x < f.MinX || x > f.MaxX || z < f.MinZ || z > f.MaxZ) continue;
+                double h = f.Height(x, z);
+                if (h > bh)
+                {
+                    bh = h;
+                    best = f;
+                }
+            }
+            if (best != null) return new TownGround(bh, best.Type);
+
             if (Math.Abs(x) > EDGE || Math.Abs(z) > EDGE) return new TownGround(CURB, "grass");
 
             // on a road strip? The junction squares count as roads.
