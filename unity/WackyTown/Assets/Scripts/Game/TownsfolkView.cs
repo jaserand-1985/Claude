@@ -65,8 +65,9 @@ namespace WackyTown.Game
         }
 
         // Moves the townsfolk on by dt seconds (main.js caps the step at 0.1 s), then draws them for the camera. The cars that can
-        // bonk them are the traffic cars that are knocked loose, as main.js has them.
-        public void Frame(float dt, Camera camera, Vector3 focus, TrafficView traffic)
+        // bonk them are the cars on the streets (cars: the player's car and the cops, in the joyride), then the traffic cars that are
+        // knocked loose, in the order main.js has them.
+        public void Frame(float dt, Camera camera, Vector3 focus, TrafficView traffic, IList<IDanger> cars = null)
         {
             double px = focus.x, pz = -focus.z; // the game's frame has z minus Unity's
             if (!started)
@@ -76,6 +77,7 @@ namespace WackyTown.Game
             }
             double step = Math.Min(dt, 0.1);
             dangers.Clear();
+            if (cars != null) dangers.AddRange(cars);
             traffic.AddLooseCars(dangers);
             folk.Update(step, px, pz, dangers);
             folk.Events.Clear(); // eeks, bonks and flops are for the sound, which is not ported yet

@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using WackyTown.Driving;
+using WackyTown.Town;
+using WackyTown.Tracks;
+
+// A smoke run of TownGame (Driving/TownGame.cs) on the real town, with scripted keys. The player's car drives, bumps the traffic,
+// smashes the props, crashes, and collects points for the joyride. It is not a parity check, because there is no browser dump of
+// main.js's update to diff against. It catches the exceptions and the stalls the glue could hit, and it prints short summaries that are
+// the same on every run for the seed. Run it with --town-game.
+public static class TownGameCheck
+{
+    const uint Seed = 11;
+    const double Dt = 1.0 / 60.0;
+
+    // The view as the game sees it: it counts what it is told, and writes the banners and popups out.
+    sealed class View : ITownView
+    {
+        readonly TextWriter output;
+        public int Bigs, Popups, Toasts, Stuffed, Resets;
+
+        public View(TextWriter output)
+        {
+            this.output = output;
+        }
+
+        public void Big(string text, string tone)
+        {
+            Bigs++;
+            output.WriteLine("big " + text + " " + tone);
+        }
+
+        public void Popup(string text, string colour)
+        {
+            Popups++;
+            output.WriteLine("popup " + text);
+        }
+
+        public void Toast(string text)
+        {
+            Toasts++;
+            output.WriteLine("toast " + text);
+        }
+
+        public void Sparkle(double x, double y, double z, int n, string colour) { }
+        public void Coin() { }
+        public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
+        public void HideMarks() { }
+
+        public void ResetChase(Car car)
+        {
+            Resets++;
+        }
+
+        public void Stuffing(double x, double y, double z, double count, double size)
+        {
+            Stuffed++;
+        }
+    }
+
+    static string F(double v)
+    {
+        return v.ToString("F3", CultureInfo.InvariantCulture);
+    }
+
+    public static int Run(TextWriter output)
+    {
+        int a = Scenario(output, 1, 3600);  // scenario 1: a minute of gentle driving, with turns and tapped brakes
+        int b = Scenario(output, 2, 10800); // scenario 2: three minutes of full throttle, weaving, and handbrake drifts
+        return a != 0 ? a : b;
+    }
+
+    // The keys for a frame of a scenario, as DriveInput would read them.
+    static void Keys(int which, int frame, out bool gas, out bool brake, out bool left, out bool right, out bool handbrake)
+    {
+        if (which == 1)
+        {
+            int m = frame % 360;
+            gas = frame < 2400;
+            left = m < 60;
+            right = m >= 180 && m < 220;
+            brake = frame % 540 > 500;
+            handbrake = frame % 1200 > 1150;
+            return;
+        }
+        gas = true;
+        brake = false;
+        int w = frame % 420;
+        left = w < 200;
+        right = w >= 210;
+        handbrake = frame % 240 < 30;
+    }
+
+    static int Scenario(TextWriter output, int which, int frames)
+    {
+        output.WriteLine("scenario " + which);
+        var layout = new TownLayout();
+        var builder = new TownBuilder(layout, 7);
+        builder.Build();
+        var random = new SeededRandom(Seed);
+        var traffic = new Traffic(layout, builder, random.Next, 34);
+        var props = new Props(layout, builder.Props, random.Next);
+        var particles = new Particles(random.Next);
+        var store = new MemoryGameStore();
+        var view = new View(output);
+        var game = new TownGame(layout, builder, traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, view, random.Next);
+        game.StartJoyride();
+
+        int looseCarFrames = 0, copFrames = 0, wrecked = 0;
+        for (int frame = 0; frame < frames; frame++)
+        {
+            bool gas, brake, left, right, handbrake;
+            Keys(which, frame, out gas, out brake, out left, out right, out handbrake);
+            Car p = game.Player;
+            if (p == null)
+            {
+                output.WriteLine("ended early at frame " + frame);
+                return 1;
+            }
+            // Scenario 2 also forces the rare paths, so that the check runs them: a hard landing after a jump, a wave of heat that brings the
+            // cops out, a wreck, and a splash in the river. The game takes these as it would take the real events.
+            if (which == 2)
+            {
+                if (frame == 600) p.Events.Add(new CarEvent { T = "land", S = 20, Air = 1.5 });
+                if (frame == 900) game.CopsAddHeat(60);
+                if (frame == 1500) p.TakeHit(80);
+                if (frame == 2700) p.Events.Add(new CarEvent { T = "splash", S = 10 });
+            }
+            game.Frame(Dt, gas, brake, left, right, handbrake);
+            traffic.Update(Dt, game.Time, p.Pos.X, p.Pos.Z, true, game.StopFor);
+            props.Update(Dt, p.Pos.X, p.Pos.Z);
+            game.Finish(Dt);
+
+            foreach (TrafficCar t in traffic.Cars)
+            {
+                if (t.State == "loose") looseCarFrames++;
+            }
+            foreach (Car c in game.Cars)
+            {
+                if (c != game.Player) copFrames++;
+                if (c.WreckT > 0) wrecked++;
+            }
+            if (frame % 900 == 0)
+            {
+                int cops = 0;
+                foreach (Car c in game.CopCars()) cops++;
+                output.WriteLine("t " + F(game.Time) + " x " + F(p.Pos.X) + " z " + F(p.Pos.Z) + " heading " + F(p.Heading) +
+                                 " speed " + F(p.Speed) + " score " + F(game.Mode.Score) + " cops " + cops + " cars " + game.Cars.Count);
+            }
+        }
+
+        Car last = game.Player;
+        int found = 0;
+        foreach (int button in game.JoyrideButtons) found++;
+        output.WriteLine("end score " + F(game.Mode.Score) + " best " + F(game.Mode.Best) + " smashed " + game.Mode.Smashed +
+                         " buttons " + found + " loose car frames " + looseCarFrames + " cop frames " + copFrames +
+                         " wreck frames " + wrecked + " cars " + game.Cars.Count);
+        output.WriteLine("view bigs " + view.Bigs + " popups " + view.Popups + " toasts " + view.Toasts + " stuffing " + view.Stuffed +
+                         " resets " + view.Resets);
+        output.WriteLine("last speed " + F(last.Speed) + " finite " + last.Finite());
+        return 0;
+    }
+}

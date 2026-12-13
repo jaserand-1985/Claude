@@ -16,12 +16,17 @@ namespace WackyTown.Game
     //
     // The chunks, the countryside and the wheels use the fabric material. The pieces and the gondolas use a second copy of it,
     // with instancing and the PLUSH_TINT keyword, which reads each copy's colour from _PlushInstanceColour.
-    public sealed class TownView : MonoBehaviour
+    public sealed class TownView : MonoBehaviour, ITownView
     {
         // The camera the level of detail follows (the main camera when this is empty), and the focus that keeps its shadow area
         // near it (the camera when this is empty; for a joyride, the car).
         public Camera viewCamera;
         public Transform focus;
+
+        // Drives the joyride in the town: the player's car on the streets, with the traffic it bumps, the props it smashes, the cops and
+        // the golden buttons (TownGame). Off, the town is only drawn. The chase camera follows the car when it is set.
+        public bool joyride;
+        public ChaseCamera chase;
 
         // The high detail tier of tiers.js: full detail within lod0Radius metres of the camera, and the shadow span. The level of
         // detail uses 1.5 times the span, as main.js does.
@@ -71,6 +76,11 @@ namespace WackyTown.Game
         Action<PropInstance, IPropHit, double> smashProp;
         readonly System.Random propRandom = new System.Random();
         readonly List<TrafficCar> looseCars = new List<TrafficCar>();
+        TownLayout layout;          // the town's layout and its solids, for the cars that drive in it
+        TownBuilder solids;
+        TownGame game;              // the joyride's game, or null while the town is only drawn
+        Transform follow;           // what the chase camera follows: the player's car, placed each frame
+        readonly Dictionary<string, Mesh> carMeshes = new Dictionary<string, Mesh>(); // one plush model per kind of car
 
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
         readonly List<WheelView> wheels = new List<WheelView>();
@@ -126,6 +136,22 @@ namespace WackyTown.Game
             particles = new Particles(() => propRandom.NextDouble());
             propsView = new PropsView(props, particles, tinted);
             smashProp = (p, car, sp) => Props.Smash(particles, p, sp);
+            this.layout = layout;
+            solids = town;
+            if (joyride) StartJoyride();
+        }
+
+        // The joyride: the player's car on the streets, bound to the town's solids, with the chase camera on it and the mode started
+        // (TownGame.StartJoyride). The save file is the stunt race's, so the bank and the bests are shared between them.
+        void StartJoyride()
+        {
+            var store = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
+            game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, this,
+                                () => (double)UnityEngine.Random.value);
+            follow = new GameObject("Joyride follow").transform;
+            if (focus == null) focus = follow;
+            if (chase != null) chase.target = follow;
+            game.StartJoyride();
         }
 
         // Each chunk's mesh, its bounds for the level of detail, and whether its far-detail solids cast shadows.
@@ -232,15 +258,73 @@ namespace WackyTown.Game
         {
             Camera cam = viewCamera != null ? viewCamera : Camera.main;
             if (traffic == null || cam == null) return;
+            float dt = Time.deltaTime;
+            bool driving = game != null && game.Driving;
+            if (driving) DriveStep(dt);
+            else CollideProps(dt);
             Vector3 f = focus != null ? focus.position : cam.transform.position;
-            CollideProps(Time.deltaTime);
-            traffic.Frame(Time.deltaTime, cam, f);
-            if (people != null) people.Frame(Time.deltaTime, cam, f, traffic);
-            if (propsView != null) propsView.Frame(Time.deltaTime, cam);
+            traffic.Frame(dt, cam, f, driving ? game.StopFor : null);
+            if (people != null) people.Frame(dt, cam, f, traffic, driving ? game.CarDangers : null);
+            if (propsView != null) propsView.Frame(dt, cam);
+            if (driving) DriveTail(dt);
+        }
+
+        // The joyride's frame up to the traffic, in main.js's order (TownGame.Frame): the keys, the mode, the cops, and the physics with
+        // its collisions with the traffic and the props. Then the chase camera's target is placed on the player's car, which is where
+        // the traffic and the townsfolk see the focus.
+        void DriveStep(float dt)
+        {
+            DriveKeys k = DriveInput.Read();
+            game.Frame(Math.Min(dt, 0.1f), k.Gas, k.Brake, k.Left, k.Right, k.Handbrake);
+            Car car = game.Player;
+            if (car == null) return;
+            // The game's frame has z minus Unity's, so the car is at (x, y, -z). Its nose is at (sin heading, 0, -cos heading) in Unity,
+            // which is the forward of a turn of 180 degrees minus the heading about y.
+            follow.SetPositionAndRotation(new Vector3((float)car.Pos.X, (float)car.Pos.Y, (float)-car.Pos.Z),
+                                          Quaternion.Euler(0f, (float)(180 - car.Heading * 180 / Math.PI), 0f));
+        }
+
+        // The end of the joyride's frame, after the traffic, the townsfolk and the props have moved on (main.js's events(dt)): the cars'
+        // events, then the cars are drawn where they now are.
+        void DriveTail(float dt)
+        {
+            game.Finish(Math.Min(dt, 0.1f));
+            DrawCars();
+        }
+
+        // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
+        // group invisible), and each car is drawn with its pitch and roll, as the traffic is.
+        void DrawCars()
+        {
+            foreach (Car car in game.Cars)
+            {
+                if (car.WreckT > 0) continue;
+                Mesh mesh = CarMesh(car.Type);
+                if (mesh == null) continue;
+                double[] m = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, car.Pitch, car.Roll);
+                Graphics.DrawMesh(mesh, TownFrame.ToMatrix(m), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+            }
+        }
+
+        // The plush model of a kind of car, from the game's own geometry (CarModels), built once and in the town's frame. A kind with no
+        // model yet has no mesh, so its cars are not drawn.
+        Mesh CarMesh(string type)
+        {
+            Mesh mesh;
+            if (carMeshes.TryGetValue(type, out mesh)) return mesh;
+            mesh = null;
+            if (CarModels.IsPorted(type))
+            {
+                CarModels.Built built = CarModels.Build(type, CarModels.DefaultColour(type), true, true);
+                mesh = TownFrame.ToMesh(built.Body, "Car " + type);
+            }
+            carMeshes[type] = mesh;
+            return mesh;
         }
 
         // main.js update(): the physics runs in up to eight steps of at most 1/120 s, and each step collides the cars with the props
-        // (collide). Only the cars that have been knocked loose knock props over. The player's car is not in the town yet.
+        // (collide). Only the cars that have been knocked loose knock props over. While the joyride runs, TownGame does this itself,
+        // in its steps, for the loose traffic as well.
         void CollideProps(float dt)
         {
             if (props == null) return;
@@ -343,6 +427,39 @@ namespace WackyTown.Game
         }
 
         // Releases the meshes and materials, and clears the contact shadows so the other plush shows none.
+        // ITownView: the joyride's banners, popups and map marks. The HUD, the marks and the sounds are not ported yet, so for now the banners
+        // and popups go to the console, and the rest does nothing.
+        public void Big(string text, string tone)
+        {
+            Debug.Log("Joyride " + tone + ": " + text);
+        }
+
+        public void Popup(string text, string colour)
+        {
+            Debug.Log("Joyride: " + text);
+        }
+
+        public void Toast(string text)
+        {
+            Debug.Log("Joyride tip: " + text);
+        }
+
+        public void Sparkle(double x, double y, double z, int n, string colour) { }
+
+        public void Coin() { }
+
+        public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
+
+        public void HideMarks() { }
+
+        public void Stuffing(double x, double y, double z, double count, double size) { }
+
+        // The chase camera follows the player's car, which is the car that the joyride starts with, so the follow point is the target.
+        public void ResetChase(Car car)
+        {
+            if (chase != null && follow != null) chase.target = follow;
+        }
+
         void OnDestroy()
         {
             Shader.SetGlobalVector("_TownAoXform", Vector4.zero);
@@ -350,6 +467,8 @@ namespace WackyTown.Game
             Discard(plush);
             Discard(tinted);
             Discard(countryside);
+            foreach (Mesh mesh in carMeshes.Values) Discard(mesh);
+            if (follow != null) Discard(follow.gameObject);
             if (traffic != null) traffic.Release();
             if (people != null) people.Release();
             if (propsView != null) propsView.Release();

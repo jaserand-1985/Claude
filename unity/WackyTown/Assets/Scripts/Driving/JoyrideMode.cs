@@ -288,6 +288,9 @@ namespace WackyTown.Driving
             return o.ToArray();
         }
 
+        // How many golden buttons there are to find.
+        public static int ButtonCount { get { return ButtonSpots().Length; } }
+
         // modes.js BUTTON_SPOTS: x and z, and a height for some of them (the others sit 1.4 m above the ground)
         static double[][] ButtonSpots()
         {

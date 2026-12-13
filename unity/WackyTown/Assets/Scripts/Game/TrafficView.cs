@@ -52,6 +52,9 @@ namespace WackyTown.Game
         // How many cars there are, and how many are on the road now, for the tests.
         public int Count { get { return traffic.Cars.Count; } }
 
+        // The traffic itself, for the joyride's game (TownGame knocks the cars it bumps loose, and resets the traffic round the car).
+        public Traffic Traffic { get { return traffic; } }
+
         public int OnRoad
         {
             get
@@ -84,8 +87,9 @@ namespace WackyTown.Game
         }
 
         // Moves the traffic on by dt seconds (main.js caps the step at 0.1 s), then draws it for the camera. The spawns keep out of
-        // view and away from the focus, as traffic.js does.
-        public void Frame(float dt, Camera camera, Vector3 focus)
+        // view and away from the focus, as traffic.js does. dyn: the cars the traffic stops for (the player's car and the cops, in the
+        // joyride; see TownGame.StopFor). Without them, the traffic stops for nothing.
+        public void Frame(float dt, Camera camera, Vector3 focus, List<Body> dyn = null)
         {
             double px = focus.x, pz = -focus.z; // the game's frame has z minus Unity's
             Plane[] planes = GeometryUtility.CalculateFrustumPlanes(camera);
@@ -97,7 +101,7 @@ namespace WackyTown.Game
             }
             double step = Math.Min(dt, 0.1);
             clock += step;
-            traffic.Update(step, clock, px, pz, true, stopFor);
+            traffic.Update(step, clock, px, pz, true, dyn ?? stopFor);
             traffic.Events.Clear(); // honks, thuds and splashes are for the sound, which is not ported yet
             Draw(camera.transform.position);
         }

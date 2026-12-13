@@ -18,7 +18,8 @@ namespace WackyTown.Game
         public ChaseCamera chase;         // optional: the chase camera follows the player's car
         public bool logEvents = true;
 
-        const string SaveFileName = "wacky-town-save.txt";
+        // The save file the stunt race and the town share (the bank, the garage and the bests).
+        public const string SaveFileName = "wacky-town-save.txt";
 
         StuntRace race;
         readonly List<TrackCar> views = new List<TrackCar>();

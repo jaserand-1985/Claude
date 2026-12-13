@@ -55,6 +55,7 @@
     <Compile Include="PropsCheck.cs" />
     <Compile Include="PropModelsCheck.cs" />
     <Compile Include="JoyrideCheck.cs" />
+    <Compile Include="TownGameCheck.cs" />
   </ItemGroup>
 
 </Project>
