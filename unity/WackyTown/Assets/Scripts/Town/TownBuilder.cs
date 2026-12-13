@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WackyTown.Plush;
 using WackyTown.Tracks;
 
 namespace WackyTown.Town
@@ -83,6 +84,9 @@ namespace WackyTown.Town
         public readonly List<TownAnim> Anim = new List<TownAnim>();
         public TownSpawn PoliceSpawn;
 
+        // The chunks the geometry is sewn into (town.js's get), in the order they are first asked for.
+        public readonly TownChunks Chunks = new TownChunks();
+
         public TownBuilder(TownLayout layout, int seed = 7)
         {
             this.layout = layout;
@@ -105,6 +109,38 @@ namespace WackyTown.Town
             BuildRamps();
         }
 
+        // One stage of build(), by name: roads, cells, river, outskirts, signals or ramps. Build() runs them in that order. The
+        // geometry check runs them one at a time.
+        public void RunStage(string stage)
+        {
+            switch (stage)
+            {
+                case "roads":
+                    BuildRoads();
+                    break;
+                case "cells":
+                    for (int bi = 0; bi < TownLayout.N; bi++)
+                    {
+                        for (int bj = 0; bj < TownLayout.N; bj++) BuildCell(layout.Cell(bi, bj));
+                    }
+                    break;
+                case "river":
+                    BuildRiver();
+                    break;
+                case "outskirts":
+                    BuildOutskirts();
+                    break;
+                case "signals":
+                    BuildSignals();
+                    break;
+                case "ramps":
+                    BuildRamps();
+                    break;
+                default:
+                    throw new ArgumentException("No town stage called " + stage + ".");
+            }
+        }
+
         // the random numbers of one block: new RNG(seed * 977 + bi * 31 + bj * 7) in buildCell
         public SeededRandom CellRandom(TownCell c)
         {
@@ -113,18 +149,124 @@ namespace WackyTown.Town
 
         // ---------------------------------------------------------------- roads
 
-        // buildRoads: the junctions and the roads are geometry. A bridge also has a rail along each side of its deck.
+        // buildRoads: each junction is a flat pad (with a manhole in the busier ones), each road is a flat strip between two
+        // junctions, and each bridge is built by BuildBridge. The junctions come first, as in town.js.
         void BuildRoads()
         {
-            foreach (TownSegment s in layout.Segments)
+            foreach (TownNode n in layout.Nodes)
             {
-                if (!s.Bridge) continue;
-                double x = s.A.X, z0 = s.A.Z + HR, z1 = s.B.Z - HR;
-                foreach (int sx in new[] { -1, 1 })
+                DualBuilder pad = Chunks.Get(n.X, n.Z).Ground;
+                pad.Flat(new FlatOpts
                 {
-                    AddBox(x + sx * (HR + 0.4) - 0.35, z0, x + sx * (HR + 0.4) + 0.35, z1, 4, "rail");
+                    X0 = n.X - HR, Z0 = n.Z - HR, X1 = n.X + HR, Z1 = n.Z + HR, Y = 0, Seg = 12,
+                    Style = PlushStyle.Make("#5e5b66", FabKind.Cord, PatKind.None, null, SeamKind.None, 1.4),
+                });
+                // a big felt button "manhole" in busy junctions
+                if (n.Deg == 4 && (n.I + n.J) % 3 == 0)
+                {
+                    pad.Cyl(new CylOpts
+                    {
+                        R = 1.1, H = 0.06, RR = 0.03, N = 14,
+                        Style = PlushStyle.Make("#6e7184", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                        Cap = PlushStyle.Make("#6e7184", FabKind.Vinyl, PatKind.Dots, new double[] { 0.7, 0.12, 0, 0 }, SeamKind.None),
+                        M = PlushMath.TRS(n.X, 0.0, n.Z),
+                    });
                 }
             }
+            foreach (TownSegment s in layout.Segments)
+            {
+                TownNode a = s.A, b2 = s.B;
+                double cwA = a.Deg >= 3 ? 1 : 0, cwB = b2.Deg >= 3 ? 1 : 0;
+                double[] pp = { cwA, cwB, 1, a.Deg >= 3 || b2.Deg >= 3 ? 1 : 0 };
+                if (s.Bridge)
+                {
+                    BuildBridge(s);
+                    continue;
+                }
+                DualBuilder road = Chunks.Get((a.X + b2.X) / 2, (a.Z + b2.Z) / 2).Ground;
+                if (s.Axis == "x")
+                {
+                    road.Flat(new FlatOpts { X0 = a.X + HR, Z0 = a.Z - HR, X1 = b2.X - HR, Z1 = a.Z + HR, Y = 0, Seg = 16, AlongZ = false, FlipAcross = true, Style = AsphaltStyle(pp) });
+                }
+                else
+                {
+                    road.Flat(new FlatOpts { X0 = a.X - HR, Z0 = a.Z + HR, X1 = a.X + HR, Z1 = b2.Z - HR, Y = 0, Seg = 16, AlongZ = true, FlipAcross = true, Style = AsphaltStyle(pp) });
+                }
+            }
+        }
+
+        // town.js's asphalt(pp): the road's cord, with the parameters of its markings
+        static PlushStyle AsphaltStyle(double[] pp)
+        {
+            return PlushStyle.Make("#5e5b66", FabKind.Cord, PatKind.Road, pp, SeamKind.None, 1.4);
+        }
+
+        // buildBridge: the deck's road is a strip of 12 quads along the bridge, its markings running with it. Then the deck, a rail
+        // along each side and two piers in the water. The rails are also colliders, placed here as town.js places them.
+        void BuildBridge(TownSegment s)
+        {
+            const int segN = 12;
+            double x = s.A.X, z0 = s.A.Z + HR, z1 = s.B.Z - HR, L = z1 - z0, H = 2.6;
+            TownChunk chunk = Chunks.Get(x, (z0 + z1) / 2);
+            DualBuilder B = chunk.Ground;
+            DualBuilder S = chunk.Solid;
+            PlushStyle road = PlushStyle.Make("#5e5b66", FabKind.Cord, PatKind.Road, new double[] { 0, 0, 2, 0 }, SeamKind.None, 1.4);
+            PlushStyle deck = PlushStyle.Make("#c98b5e", FabKind.Cord, PatKind.None, null, SeamKind.Stitched);
+            PlushStyle rail = PlushStyle.Make("#f2c14e", FabKind.Felt, PatKind.None, null, SeamKind.Stitched);
+            for (int k = 0; k < segN; k++)
+            {
+                double za = z0 + (L * k) / segN, zb = z0 + (L * (k + 1)) / segN;
+                double ha = BridgeHeight(z0, L, H, za), hb = BridgeHeight(z0, L, H, zb);
+                B.Quad(new QuadOpts
+                {
+                    Pts = new double[][]
+                    {
+                        new double[] { x + HR, ha + 0.02, za }, new double[] { x - HR, ha + 0.02, za },
+                        new double[] { x - HR, hb + 0.02, zb }, new double[] { x + HR, hb + 0.02, zb },
+                    },
+                    St = new double[][]
+                    {
+                        new double[] { za - z0, 0 }, new double[] { za - z0, TownLayout.ROAD },
+                        new double[] { zb - z0, TownLayout.ROAD }, new double[] { zb - z0, 0 },
+                    },
+                    Panel = new double[] { L, TownLayout.ROAD }, Style = road, N = new double[] { 0, 1, 0 },
+                });
+                double zm = (za + zb) / 2, hm = (ha + hb) / 2, pitch = Math.Atan2(hb - ha, zb - za);
+                S.Box(new BoxOpts
+                {
+                    W = TownLayout.ROAD + 1.4, H = 0.9, D = (zb - za) + 0.25, R = 0.3, Puff = 0, Seg = 4, Style = deck,
+                    M = PlushMath.TRS(x, hm - 0.57, zm, 0, -pitch), Bottom = true,
+                });
+                foreach (int sx in new[] { -1, 1 })
+                {
+                    S.Box(new BoxOpts
+                    {
+                        W = 0.55, H = 1.0, D = (zb - za) + 0.1, R = 0.22, Puff = 0.08, Seg = 3, Style = rail,
+                        M = PlushMath.TRS(x + sx * (HR + 0.4), hm + 0.5, zm, 0, -pitch),
+                    });
+                }
+            }
+            foreach (double zz in new[] { z0 + L * 0.3, z0 + L * 0.7 })
+            {
+                S.Cyl(new CylOpts
+                {
+                    R = 1.6, H = 5, RR = 0.5, N = 14,
+                    Style = PlushStyle.Make("#9aa4c6", FabKind.Knit, PatKind.None, null, SeamKind.Crease),
+                    M = PlushMath.TRS(x, TownLayout.WaterY + 1.2, zz),
+                });
+            }
+            foreach (int sx in new[] { -1, 1 })
+            {
+                AddBox(x + sx * (HR + 0.4) - 0.35, z0, x + sx * (HR + 0.4) + 0.35, z1, 4, "rail");
+            }
+        }
+
+        // buildBridge's deck height at z: a hump of 2.6 m, sin(pi * t) for t in 0..1 along the bridge
+        static double BridgeHeight(double z0, double L, double H, double z)
+        {
+            double t = (z - z0) / L;
+            t = t < 0 ? 0 : (t > 1 ? 1 : t);
+            return H * Math.Sin(Math.PI * t);
         }
 
         // ---------------------------------------------------------------- blocks

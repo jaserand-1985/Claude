@@ -66,6 +66,15 @@ if (args.Length == 1 && args[0] == "--primitives")
     return PrimitivesCheck.Run(Console.Out);
 }
 
+// --town-geometry <stage>... prints a digest of the town's chunk geometry (TownGeometryCheck.cs) for diff against
+// tools/town/dump_town_geometry_js.mjs. It needs no data files, so it is handled before they are read.
+if (args.Length >= 1 && args[0] == "--town-geometry")
+{
+    var stages = new string[args.Length - 1];
+    Array.Copy(args, 1, stages, 0, stages.Length);
+    return TownGeometryCheck.Run(stages, Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

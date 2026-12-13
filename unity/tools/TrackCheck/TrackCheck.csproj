@@ -43,6 +43,7 @@
     <Compile Include="RaceCheck.cs" />
     <Compile Include="GarageCheck.cs" />
     <Compile Include="PrimitivesCheck.cs" />
+    <Compile Include="TownGeometryCheck.cs" />
   </ItemGroup>
 
 </Project>
