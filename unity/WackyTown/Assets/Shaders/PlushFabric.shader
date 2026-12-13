@@ -26,6 +26,7 @@ Shader "WackyTown/Plush Fabric"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_instancing
             #pragma shader_feature_local PLUSH_TINT
+            #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -124,6 +125,7 @@ Shader "WackyTown/Plush Fabric"
                 nointerpolation float2 pan : TEXCOORD3;
                 nointerpolation float4 fab : TEXCOORD4;
                 nointerpolation float4 pat : TEXCOORD5;
+                float fogFactor : TEXCOORD6;     // the fog's amount at this vertex, as the scene's fog (render.js's scene.fog) gives it
             };
 
             Varyings vert(Attributes IN)
@@ -133,6 +135,7 @@ Shader "WackyTown/Plush Fabric"
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
                 VertexNormalInputs normals = GetVertexNormalInputs(IN.normalOS);
                 OUT.positionCS = positions.positionCS;
+                OUT.fogFactor = ComputeFogFactor(positions.positionCS.z);
                 OUT.positionWS = positions.positionWS;
                 OUT.normalWS = normals.normalWS;
                 OUT.colour = IN.colorOS;
@@ -564,7 +567,8 @@ Shader "WackyTown/Plush Fabric"
                 float fresnel = pow(1.0 - saturate(dot(bumped, V)), lerp(2.0, 5.0, sheenRough));
                 float3 sheenTerm = sheen * fresnel * (sky * ao + sunLight * 0.5);
 
-                return half4(diffuse + specular + sheenTerm + emis, 1.0);
+                // the fog goes over the lit colour, as three.js's fog does over a lit material
+                return MixFog(half4(diffuse + specular + sheenTerm + emis, 1.0), IN.fogFactor);
             }
             ENDHLSL
         }

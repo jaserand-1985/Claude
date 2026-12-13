@@ -16,6 +16,7 @@ Shader "WackyTown/Plush Vertex Colour"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -33,6 +34,7 @@ Shader "WackyTown/Plush Vertex Colour"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float4 colour : COLOR0;
+                float fogFactor : TEXCOORD2;
             };
 
             Varyings vert(Attributes IN)
@@ -41,6 +43,7 @@ Shader "WackyTown/Plush Vertex Colour"
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
                 VertexNormalInputs normals = GetVertexNormalInputs(IN.normalOS);
                 OUT.positionCS = positions.positionCS;
+                OUT.fogFactor = ComputeFogFactor(positions.positionCS.z);
                 OUT.positionWS = positions.positionWS;
                 OUT.normalWS = normals.normalWS;
                 OUT.colour = IN.colorOS;
@@ -53,7 +56,7 @@ Shader "WackyTown/Plush Vertex Colour"
                 Light mainLight = GetMainLight();
                 float wrap = saturate((dot(n, mainLight.direction) + 0.3) / 1.3);
                 float3 light = mainLight.color * (wrap * mainLight.distanceAttenuation) + float3(0.28, 0.28, 0.31);
-                return half4(IN.colour.rgb * light, 1);
+                return MixFog(half4(IN.colour.rgb * light, 1), IN.fogFactor);
             }
             ENDHLSL
         }
