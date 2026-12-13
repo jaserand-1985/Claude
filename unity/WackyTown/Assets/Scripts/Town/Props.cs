@@ -104,6 +104,14 @@ namespace WackyTown.Town
             }
         }
 
+        // props.js's hash.query, for a Sprinkle Blast: the props in the box from (minX, minZ) to (maxX, maxZ), found into the list, which is
+        // cleared first. The blast then shoves each one that stands.
+        public void Near(double minX, double minZ, double maxX, double maxZ, List<PropInstance> found)
+        {
+            found.Clear();
+            hash.Query(minX, minZ, maxX, maxZ, found);
+        }
+
         // props.js launch(p, car, sp): the prop is knocked off its feet and flies on with the car's speed, and a random spin. The car
         // loses a little speed, and its squash gets a knock.
         public void Launch(PropInstance p, IPropHit car, double sp)

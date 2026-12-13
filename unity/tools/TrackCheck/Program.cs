@@ -101,6 +101,12 @@ if (args.Length == 1 && args[0] == "--town-game")
     return TownGameCheck.Run(Console.Out);
 }
 
+// --town-game-abilities runs the same game with the Sprinkle Blast, and presses Q on a timer (TownGameCheck.RunAbilities). A smoke run only.
+if (args.Length == 1 && args[0] == "--town-game-abilities")
+{
+    return TownGameCheck.RunAbilities(Console.Out);
+}
+
 // --minimap prints the minimap's base picture and its frames (MinimapCheck.cs, Town/Minimap.cs) for diff against
 // tools/town/dump_minimap_js.mjs, which prints the same canvas paints from minimap.js. It needs no data files, so it is handled before they are read.
 if (args.Length == 1 && args[0] == "--minimap")

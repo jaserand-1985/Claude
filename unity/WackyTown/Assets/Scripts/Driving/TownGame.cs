@@ -26,7 +26,7 @@ namespace WackyTown.Driving
     // from), and then the cars' events are taken: hits, landings, wrecks and splashes, and the sinking and wreck timers count down.
     //
     // Not ported yet, and left out on purpose: the sounds, the sparkles and the scraps of a smash, the chase camera's shakes, the
-    // specials, the townsfolk's bonks (the mode's onBonk), and the bumps between loose traffic and other traffic.
+    // townsfolk's bonks (the mode's onBonk), the bumps between loose traffic and other traffic, and the stars of a Sprinkle Blast.
     public sealed class TownGame : IJoyrideGame, ICopsHost
     {
         public const string CarType = "jumper";  // the car the player drives (main.js's settings.car; the garage's choice is not ported)
@@ -280,6 +280,133 @@ namespace WackyTown.Driving
             if (mode != null) mode.OnSmash(prop, hit as Car);
         }
 
+        // main.js's 'ability' action (the Q or N key): the player's special goes off if it can, while the game runs and the input is on.
+        // The click that main.js makes when a special cannot go off is not ported.
+        public void PressAbility()
+        {
+            if (player == null || !inputEnabled) return;
+            player.UseAbility();
+        }
+
+        // main.js abilityFx: what a special does on the streets. A jump puffs its stuffing, and a nitro or a super grip pops up its word for
+        // the player. The Sprinkle Blast shoves everything near it, harder the fuller the special was. The chase camera's bumps are not ported
+        // yet, and neither is the colour of the jump's stuffing (ITownView.Stuffing has none).
+        void AbilityFx(Car c, CarEvent e, bool me)
+        {
+            if (e.Kind == "jump")
+            {
+                view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 8, 0.7);
+            }
+            else if (e.Kind == "nitro")
+            {
+                if (me) view.Popup("NITRO!", "#ff8a3d");
+            }
+            else if (e.Kind == "grip")
+            {
+                view.Sparkle(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 16, "#90be6d");
+                if (me) view.Popup("SUPER GRIP!", "#90be6d");
+            }
+            else if (e.Kind == "shock")
+            {
+                double p = Math.Max(e.P, 0.3);
+                Blast(c, 17 * e.K * p, 24 * e.K * p);
+            }
+        }
+
+        // main.js blast(src, r, power), the Sprinkle Blast: everything within r of the car is shoved away from it, harder the nearer it is.
+        // The cars, the traffic and the props are shoved here. Not ported yet: the stars, the townsfolk's bonks and the chase camera's bump.
+        void Blast(Car src, double r, double power)
+        {
+            double x = src.Pos.X, z = src.Pos.Z;
+            view.Stuffing(x, src.Pos.Y + 1, z, 16, 1.4);
+            for (int i = 0; i < cars.Count; i++)
+            {
+                Car c = cars[i];
+                if (c == src || c.SinkT > 0 || c.WreckT > 0) continue;
+                double ux, uz;
+                double f = BlastShove(x, z, r, power, c.Pos.X, c.Pos.Z, c.Mass, out ux, out uz);
+                if (f < 0) continue;
+                c.Vel.X += ux * f;
+                c.Vel.Z += uz * f;
+                c.YawRate += (random() - 0.5) * f * 0.5;
+                if (f > 0)
+                {
+                    c.OnGround = false;
+                    c.Vy = Math.Min(9, 2 + f * 0.3);
+                    c.Air = 0;
+                    c.LastHitBy = src;
+                    c.LastHitAt = time;
+                    c.TakeHit(f * 0.9, 0.8);
+                }
+            }
+            for (int i = 0; i < traffic.Cars.Count; i++)
+            {
+                TrafficCar t = traffic.Cars[i];
+                if (t.State == "off") continue;
+                string was = t.State;
+                double ux, uz;
+                double f = BlastShove(x, z, r, power, t.Pos.X, t.Pos.Z, t.Mass, out ux, out uz);
+                if (f < 0) continue;
+                t.Vel.X += ux * f;
+                t.Vel.Z += uz * f;
+                t.YawRate += (random() - 0.5) * f * 0.5;
+                if (f > 0)
+                {
+                    traffic.Knock(t);
+                    if (was == "drive" && mode != null) mode.OnKnock(src);
+                }
+            }
+            var near = new List<PropInstance>();
+            props.Near(x - r, z - r, x + r, z + r, near);
+            foreach (PropInstance p in near)
+            {
+                if (p.State != 0) continue;
+                double dx = p.X - x, dz = p.Z - z, d = Mathx.Hypot2(dx, dz);
+                if (d > r) continue;
+                double unit = d == 0 ? 1 : d; // main.js's (d || 1)
+                double v = power * (1 - d / r) * 0.8 + 6;
+                props.Launch(p, new BlastHit((dx / unit) * v, (dz / unit) * v), v);
+                Smash(p, src, v);
+            }
+        }
+
+        // main.js push(o, mass), for a thing at (ox, oz): the shove the blast at (x, z) gives it. The shove falls to nothing at the edge of the
+        // blast, and the mass cuts it. It returns -1 if the thing is out of reach or right at the middle; otherwise the shove, with (ux, uz) the
+        // way it goes, away from the blast.
+        static double BlastShove(double x, double z, double r, double power, double ox, double oz, double mass, out double ux, out double uz)
+        {
+            double dx = ox - x, dz = oz - z, d = Mathx.Hypot2(dx, dz);
+            ux = 0;
+            uz = 0;
+            if (d > r || d < 0.01) return -1;
+            ux = dx / d;
+            uz = dz / d;
+            return power * (1 - d / r) / Math.Max(0.6, mass);
+        }
+
+        // The shove a Sprinkle Blast gives a prop: main.js's plain object, with the velocity it flies with and a mass of 99. It is not a car, so
+        // slowing a car and squashing it do nothing here.
+        sealed class BlastHit : IPropHit
+        {
+            readonly double velX, velZ;
+
+            public BlastHit(double velX, double velZ)
+            {
+                this.velX = velX;
+                this.velZ = velZ;
+            }
+
+            public double Radius { get { return 0; } }
+            public double Mass { get { return 99; } }
+            public double Height { get { return 0; } }
+            public double VelX { get { return velX; } }
+            public double VelZ { get { return velZ; } }
+            public double[] Circles() { return new double[0]; }
+            public void Nudge(double dx, double dz) { }
+            public void Slow(double factor) { }
+            public void AddSquash(double dv) { }
+        }
+
         // vehicles.js's collideCars for a car and a traffic car: the closest pair of circles that overlap is pushed apart in proportion to
         // the masses, and the two bounce along the normal. Returns the impulse, or 0 if they did not meet or were already parting.
         double CollideWithTraffic(Car a, TrafficCar b)
@@ -400,6 +527,10 @@ namespace WackyTown.Driving
                     else if (e.T == "wreck")
                     {
                         Wrecked(c, me);
+                    }
+                    else if (e.T == "ability")
+                    {
+                        AbilityFx(c, e, me);
                     }
                     else if (e.T == "splash")
                     {

@@ -11,8 +11,8 @@ namespace WackyTown.Game
     // meter under the score, up to four popups on the right that go after 1.5 s, the banner in the middle for 1.8 s, and the toast
     // at the bottom for 3.2 s. The text is TextMeshPro, as the project's UI guidance asks. Nothing on it is interactive.
     //
-    // The minimap is MinimapView, in the bottom left corner. Not ported yet: the damage bar and the specials' bar (ui.js damageHud and
-    // abilityHud), and the garage.
+    // The minimap is MinimapView, in the bottom left corner. The damage bar and the specials' bar (ui.js damageHud and abilityHud) sit at
+    // the bottom centre. Not ported yet: the garage.
     public sealed class JoyrideHud
     {
         const float PopupLife = 1.5f;
@@ -37,6 +37,8 @@ namespace WackyTown.Game
         float bigLeft, toastLeft, blink;
         bool dmgLow;
         readonly UnityEngine.UI.Image dmgBack, dmgFill;
+        readonly UnityEngine.UI.Image abilBack, abilFill;
+        readonly TMPro.TextMeshProUGUI abilLabel;
 
         public JoyrideHud()
         {
@@ -83,6 +85,18 @@ namespace WackyTown.Game
                                                    Vector2.zero, new Vector2(200f, 34f), 22, TMPro.TextAlignmentOptions.Center);
             label.text = "Stuffing";
             dmgBack.gameObject.SetActive(false);
+
+            // the specials' bar: a long pill under the damage bar, filled as the special charges (ui.js abilityHud and #abil)
+            abilBack = MakeBar(top, "Ability back", new Color(0.165f, 0.176f, 0.263f, 0.35f), new Vector2(260f, 54f));
+            abilBack.rectTransform.anchorMin = abilBack.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            abilBack.rectTransform.pivot = new Vector2(0.5f, 0f);
+            abilBack.rectTransform.anchoredPosition = new Vector2(0f, 130f);
+            abilFill = MakeBar(abilBack.transform, "Ability fill", new Color(0.949f, 0.757f, 0.306f, 1f), Vector2.zero);
+            abilFill.rectTransform.anchorMin = new Vector2(0f, 0f);
+            abilFill.rectTransform.anchorMax = new Vector2(0f, 1f);
+            abilLabel = MakeText(abilBack.transform, "Ability label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                                 Vector2.zero, new Vector2(260f, 54f), 31, TMPro.TextAlignmentOptions.Center);
+            abilBack.gameObject.SetActive(false);
         }
 
         // ui.js big(text, kind): the banner in the middle. The bad tone is red, and the others are the joyride's yellow.
@@ -150,6 +164,35 @@ namespace WackyTown.Game
             if (!dmgLow)
             {
                 dmgFill.color = left <= 60 ? new Color(0.949f, 0.757f, 0.306f, 1f) : new Color(0.561f, 0.839f, 0.706f, 1f);
+            }
+        }
+
+        // ui.js abilityHud: the special's bar, shown for a car that has one. It fills as the special charges, goes green once it is full and
+        // ready, and orange while it is going off. The label is the desktop's: the key (Q) and the special's short name.
+        public void Ability(Car car)
+        {
+            CarAbility a = car != null ? car.Abil : null;
+            abilBack.gameObject.SetActive(a != null);
+            if (a == null) return;
+            bool live = a.Active > 0, ready = !live && a.Charge >= 1;
+            double fill = live ? 1 : System.Math.Min(1, System.Math.Max(0, a.Charge));
+            abilFill.rectTransform.anchorMax = new Vector2((float)fill, 1f);
+            abilFill.color = live ? new Color(1f, 0.541f, 0.239f, 1f)
+                : ready ? new Color(0.561f, 0.839f, 0.706f, 1f)
+                : new Color(0.949f, 0.757f, 0.306f, 1f);
+            abilLabel.text = "Q · " + ShortName(a.Kind);
+        }
+
+        // vehicles.js ABILITIES' short names, as the bar shows them.
+        static string ShortName(string kind)
+        {
+            switch (kind)
+            {
+                case "jump": return "Jump";
+                case "nitro": return "Nitro";
+                case "grip": return "Grip";
+                case "shock": return "Blast";
+                default: return kind;
             }
         }
 

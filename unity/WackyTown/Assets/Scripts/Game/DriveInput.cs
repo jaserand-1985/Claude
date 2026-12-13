@@ -6,10 +6,12 @@ using UnityEngine;
 namespace WackyTown.Game
 {
     // The keys the stunt driving uses, as input.js reads them: the arrow keys or WASD drive, and Space or Shift is the
-    // handbrake. Works with the new Input System and with the old Input Manager, whichever the project has switched on.
+    // handbrake. Q or N is the special, which counts once per press (input.js's 'ability' action). Works with the new Input
+    // System and with the old Input Manager, whichever the project has switched on.
     public struct DriveKeys
     {
         public bool Gas, Brake, Left, Right, Handbrake;
+        public bool Ability;  // pressed this frame, not held
     }
 
     public static class DriveInput
@@ -26,6 +28,7 @@ namespace WackyTown.Game
                 k.Left = kb.leftArrowKey.isPressed || kb.aKey.isPressed;
                 k.Right = kb.rightArrowKey.isPressed || kb.dKey.isPressed;
                 k.Handbrake = kb.spaceKey.isPressed || kb.leftShiftKey.isPressed;
+                k.Ability = kb.qKey.wasPressedThisFrame || kb.nKey.wasPressedThisFrame;
             }
 #else
             k.Gas = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W);
@@ -33,6 +36,7 @@ namespace WackyTown.Game
             k.Left = Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A);
             k.Right = Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D);
             k.Handbrake = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
+            k.Ability = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.N);
 #endif
             return k;
         }

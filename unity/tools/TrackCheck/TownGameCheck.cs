@@ -72,10 +72,18 @@ public static class TownGameCheck
         return a != 0 ? a : b;
     }
 
+    // --town-game-abilities: a smoke run of the specials. The player's car has the Sprinkle Blast (the jumper's own is the jump), and it
+    // presses Q every 12 s while it drives gently. Each blast shoves the cars, the traffic and the props near it. Nothing here is a parity
+    // check: main.js's glue has no browser dump. It catches the exceptions and the bad numbers the glue could hit.
+    public static int RunAbilities(TextWriter output)
+    {
+        return Scenario(output, 3, 5400);
+    }
+
     // The keys for a frame of a scenario, as DriveInput would read them.
     static void Keys(int which, int frame, out bool gas, out bool brake, out bool left, out bool right, out bool handbrake)
     {
-        if (which == 1)
+        if (which == 1 || which == 3)
         {
             int m = frame % 360;
             gas = frame < 2400;
@@ -107,6 +115,7 @@ public static class TownGameCheck
         var view = new View(output);
         var game = new TownGame(layout, builder, traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, view, random.Next);
         game.StartJoyride();
+        if (which == 3) game.Player.Abil.Kind = "shock"; // the Sprinkle Blast, so that the presses shove things
 
         int looseCarFrames = 0, copFrames = 0, wrecked = 0;
         for (int frame = 0; frame < frames; frame++)
@@ -127,6 +136,14 @@ public static class TownGameCheck
                 if (frame == 900) game.CopsAddHeat(60);
                 if (frame == 1500) p.TakeHit(80);
                 if (frame == 2700) p.Events.Add(new CarEvent { T = "splash", S = 10 });
+            }
+            // Scenario 3 presses Q every 12 s, as a player would. The special charges in 11 s, so each press goes off.
+            if (which == 3 && frame % 720 == 60)
+            {
+                double before = p.Abil.Charge;
+                game.PressAbility();
+                output.WriteLine("press t " + F(game.Time) + " went " + (p.Abil.Charge < before ? "yes" : "no") +
+                                 " flying " + props.Flying.Count);
             }
             game.Frame(Dt, gas, brake, left, right, handbrake);
             traffic.Update(Dt, game.Time, p.Pos.X, p.Pos.Z, true, game.StopFor);
@@ -160,6 +177,22 @@ public static class TownGameCheck
         output.WriteLine("view bigs " + view.Bigs + " popups " + view.Popups + " toasts " + view.Toasts + " stuffing " + view.Stuffed +
                          " resets " + view.Resets);
         output.WriteLine("last speed " + F(last.Speed) + " finite " + last.Finite());
+        if (which == 3)
+        {
+            int wrecks = 0, sunk = 0;
+            foreach (Car c in game.Cars)
+            {
+                if (!c.Finite())
+                {
+                    output.WriteLine("car not finite");
+                    return 1;
+                }
+                if (c.WreckT > 0) wrecks++;
+                if (c.SinkT > 0) sunk++;
+            }
+            output.WriteLine("abilities end wrecked " + wrecks + " sunk " + sunk + " flying props " + props.Flying.Count +
+                             " cars " + game.Cars.Count);
+        }
         return 0;
     }
 }

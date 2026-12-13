@@ -279,6 +279,7 @@ namespace WackyTown.Game
         void DriveStep(float dt)
         {
             DriveKeys k = DriveInput.Read();
+            if (k.Ability) game.PressAbility();
             game.Frame(Math.Min(dt, 0.1f), k.Gas, k.Brake, k.Left, k.Right, k.Handbrake);
             Car car = game.Player;
             if (car == null) return;
@@ -297,6 +298,7 @@ namespace WackyTown.Game
             if (hud != null) hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
             if (hud != null) hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
             if (hud != null) hud.Damage(game.Player);
+            if (hud != null) hud.Ability(game.Player);
         }
 
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
