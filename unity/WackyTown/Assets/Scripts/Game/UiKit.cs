@@ -119,6 +119,9 @@ namespace WackyTown.Game
             return scroll;
         }
 
+        // The click that every button makes (ui.js's sfx.click): the view sets it, once it has the sound.
+        public static Action ButtonSound;
+
         // A stitched button in the middle of the parent: a coloured plate with a label, which runs onClick when it is clicked.
         public static Button MakeButton(Transform parent, string name, Vector2 position, Vector2 size, Color colour, Color labelColour,
                                         string label, int fontSize, Action onClick)
@@ -134,7 +137,7 @@ namespace WackyTown.Game
             // The plate's colour is set in code (the tabs, the swatches, the chosen car), and Unity's colour tint would replace it after a tap or
             // a hover, so the tint is off.
             button.transition = Selectable.Transition.None;
-            button.onClick.AddListener(() => { if (onClick != null) onClick(); });
+            button.onClick.AddListener(() => { if (ButtonSound != null) ButtonSound(); if (onClick != null) onClick(); });
             MakeText(go.transform, name + " label", middle, Vector2.zero, size, fontSize, TMPro.TextAlignmentOptions.Center, labelColour).text = label;
             return button;
         }

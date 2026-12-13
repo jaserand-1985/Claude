@@ -6,8 +6,7 @@ namespace WackyTown.Game
     // The Settings screen's six choices (index.html's #settings, and the settings main.js keeps with its DEFAULTS). Each is kept as text in
     // PlayerPrefs under "wt." and its key. A value that is not one of the choices reads as the default.
     //
-    // Only the speed's units act so far. The graphics, steering, time of day, sound and music are saved here for when those parts of the
-    // game are ported.
+    // The units, the graphics, the time of day, the sound and the music act. Steering is saved here for when it is ported.
     public static class GameSettings
     {
         public const string Quality = "quality";   // graphics: auto, high, medium or low

@@ -178,6 +178,7 @@ namespace WackyTown.Game
             sound = GetComponent<SfxPlayer>();
             if (sound == null) sound = gameObject.AddComponent<SfxPlayer>();
             townSound = sound != null ? new SfxTownSound(sound) : null;
+            UiKit.ButtonSound = () => { if (townSound != null) townSound.Click(); };
             traffic.Splashed = (x, z) =>
             {
                 particles.Splash(x, -1.3, z, 24, 1);
@@ -300,7 +301,9 @@ namespace WackyTown.Game
             stunt.Store = gameStore;
             stunt.chase = chase;
             stunt.OnEvent = OnStuntEvent;
+            stunt.OnPlayerCarEvents = StuntCarSounds;
             stunt.OnResult = ShowResults;
+            if (sound != null) sound.Do(s => s.MusicVolume(0.16)); // main.js startMode: a stunt race's music, as a town race's
             stuntBegun = false;
             SetChase(true);
         }
@@ -328,6 +331,9 @@ namespace WackyTown.Game
             focus = stunt.PlayerView.transform;
             float step = paused ? 0f : dt;
             hud.Tick(step);
+            DriveKeys keys = DriveInput.Read(); // the horn is read here: the stunt race's controller reads the car's other keys
+            if (keys.Horn && !paused && !resultsShown && race.Player.Car != null) townSound?.Horn(race.Player.Car.Type); // main.js: the horn, while it plays
+            UpdateSound(step, paused ? null : race.Player.Car, 0); // the stunt race's engine, as the town's
             if (!resultsShown)
             {
                 Car player = race.Player.Car;
@@ -336,6 +342,46 @@ namespace WackyTown.Game
                 hud.Ability(player);
             }
             raceMarks.Frame(RaceMarks.OfStunt(race, stuntGates, stuntStart), step, race.Time, cam.x, -cam.z);
+        }
+
+        // main.js wrecked, for a stunt race: the player's car is heard in full, and a rival's wreck from the focus, within 70 m of it.
+        void StuntWreckSound(RaceEvent e)
+        {
+            if (townSound == null) return;
+            bool me = e.Racer == 0;
+            double near = Mathx.Clamp(1 - DistanceToListener(e.At.X, e.At.Z) / 70, 0, 1);
+            if (me || near > 0) townSound.Wreck(me ? 1 : near);
+        }
+
+        // main.js crash between two cars, for a stunt race: the knock is heard from the focus (the player's car), within 80 m of it, and a knock
+        // the player is in is heard in full. The voice is the kind of the first car, unless the player is in the knock.
+        void StuntCrashSound(RaceEvent e)
+        {
+            if (townSound == null || stunt == null || stunt.Race == null) return;
+            bool me = e.Racer == 0 || e.Other == 0;
+            double d = DistanceToListener(e.At.X, e.At.Z);
+            if (d >= 80) return;
+            townSound.Hit(stunt.Race.Racers[me ? 0 : e.Racer].Car.Type, e.Impulse * (me ? 1 : 0.6) * Mathx.Clamp(1 - d / 80, 0.2, 1));
+        }
+
+        // main.js's car events, for the player's car in a stunt race: its hits, landings, seams, splashes and speed pads, with the pad's
+        // BOOST! popup. Its wrecks are the race's Wreck events, which StuntWreckSound hears.
+        void StuntCarSounds(List<CarEvent> events)
+        {
+            if (stunt == null || stunt.Race == null) return;
+            string type = stunt.Race.Player.Car.Type;
+            foreach (CarEvent e in events)
+            {
+                if (e.T == "hit") townSound?.Hit(type, e.S);
+                else if (e.T == "land" && e.S > 4) townSound?.Land(type, e.S);
+                else if (e.T == "rip") townSound?.Rip(1);
+                else if (e.T == "splash") townSound?.Splash();
+                else if (e.T == "pad")
+                {
+                    townSound?.Ability("nitro", 0.5);
+                    if (hud != null) hud.Popup("BOOST!", "#ffd23f"); // main.js: the speed pad's popup, for the player's car
+                }
+            }
         }
 
         // The banners and the popups of a stunt race's events, as modes.js shows them: the countdown, the start, the checkpoints, the finish,
@@ -347,24 +393,42 @@ namespace WackyTown.Game
             {
                 case RaceEventKind.Count:
                     hud.Big(e.Number.ToString(), "count");
+                    if (townSound != null) townSound.Beep(false);
                     break;
                 case RaceEventKind.Go:
                     hud.Big("GO!", "go");
+                    if (townSound != null) townSound.Beep(true);
                     break;
                 case RaceEventKind.Checkpoint:
-                    if (e.Racer == 0 && e.Text != null) hud.Big(e.Text, "cp");
+                    if (e.Racer == 0 && e.Text != null)
+                    {
+                        if (townSound != null) townSound.Chime();
+                        hud.Big(e.Text, "cp");
+                    }
                     break;
                 case RaceEventKind.Finish:
                     if (e.Text != null) hud.Big(e.Text, e.Won ? "go" : "cp");
+                    if (townSound != null) townSound.Fanfare(e.Won);
                     break;
                 case RaceEventKind.TimesUp:
                     hud.Big("Time's up!", "bad");
+                    if (townSound != null) townSound.Fail();
                     break;
                 case RaceEventKind.Off:
-                    if (e.Racer == 0) hud.Big("Off the track!", "bad");
+                    if (e.Racer == 0)
+                    {
+                        hud.Big("Off the track!", "bad");
+                        if (townSound != null) townSound.Fall();
+                    }
                     break;
                 case RaceEventKind.BackOn:
                     if (e.Racer == 0) hud.Big("Back on track!", "cp");
+                    break;
+                case RaceEventKind.Wreck:
+                    StuntWreckSound(e);
+                    break;
+                case RaceEventKind.Crash:
+                    StuntCrashSound(e);
                     break;
                 case RaceEventKind.Air:
                     if (e.Text != null) hud.Popup(e.Text, "#8fd6b4");
@@ -565,7 +629,8 @@ namespace WackyTown.Game
             if (propsView != null) propsView.Frame(dt, cam);
             if (driving) DriveTail(dt);
             PeopleAndEffects(dt, driving, f);
-            UpdateSound(dt, driving);
+            bool playing = driving && !paused; // main.js's state 'play': the results keep the engine on, but not the siren
+            UpdateSound(dt, playing ? game.Player : null, playing && !resultsShown ? game.Cops.Siren() : 0);
         }
 
         // The joyride's frame up to the traffic, in main.js's order (TownGame.Frame): the keys, the mode, the cops, and the physics with
@@ -576,6 +641,7 @@ namespace WackyTown.Game
             DriveKeys k = DriveInput.Read();
             if (!paused && DriveInput.CameraPressed()) Toast(TownChase.ModeName(townChase.Cycle())); // main.js: the C key's mode and toast
             if (k.Ability) game.PressAbility();
+            if (k.Horn && !paused && !resultsShown && game.Player != null) townSound?.Horn(game.Player.Type); // main.js: the horn, while it plays
             game.Frame(Math.Min(dt, 0.1f), k.Gas, k.Brake, k.Left, k.Right, k.Handbrake);
             Car car = game.Player;
             if (car == null) return;
@@ -617,10 +683,9 @@ namespace WackyTown.Game
             fx.Sprays(step);
         }
 
-        // main.js's sound, each frame: the sound and the music are on or off as the settings say. The engine runs for the player's car while it
-        // drives (not in the pause menu, where the world stands still, and not while the car is in bits), and the siren sounds while the cops
-        // chase, but not in the results (main.js's state 'play').
-        void UpdateSound(float dt, bool driving)
+        // main.js's sound, each frame: the sound and the music are on or off as the settings say, and the engine runs for the car (null where no
+        // engine runs: in the pause menu, where the world stands still, or with no car). The siren sounds at the cops' level (0 where there are none).
+        void UpdateSound(float dt, Car car, double siren)
         {
             if (sound == null) return;
             string sfxSetting = GameSettings.Get(GameSettings.Sound), musicSetting = GameSettings.Get(GameSettings.Music);
@@ -636,10 +701,7 @@ namespace WackyTown.Game
                 bool musicOn = musicSetting != "false";
                 sound.Do(s => s.SetMusic(musicOn));
             }
-            bool playing = driving && !paused;
-            Car car = playing ? game.Player : null;
             bool engineOn = car != null && car.WreckT <= 0;
-            double siren = playing && !resultsShown ? game.Cops.Siren() : 0;
             WackyTown.Sound.SfxCar engine = ToSfxCar(car);
             sound.Do(s =>
             {
@@ -659,10 +721,15 @@ namespace WackyTown.Game
             };
         }
 
-        // main.js's distance to the focus, for a sound, from a point in the game's (x, z). It is the game's focus while the player drives, and
-        // the menus' spot before that (the focus, whose Unity z is minus the game's).
+        // main.js's distance to the focus, for a sound, from a point in the game's (x, z). It is the player's car in a stunt race, the game's
+        // focus while the player drives, and the menus' spot before that (the focus, whose Unity z is minus the game's).
         double DistanceToListener(double x, double z)
         {
+            if (stunt != null && stunt.Race != null)
+            {
+                var p = stunt.Race.Player.Car.Pos;
+                return Mathx.Hypot2(x - p.X, z - p.Z);
+            }
             if (game != null && game.Driving) return game.DistanceToFocus(x, z);
             Vector3 f = focus != null ? focus.position : Vector3.zero;
             return Mathx.Hypot2(x - f.x, z + f.z);
@@ -992,6 +1059,14 @@ namespace WackyTown.Game
         public ITownSound Sounds { get { return townSound; } }
 
         public void Coin() { townSound?.Coin(); }
+
+        // The garage's car is shown with its engine, as main.js's showcase does; the menus' music sits at its level (main.js musicVolume).
+        public void ShowcaseCar(string type) { townSound?.Showcase(type); }
+
+        public void MusicLevel(double level)
+        {
+            if (sound != null) sound.Do(s => s.MusicVolume(level));
+        }
 
         public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
 

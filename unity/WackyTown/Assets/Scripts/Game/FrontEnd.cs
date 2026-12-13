@@ -122,6 +122,7 @@ namespace WackyTown.Game
             view.StopDrive();
             Current = Screen.Title;
             menu.ShowTitle();
+            view.MusicLevel(0.3); // main.js toTitle: the menus' music
         }
 
         // ---- the flow
@@ -178,6 +179,7 @@ namespace WackyTown.Game
             Current = Screen.Garage;
             view.SetChase(false);
             RefreshGarage();
+            view.ShowcaseCar(car); // main.js toGarage: the car revs for the player to hear
         }
 
         void Back()
@@ -309,6 +311,7 @@ namespace WackyTown.Game
             PlayerPrefs.SetString(CarKey, car);
             view.PlayerCar = car;
             RefreshGarage();
+            view.ShowcaseCar(car); // main.js cycleCar: the new car revs
         }
 
         void PickColour(string hex)

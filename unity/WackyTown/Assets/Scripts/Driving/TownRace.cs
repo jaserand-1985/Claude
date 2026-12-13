@@ -16,6 +16,7 @@ namespace WackyTown.Driving
         void Big(string text, string tone);
         void Sparkle(double x, double y, double z, int n, string colour);
         void ShowResults(RaceResult result);
+        ITownSound Sounds { get; }           // the race's sounds (modes.js's sfx): null where there are none, as in the checks
     }
 
     // One car in the town race (modes.js's racers): the player's, or a rival's with its driver. The player is always the first.
@@ -47,7 +48,7 @@ namespace WackyTown.Driving
 
     // modes.js RaceMode: a Checkpoint Race (you against three rivals) or Beat the Clock (you alone) on a town course. The rivals are driven
     // with the nav fields to their next checkpoint, and rubber-banded so that the race stays close. The gates, the balloons and the arrow are
-    // the view's, and they read this state. Not ported yet: the sounds, and the HUD's and the minimap's marks.
+    // the view's, and they read this state. The sounds go to the game's ITownSound. Not ported yet: the HUD's and the minimap's marks.
     public sealed class TownRace
     {
         public const double CheckpointRadius = 10.5; // CP_R
@@ -170,7 +171,11 @@ namespace WackyTown.Driving
             {
                 Count -= dt;
                 int n = (int)Math.Ceiling(Count);
-                if (n != lastCount && n <= 3 && n >= 1) game.Big(n.ToString(CultureInfo.InvariantCulture), "count");
+                if (n != lastCount && n <= 3 && n >= 1)
+                {
+                    game.Big(n.ToString(CultureInfo.InvariantCulture), "count");
+                    game.Sounds?.Beep(false);
+                }
                 lastCount = n;
                 foreach (TownRacer r in Racers)
                 {
@@ -184,6 +189,7 @@ namespace WackyTown.Driving
                     Started = true;
                     game.SetInputEnabled(true);
                     game.Big("GO!", "go");
+                    game.Sounds?.Beep(true);
                     foreach (TownRacer r in Racers) Passed(r);
                 }
                 return;
@@ -210,6 +216,7 @@ namespace WackyTown.Driving
                         if (r.Me)
                         {
                             int left = Checkpoints.Count - r.Cp;
+                            game.Sounds?.Chime();
                             game.Big(left == 1 ? "Last one!" : "Checkpoint " + r.Cp + "/" + Checkpoints.Count, "cp");
                         }
                     }
@@ -238,6 +245,7 @@ namespace WackyTown.Driving
                 Over = true;
                 Failed = true;
                 game.Big("Time's up!", "bad");
+                game.Sounds?.Fail();
                 endT = 2.2;
             }
             if (Over)
@@ -260,6 +268,7 @@ namespace WackyTown.Driving
             game.SetInputEnabled(false);
             bool won = Kind == RaceKind.Clock || me.Place == 1;
             game.Big(Kind == RaceKind.Race ? PlaceBanner(me.Place) : "Made it!", won ? "go" : "cp");
+            game.Sounds?.Fanfare(won);
             game.Sparkle(me.Car.Pos.X, me.Car.Pos.Y + 2, me.Car.Pos.Z, 24, "#ffd23f");
         }
 

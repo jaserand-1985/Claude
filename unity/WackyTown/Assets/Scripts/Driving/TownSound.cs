@@ -16,5 +16,13 @@ namespace WackyTown.Driving
         void Squeak(double voice);                   // sfx.squeak: a townsperson is bonked
         void Honk(double distance, int kind);        // sfx.honk: a car in a jam honks
         void Coin();                                 // sfx.coin: a golden button is found
+        void Beep(bool go);                          // sfx.beep: a countdown's beep, or the GO (go)
+        void Chime();                                // sfx.chime: a checkpoint is passed
+        void Fail();                                 // sfx.fail: the clock runs out
+        void Fanfare(bool won);                      // sfx.fanfare: a race is over (won: the fanfare, else the other one)
+        void Fall();                                 // sfx.fall: a car goes off the track in the stunt race
+        void Horn(string type);                      // sfx.horn: the horn, in the voice of the car's kind
+        void Showcase(string type);                  // sfx.showcase: a car is shown in the garage
+        void Click();                                // sfx.click: a menu button is pressed
     }
 }

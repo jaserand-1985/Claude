@@ -12,6 +12,7 @@ namespace WackyTown.Game
     {
         public bool Gas, Brake, Left, Right, Handbrake;
         public bool Ability;  // pressed this frame, not held
+        public bool Horn;     // pressed this frame, not held: H or E (input.js's 'horn' action)
     }
 
     public static class DriveInput
@@ -29,6 +30,7 @@ namespace WackyTown.Game
                 k.Right = kb.rightArrowKey.isPressed || kb.dKey.isPressed;
                 k.Handbrake = kb.spaceKey.isPressed || kb.leftShiftKey.isPressed;
                 k.Ability = kb.qKey.wasPressedThisFrame || kb.nKey.wasPressedThisFrame;
+                k.Horn = kb.hKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame;
             }
 #else
             k.Gas = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W);
@@ -37,6 +39,7 @@ namespace WackyTown.Game
             k.Right = Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D);
             k.Handbrake = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
             k.Ability = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.N);
+            k.Horn = Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.E);
 #endif
             return k;
         }

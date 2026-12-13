@@ -863,6 +863,7 @@ namespace WackyTown.Driving
 
         public void Sparkle(double x, double y, double z, int n, string colour) { view.Sparkle(x, y, z, n, colour); }
         public void Coin() { view.Coin(); }
+        public ITownSound Sounds { get { return view.Sounds; } }
         public void ShowButtons(IList<JoyButton> buttons, double seconds) { view.ShowButtons(buttons, seconds); }
         public void HideMarks() { view.HideMarks(); }
 

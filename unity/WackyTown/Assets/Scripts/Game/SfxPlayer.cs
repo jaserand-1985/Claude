@@ -126,5 +126,13 @@ namespace WackyTown.Game
         public void Squeak(double voice) { player.Do(s => s.Squeak(voice)); }
         public void Honk(double distance, int kind) { player.Do(s => s.Honk(distance, kind)); }
         public void Coin() { player.Do(s => s.Coin()); }
+        public void Beep(bool go) { player.Do(s => s.Beep(go)); }
+        public void Chime() { player.Do(s => s.Chime()); }
+        public void Fail() { player.Do(s => s.Fail()); }
+        public void Fanfare(bool won) { player.Do(s => s.Fanfare(won)); }
+        public void Fall() { player.Do(s => s.Fall()); }
+        public void Horn(string type) { player.Do(s => s.Horn(type)); }
+        public void Showcase(string type) { player.Do(s => s.Showcase(type)); }
+        public void Click() { player.Do(s => s.Click()); }
     }
 }

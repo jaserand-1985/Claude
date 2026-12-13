@@ -8,8 +8,8 @@ using WackyTown.Tracks;
 namespace WackyTown.Game
 {
     // Runs a race or a clock on one stunt track. The rules are in Driving/StuntRace.cs, which steps every car; this script
-    // feeds it the player's keys, draws each car with a TrackCar, and reports what happens to the console. The HUD, the
-    // results screen, the gates and the sound are not ported yet.
+    // feeds it the player's keys, draws each car with a TrackCar, and reports what happens to the console. TownView draws the
+    // HUD, the gates and the results, and plays the sound, from the race each frame and the OnEvent, OnResult and OnPlayerCarEvents hooks.
     public sealed class StuntRaceController : MonoBehaviour
     {
         public string courseId = "loom";  // a stunt course, as StuntCourses.cs names them
@@ -22,6 +22,7 @@ namespace WackyTown.Game
         public string PlayerColour;       // the player's car's body colour as hex, or null for the car's own colour
         public Action<RaceEvent> OnEvent; // the owner's hook: each event of a frame, after it is logged (its banners and sounds)
         public Action<RaceResult> OnResult; // the owner's hook: the results, once, when the race is over
+        public Action<List<CarEvent>> OnPlayerCarEvents; // the owner's hook: the player's car events of each frame (its sounds)
 
         // The save file the stunt race and the town share (the bank, the garage and the bests).
         public const string SaveFileName = "wacky-town-save.txt";
@@ -88,6 +89,7 @@ namespace WackyTown.Game
             race.Advance(dt);
             foreach (TrackCar view in views) view.Refresh();
             views[0].AddShakes(race.PlayerCarEvents);
+            if (OnPlayerCarEvents != null) OnPlayerCarEvents(race.PlayerCarEvents);
             foreach (RaceEvent e in race.Events)
             {
                 Report(e);

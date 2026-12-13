@@ -46,6 +46,7 @@ public static class TownRaceCheck
         readonly TownBuilder builder;
         public readonly List<Car> Cars = new List<Car>();
         public bool ResultsShown;
+        public ITownSound Sounds { get { return null; } } // the checks have no sound
 
         public RaceGame(TextWriter output, SeededRandom random, TownLayout layout, TownBuilder builder)
         {
