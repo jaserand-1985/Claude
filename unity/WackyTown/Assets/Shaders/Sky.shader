@@ -58,8 +58,10 @@ Shader "WackyTown/Sky"
             Varyings vert(Attributes IN)
             {
                 Varyings OUT;
-                // the dome is centred on the camera and is not turned, so its object-space direction is the view direction
-                OUT.viewDir = normalize(IN.positionOS.xyz);
+                // The dome sits on the camera and turns with it, so its direction is taken into the world, and then into the game's
+                // frame (TrackView.ToUnity mirrors z), where the sun's direction and the clouds are as render.js has them.
+                float3 dirWS = TransformObjectToWorldDir(IN.positionOS.xyz);
+                OUT.viewDir = float3(dirWS.x, dirWS.y, -dirWS.z);
                 float4 clip = TransformObjectToHClip(IN.positionOS.xyz);
                 // on the far plane: the depth is 0 when it is reversed, and 1 when it is not
                 #if UNITY_REVERSED_Z

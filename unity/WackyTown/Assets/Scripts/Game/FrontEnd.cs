@@ -464,12 +464,21 @@ namespace WackyTown.Game
         }
 
         // The buttons need an event system in the scene. One is made if the scene has none.
+        // The menus' clicks and taps need an event system. With the new Input System switched on, the old StandaloneInputModule reads
+        // UnityEngine.Input, which then throws, so the menus take no clicks: the Input System's own UI module is used instead. The object is
+        // built switched off and switched on once both parts are on it, so the module finds its default UI actions as it starts.
         static void EnsureEventSystem()
         {
-            if (UnityEngine.EventSystems.EventSystem.current == null)
-            {
-                new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.EventSystems.StandaloneInputModule));
-            }
+            if (UnityEngine.EventSystems.EventSystem.current != null) return;
+            var go = new GameObject("EventSystem");
+            go.SetActive(false);
+            go.AddComponent<UnityEngine.EventSystems.EventSystem>();
+#if ENABLE_INPUT_SYSTEM
+            go.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+#else
+            go.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+#endif
+            go.SetActive(true);
         }
     }
 }

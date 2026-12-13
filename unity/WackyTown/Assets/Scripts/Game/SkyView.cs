@@ -2,17 +2,18 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using WackyTown.Tracks;
 
 namespace WackyTown.Game
 {
     // The sky of the game: render.js's sky dome, its fog and its time of day, and the stunt parks' own skies (skyOf in stunthemes.js).
     // The dome is a sphere of 1000 m that sits on the camera, drawn with WackyTown/Sky (Sky.shader). Its colours and the fog's are set here
     // from the game's hex values, through UiKit.Hex as the rest of the port reads them, and the fog's distances come from the graphics tier
-    // (tiers.js). Not ported yet: the sun and hemisphere lights, the exposure and the image-based lighting, which need the scene's lights,
-    // and the plush shaders' fog (they have none), so the fog shows on the road and the other URP-lit surfaces only.
+    // (tiers.js). The time of day also sets the scene's sun (RenderSettings.sun) and its ambient, from render.js's sun and hemisphere
+    // light (ApplyLights). Not ported yet: the exposure and the image-based lighting.
     public sealed class SkyView
     {
-        const string ShaderName = "WackyTown/Sky";
+        public const string ShaderName = "WackyTown/Sky"; // found by name, so the build keeps it through GameBuildSetup
         const float Radius = 1000f;      // SphereGeometry(1000, 32, 16) in render.js
         const int Across = 32, Down = 16;
 
@@ -54,6 +55,30 @@ namespace WackyTown.Game
         {
             timeOfDay = SkyLook.Of(name);
             Paint(timeOfDay.Top, timeOfDay.Mid, timeOfDay.Hor, timeOfDay.Ground, timeOfDay.Night, 0f, timeOfDay.Fog);
+            ApplyLights(timeOfDay);
+        }
+
+        // setTimeOfDay's lights in render.js: the sun takes the time of day's direction, colour and strength, and the hemisphere light's
+        // colours become the scene's ambient (for the URP-lit road and town; the plush shaders keep their own sky term). The sun is the
+        // scene's (RenderSettings.sun, which the Game scene sets); with none, the lights are left as they are. three.js's lit materials
+        // divide a light's strength by pi where Unity's do not, so the sun's intensity is sunI / pi. The ambient's strength is a first
+        // guess (the hemisphere's colours times its intensity, standing in for the image-based lighting too), to be judged by eye.
+        public static void ApplyLights(SkyLook s)
+        {
+            Light sun = RenderSettings.sun;
+            if (sun != null)
+            {
+                Vector3 toSun = TrackView.ToUnity(s.SunX, s.SunY, s.SunZ).normalized;
+                sun.transform.rotation = Quaternion.LookRotation(-toSun);
+                sun.color = UiKit.Hex(s.Sun);
+                sun.intensity = s.SunI / Mathf.PI;
+            }
+            Color sky = UiKit.Hex(s.HemiSky) * s.HemiI;
+            Color ground = UiKit.Hex(s.HemiGround) * s.HemiI;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = sky;
+            RenderSettings.ambientEquatorColor = Color.Lerp(sky, ground, 0.5f);
+            RenderSettings.ambientGroundColor = ground;
         }
 
         // setSkyTint in render.js: a themed stunt park's sky over the time of day's, where the time of day is day. Null gives the time of
@@ -177,7 +202,10 @@ namespace WackyTown.Game
         public string Name;                       // "day", "sunset" or "night"
         public string Top, Mid, Hor, Ground, Sun, Fog;   // hex colours, as render.js writes them
         public float Night;
-        public float SunX, SunY, SunZ;            // the sun's direction before it is normalised
+        public float SunX, SunY, SunZ;            // the sun's direction before it is normalised, in the game's frame
+        public float SunI;                        // the sun's intensity in three.js
+        public string HemiSky, HemiGround;        // the hemisphere light's colours
+        public float HemiI;                       // and its intensity
 
         // TIME_OF_DAY[name]: any name the game does not know gives the day's, as render.js does
         public static SkyLook Of(string name)
@@ -188,19 +216,22 @@ namespace WackyTown.Game
                     return new SkyLook
                     {
                         Name = "sunset", Top = "#4f6fc0", Mid = "#d99aa8", Hor = "#ffc68a", Ground = "#a08a70", Sun = "#ffc27a",
-                        Fog = "#e8c0a8", Night = 0.35f, SunX = 0.8f, SunY = 0.22f, SunZ = -0.35f
+                        Fog = "#e8c0a8", Night = 0.35f, SunX = 0.8f, SunY = 0.22f, SunZ = -0.35f,
+                        SunI = 2.6f, HemiSky = "#f0c8c0", HemiGround = "#806850", HemiI = 0.6f
                     };
                 case "night":
                     return new SkyLook
                     {
                         Name = "night", Top = "#0a1430", Mid = "#1c2c5c", Hor = "#3a4a7a", Ground = "#1a2230", Sun = "#a8c0ff",
-                        Fog = "#22305a", Night = 1f, SunX = -0.4f, SunY = 0.75f, SunZ = 0.3f
+                        Fog = "#22305a", Night = 1f, SunX = -0.4f, SunY = 0.75f, SunZ = 0.3f,
+                        SunI = 0.55f, HemiSky = "#5a70b0", HemiGround = "#202838", HemiI = 0.55f
                     };
                 default:
                     return new SkyLook
                     {
                         Name = "day", Top = "#3f8fe0", Mid = "#86bdf0", Hor = "#f4e6d0", Ground = "#b9c9a0", Sun = "#fff1dc",
-                        Fog = "#cfe2ee", Night = 0f, SunX = 0.55f, SunY = 0.62f, SunZ = 0.42f
+                        Fog = "#cfe2ee", Night = 0f, SunX = 0.55f, SunY = 0.62f, SunZ = 0.42f,
+                        SunI = 3.1f, HemiSky = "#cde4ff", HemiGround = "#a89a78", HemiI = 0.7f
                     };
             }
         }

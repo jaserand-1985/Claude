@@ -57,11 +57,18 @@ The car models are different: they are drawn in the car's own frame, so the car'
 - Unity writes `.meta` files on first open. They are not committed yet, because no scene uses the scripts. Commit them with the first scene that does, so asset links survive.
 - Run the tests in Window > General > Test Runner > EditMode.
 
+## Playing the game
+
+Run **Wacky Town > Set up the game build** once (`Scripts/Editor/GameBuildSetup.cs`). It makes `Assets/Scenes/Game.unity`, the startup scene: a camera with the chase camera, the sun, the day's fog and ambient, and the Town, which opens on the title menu. It puts that scene first in the build's scene list (any other scene stays in the list, switched off), and adds the game's three shaders, which the code finds by name, to Graphics settings' Always Included Shaders so a build keeps them. The open scene is not touched; an untitled one has to be saved or closed first. Running it again changes nothing. Then open the Game scene and press Play.
+
+A player build stops with an error if the shaders are not in Always Included Shaders (the cars and the sky would draw pink), and warns if it does not start on the Game scene (`GameBuildCheck`).
+
 ## Known limits
 
 - `TrackLibrary` reads StreamingAssets from the disk in the editor and on Windows, and through `UnityWebRequest` on Android, where the files sit inside the APK. WebGL cannot wait for the files on the main thread, so it needs the tracks loaded before the scene starts, which is not written yet. No Android or WebGL build has been made.
 - Touch controls and gamepad are written, for both input systems, but untested: no phone or controller has been tried. Tilt steering (the `steering` setting's `tilt`) is not written.
-- Not written yet: the sun and sky lighting of `render.js` (see `SkyView`), the car body's dents and split-seam tufts (the damage is tracked, not drawn), the fabric's shop sign (pattern 10 needs the sign atlas) and night lights (`uNight` is 0), and bumps between two cars on the town streets (`CarCollisions.Collide` throws there; the stunt races are its only caller).
+- The sun and ambient follow `render.js`'s sun and hemisphere light for the time of day (`SkyView.ApplyLights`), but their strengths are a first guess that has not been compared with the game by eye. The exposure and the image-based lighting are not written.
+- Not written yet: the car body's dents and split-seam tufts (the damage is tracked, not drawn), the fabric's shop sign (pattern 10 needs the sign atlas) and night lights (`uNight` is 0), and bumps between two cars on the town streets (`CarCollisions.Collide` throws there; the stunt races are its only caller).
 - The stunt tracks' road, pillars and cushion use URP's Lit shader in plain colours, not the plush fabric.
 - A rival that finishes after the player gets the player's finish time, as `modes.js` gives it, because the race's clock stops when the player finishes. The port keeps that.
 - On a stunt track the chase camera's mode names only go to the Console (for example "Camera: Far cam"). On the town streets they show as a toast, as the game does.
