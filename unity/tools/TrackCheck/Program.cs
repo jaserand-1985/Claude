@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using WackyTown.Driving;
+using WackyTown.Tests;
 using WackyTown.Tracks;
 
 // Checks the C# port of trackgeo.js against the numbers the three.js code gives (track_reference.json).
@@ -48,11 +50,25 @@ bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size
 bool roadColours = args.Length > 0 && args[0] == "--road-colours"; // --road-colours counts the road's vertices by colour (MeshCheck.Colours)
 bool roadAttributes = args.Length > 0 && args[0] == "--road-attributes"; // --road-attributes sums the road's panel data (MeshCheck.Attributes)
-bool flagged = drive || pose || mesh || roadColours || roadAttributes;
+bool raceTests = args.Length > 0 && args[0] == "--race-tests"; // --race-tests runs the race rules' tests (StuntRaceTests.cs)
+bool race = args.Length > 0 && args[0] == "--race";             // --race <data> <track id> <race|clock> [seconds] runs one race (RaceCheck.cs)
+bool flagged = drive || pose || mesh || roadColours || roadAttributes || raceTests || race;
 string dataDir = args.Length > (flagged ? 1 : 0) ? args[flagged ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
 var options = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 TrackFile file = JsonSerializer.Deserialize<TrackFile>(File.ReadAllText(Path.Combine(dataDir, "stunt_tracks.json")), options);
 ReferenceFile reference = JsonSerializer.Deserialize<ReferenceFile>(File.ReadAllText(Path.Combine(dataDir, "track_reference.json")), options);
+
+if (raceTests)
+{
+    RaceTestTracks.Source = file;
+    return RaceTestRunner.Run(Console.Out) == 0 ? 0 : 1;
+}
+
+if (race)
+{
+    return RaceCheck.Run(file, args[2], args[3] == "clock" ? RaceKind.Clock : RaceKind.Race,
+        args.Length > 4 ? double.Parse(args[4]) : 0, Console.Out);
+}
 
 if (drive)
 {

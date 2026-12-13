@@ -36,9 +36,11 @@ namespace WackyTown.Game
         Transform bodyPart;                  // the body, posed from the car's springs by PoseBody
         Vector3 bodyRestPosition;            // where the body sits at rest
         Vector3 bodyRestScale = Vector3.one; // and its scale at rest
+        bool attached;                       // true when another script steps the car (Attach), and this only draws it
 
         void Start()
         {
+            if (attached) return; // Attach has set the car up already
             TrackFile file = TrackLibrary.LoadTracks();
             TrackData data = Array.Find(file.tracks, t => t.id == trackId);
             if (data == null)
@@ -60,7 +62,7 @@ namespace WackyTown.Game
 
         void Update()
         {
-            if (Vehicle == null) return;
+            if (attached || Vehicle == null) return;
             // a long frame is cut short, so the car never jumps ahead
             accumulator += Math.Min((double)Time.deltaTime, 0.1);
             while (accumulator >= FixedStep)
@@ -79,8 +81,14 @@ namespace WackyTown.Game
         // the player's car shakes the view, so a rival does not. An Auto Drive test car is not a rival, so it shakes too.
         void AddShakes()
         {
+            AddShakes(Vehicle.Events);
+        }
+
+        // The same, for events another script has collected (the race's player car, see StuntRaceController).
+        public void AddShakes(IReadOnlyList<CarEvent> events)
+        {
             if (rival) return;
-            foreach (CarEvent e in Vehicle.Events)
+            foreach (CarEvent e in events)
             {
                 switch (e.T)
                 {
@@ -110,20 +118,32 @@ namespace WackyTown.Game
         {
             DriveKeys k = DriveInput.Read();
             double target = (k.Right ? 1 : 0) - (k.Left ? 1 : 0);
-            if (target != 0)
-            {
-                double rate = Math.Sign(target) != Math.Sign(steer) && steer != 0 ? 9 : 4.2;
-                steer += Mathx.Clamp(target - steer, -rate * dt, rate * dt);
-            }
-            else
-            {
-                steer += Mathx.Clamp(-steer, -8 * dt, 8 * dt);
-            }
+            steer = SteerSmoothing.Smooth(steer, target, dt);
 
             Vehicle.Steer = -steer;
             Vehicle.Throttle = k.Gas ? 1 : 0;
             Vehicle.Brake = k.Brake ? 1 : 0;
             Vehicle.Handbrake = k.Handbrake;
+        }
+
+        // Shows a car that another script drives: the race (StuntRaceController) steps the car and its rider, and this
+        // component only draws them. Update leaves an attached car alone, and the owner calls Refresh after each step.
+        public void Attach(TrackPath path, Car vehicle, TrackRider rider, bool isRival)
+        {
+            Path = path;
+            Vehicle = vehicle;
+            Rider = rider;
+            rival = isRival;
+            carType = vehicle.Type;
+            attached = true;
+            BuildBody();
+            Place();
+        }
+
+        // Draws an attached car where its rider is now.
+        public void Refresh()
+        {
+            if (Vehicle != null) Place();
         }
 
         // Draws the car on its wheels: the origin between the two wheel contacts, the nose along the chord between them,
