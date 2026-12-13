@@ -15,7 +15,7 @@ namespace WackyTown.Tracks
     //
     // The road is this object's own mesh, drawn with the plush vertex-colour material, so each part keeps its colour. The
     // other parts are child objects: the speed pads (yellow) and gap warnings (red) have flat colours, and the pillars and
-    // the cushion use their vertex colours.
+    // the cushion are drawn with the plush fabric material.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class TrackView : MonoBehaviour
     {
@@ -45,9 +45,10 @@ namespace WackyTown.Tracks
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
             StuntPalette pal = StuntPalette.For(trackId);
             GetComponent<MeshFilter>().sharedMesh = ToMesh(RoadMesh.Build(path, pal), "Road " + trackId);
+            // the road has no panel data yet, so it keeps the vertex-colour material
             GetComponent<MeshRenderer>().sharedMaterial = roadMaterial != null
                 ? roadMaterial
-                : PlushCar.CreateMaterial();
+                : PlushCar.CreateVertexColourMaterial();
 
             AddChevronMesh("Speed pads", RoadMesh.Chevrons(path, true), new Color(1f, 0.824f, 0.247f));      // #ffd23f
             AddChevronMesh("Gap warnings", RoadMesh.Chevrons(path, false), new Color(0.910f, 0.290f, 0.373f)); // #e84a5f
@@ -81,8 +82,8 @@ namespace WackyTown.Tracks
             child.GetComponent<MeshRenderer>().sharedMaterial = MakeColourMaterial(name, colour);
         }
 
-        // Plush geometry from RoadDecor, mirrored into Unity's frame and drawn with its vertex colours. An empty builder shows
-        // nothing.
+        // Plush geometry from RoadDecor, mirrored into Unity's frame and drawn with the plush fabric material. An empty builder
+        // shows nothing.
         void AddPlushMesh(string name, PlushBuilder builder)
         {
             Transform child = ChildNamed(name);

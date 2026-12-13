@@ -15,9 +15,11 @@ This folder is the Unity version of the game. It is being ported from the three.
   - `TrackChase.cs`: the chase camera for a car on a stunt track, ported from `ChaseCam` in `camera.js`: the place behind the car, the banking, the air, the view of a fall, the speed zoom, the shake and the three modes.
 - `Assets/Scripts/Plush/`: the car models, ported from `plushgeo.js` and `vehicles.js` (`buildCarGeometry`, `wheelGeometry`). Pure C#, so `TrackCheck --car` can check it.
   - `PlushBuilder.cs` (boxes, cylinders, balls and the torus, with a style for each vertex), `PlushMath.cs` (three.js's matrix, Euler and colour maths) and `CarModels.cs` (the models: the jumper, zippy, police, sedan, van, bus, sundae and hotdog).
+  - `FabricTexture.cs`: the ten fabric layers of `fabric.js` as bytes. `TrackCheck --fabric` prints a SHA-256 per layer, which matches the three.js build.
 - `Assets/Scripts/Game/`: the MonoBehaviours that play a stunt track.
   - `TrackCar.cs`: drives one car round one track at a fixed 1/60 s step, and hands its knocks and landings to the camera. A type with a ported model is drawn from the plush geometry; the others keep a placeholder box.
-  - `PlushCar.cs`: turns a `PlushMesh` into a Unity mesh and gives it the material in `Assets/Shaders/PlushVertexColour.shader`.
+  - `PlushCar.cs`: turns a `PlushMesh` into a Unity mesh, with each vertex's panel data in the UV channels, and gives it the material in `Assets/Shaders/PlushFabric.shader`. The road keeps `Assets/Shaders/PlushVertexColour.shader` until `RoadMesh` has the panel data.
+  - `FabricTextures.cs`: binds the ten fabric layers from `FabricTexture.cs` as one texture array (`_WackyFabricArray`), which the fabric shader samples.
   - `DriveInput.cs`: the arrow keys or WASD, with Space or Shift for the handbrake, and C for the camera. Works with the new Input System or the old Input Manager.
   - `ChaseCamera.cs`: on a stunt track it follows the car with `TrackChase`, and C cycles the three modes. Any other target keeps a simple follow from behind and above.
 - `Assets/StreamingAssets/Data/`: the track data. `stunt_tracks.json` holds all 20 stunt tracks, and `track_reference.json` holds the numbers the three.js code gives for each one. Both are generated. Do not edit them by hand.

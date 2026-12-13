@@ -1,7 +1,7 @@
 Shader "WackyTown/Plush Vertex Colour"
 {
-    // Lit by the main light with a soft wrap, and tinted by the mesh's vertex colours. The plush fabric of fabric.js (seams,
-    // patterns, sheen) is not ported yet, so this draws the plush shapes in their base colours.
+    // Lit by the main light with a soft wrap, and tinted by the mesh's vertex colours. It draws the road, which has no panel
+    // data yet. The cars, pillars and cushion use WackyTown/Plush Fabric (PlushFabric.shader).
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
