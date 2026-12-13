@@ -838,8 +838,6 @@ namespace WackyTown.Game
             }
         }
 
-        // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
-        // group invisible), and each car is drawn with its pitch and roll, as the traffic is.
         // ---- the front end's hooks (FrontEnd), and the end of a drive
 
         // The HUD's pause button, tapped since the last call (FrontEnd takes it with the pause keys). Reading it clears it.
