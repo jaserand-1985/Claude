@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using WackyTown.Town;
+using WackyTown.Tracks;
 
 // --town prints the town's layout and ground in the same lines as tools/town/dump_town_js.mjs, which prints them from town.js:
 // the block types, the junctions, the roads, the ground at a grid of points, and the traffic lights. Then the features that
@@ -76,6 +78,42 @@ public static class TownCheck
                     output.WriteLine("probe " + f + " " + Fixed(x, 6) + " " + Fixed(z, 6) + " " + Fixed(g.H, 6) + " " + g.Type);
                 }
             }
+        }
+
+        // the random numbers the placing uses, from one seed: range, int, chance, pick and sign, then the first raw numbers
+        var rngCheck = new SeededRandom(12345);
+        string[] rngNames = { "a", "b", "c", "d", "e" };
+        for (int k = 0; k < 30; k++)
+        {
+            double rangeValue = rngCheck.Range(-3, 7);
+            int wholeValue = rngCheck.Int(2, 9);
+            int chanceValue = rngCheck.Chance(0.3) ? 1 : 0;
+            int pickIndex = Array.IndexOf(rngNames, rngCheck.Pick(rngNames));
+            int signValue = rngCheck.Sign();
+            output.WriteLine("rng " + k + " " + Fixed(rangeValue, 9) + " " + wholeValue + " " + chanceValue + " " + pickIndex + " " + signValue);
+        }
+        var rawCheck = new SeededRandom(12345);
+        for (int k = 0; k < 3; k++)
+        {
+            output.WriteLine("next " + k + " " + Fixed(rawCheck.Next(), 12));
+        }
+
+        // the sidewalk props of each block that has sidewalks (not the river or the park), each from the block's own numbers
+        var builder = new TownBuilder(7);
+        for (int bi = 0; bi < TownLayout.N; bi++)
+        {
+            for (int bj = 0; bj < TownLayout.N; bj++)
+            {
+                TownCell block = layout.Cell(bi, bj);
+                if (block.Type == "river" || block.Type == "park") continue;
+                double x0 = TownLayout.LX(bi), z0 = TownLayout.LX(bj), x1 = TownLayout.LX(bi + 1), z1 = TownLayout.LX(bj + 1);
+                builder.SidewalkProps(block, x0 + TownLayout.HR, z0 + TownLayout.HR, x1 - TownLayout.HR, z1 - TownLayout.HR,
+                    builder.CellRandom(block));
+            }
+        }
+        foreach (TownProp prop in builder.Props)
+        {
+            output.WriteLine("sidewalk " + prop.Type + " " + Fixed(prop.X, 6) + " " + Fixed(prop.Z, 6) + " " + Fixed(prop.Rot, 6));
         }
         return 0;
     }

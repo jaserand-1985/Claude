@@ -47,7 +47,7 @@ async function run(dir) {
   await writeFile(path.join(dir, 'town.js'), town);
 
   const url = (f) => pathToFileURL(path.join(dir, f)).href;
-  const { Town, N, LX, EDGE } = await import(url('town.js'));
+  const { Town, N, LX, EDGE, HR } = await import(url('town.js'));
   const { RNG } = await import(url('util.js'));
   const t = new Town(7);
 
@@ -107,4 +107,23 @@ async function run(dir) {
       }
     }
   });
+
+  // the random numbers the placing uses, from one seed: range, int, chance, pick and sign, then the first raw numbers
+  const check = new RNG(12345);
+  const names = ['a', 'b', 'c', 'd', 'e'];
+  for (let k = 0; k < 30; k++) {
+    console.log(`rng ${k} ${check.range(-3, 7).toFixed(9)} ${check.int(2, 9)} ${check.chance(0.3) ? 1 : 0} ${names.indexOf(check.pick(names))} ${check.sign()}`);
+  }
+  const raw = new RNG(12345);
+  for (let k = 0; k < 3; k++) console.log(`next ${k} ${raw.next().toFixed(12)}`);
+
+  // the sidewalk props of each block that has sidewalks (not the river or the park), each from the block's own numbers
+  t.props.length = 0;
+  for (let bi = 0; bi < N; bi++) for (let bj = 0; bj < N; bj++) {
+    const block = t.cells[bi][bj];
+    if (block.type === 'river' || block.type === 'park') continue;
+    const x0 = LX(bi), z0 = LX(bj), x1 = LX(bi + 1), z1 = LX(bj + 1);
+    t.sidewalkProps(block, x0 + HR, z0 + HR, x1 - HR, z1 - HR, new RNG(7 * 977 + bi * 31 + bj * 7));
+  }
+  for (const p of t.props) console.log(`sidewalk ${p.type} ${p.x.toFixed(6)} ${p.z.toFixed(6)} ${p.rot.toFixed(6)}`);
 }

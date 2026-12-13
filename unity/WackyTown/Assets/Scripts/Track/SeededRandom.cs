@@ -31,6 +31,30 @@ namespace WackyTown.Tracks
             return items[(int)Math.Floor(Next() * items.Length)];
         }
 
+        // RNG.range(a, b): a number from a to b, with one number.
+        public double Range(double a, double b)
+        {
+            return a + (b - a) * Next();
+        }
+
+        // RNG.int(a, b): a whole number from a to b, both included, with one number.
+        public int Int(int a, int b)
+        {
+            return (int)Math.Floor(a + (b - a + 1) * Next());
+        }
+
+        // RNG.chance(p): true with probability p, with one number.
+        public bool Chance(double p)
+        {
+            return Next() < p;
+        }
+
+        // RNG.sign(): -1 or 1, with one number.
+        public int Sign()
+        {
+            return Next() < 0.5 ? -1 : 1;
+        }
+
         // hash2 in util.js: a hash of two integers to [0, 1), stable across runs. The town's road nodes use it for their
         // traffic-light phases.
         public static double Hash2(int x, int y)
