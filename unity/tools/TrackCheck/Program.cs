@@ -215,6 +215,13 @@ if (args.Length == 1 && args[0] == "--controls")
     return ControlsCheck.Run(Console.Out);
 }
 
+// --touch runs the events of tools/town/touch_script.txt through the touch controls (TouchCheck.cs, Driving/TouchPads.cs), for diff against
+// tools/town/dump_touch_js.mjs (input.js's bindTouch). It needs no data files.
+if (args.Length == 1 && args[0] == "--touch")
+{
+    return TouchCheck.Run(Console.Out);
+}
+
 // --town-nav prints the town's junctions, road distances, routes, lines of sight and a drive past a parked car (TownNavCheck.cs),
 // for diff against tools/town/dump_nav_js.mjs (nav.js). It needs no data files.
 if (args.Length == 1 && args[0] == "--town-nav")

@@ -1,0 +1,72 @@
+# The touch script, read by tools/town/dump_touch_js.mjs (input.js's bindTouch) and by TrackCheck --touch (ControlsCheck's touch part,
+# TouchCheck.cs), so the two read the same events. The view is in CSS pixels with the origin at the bottom left of the screen:
+#   v width height left-inset right-inset bottom-inset
+#   d id x y   a finger goes down          m id x y   it moves          u id   it goes up
+#   f          the frame ends: the controls' state is printed, and the presses are cleared
+v 915 412 0 0 0
+# the left pad's centre, held
+d 1 66 70
+f
+# it slides onto the right pad: left is released, right is held
+m 1 177 70
+f
+# off the controls: it stays on the right pad, and then lets go
+m 1 300 200
+f
+u 1
+f
+# the gas pedal and the horn (a press)
+d 2 857 87
+d 3 111 161
+f
+# the finger on the horn keeps it
+m 3 66 70
+f
+u 3
+f
+# the special (a press); its finger keeps it
+d 4 859 196
+f
+m 4 857 87
+f
+u 4
+u 2
+f
+# the brake, and the drift; the brake's finger slides onto the gas
+d 5 767 66
+d 6 773 155
+f
+m 5 857 87
+f
+u 5
+u 6
+f
+# a finger on empty space is not tracked, and moving it does nothing
+d 7 400 200
+m 7 66 70
+f
+# two fingers on the left pad: it stays held until both let go
+d 8 60 60
+d 9 70 80
+u 8
+f
+u 9
+f
+# the gas pedal's rounded corner misses, and its middle does not
+d 10 817 21
+f
+d 11 850 30
+f
+u 11
+f
+# the left pad's edge, just inside (x 115) and just outside (x 116)
+d 12 115 70
+f
+u 12
+d 13 116 70
+f
+u 13
+f
+# an unknown finger goes up: nothing changes
+u 99
+f
