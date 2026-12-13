@@ -7,7 +7,8 @@ using WackyTown.Plush;
 namespace WackyTown.Tracks
 {
     // Draws one stunt track in Unity: the road with its coloured sides, shoulders, rails and piping, the speed pads and gap
-    // warnings, the cotton-reel pillars under the road, and the finish cushion at its end.
+    // warnings, the cotton-reel pillars under the road, the finish cushion at its end, the park's giant toys, and the park's ground
+    // (a themed park's hills, tunnels and props, or the quilted mat and its toys).
     //
     // The game's coordinates are right-handed and Unity's are left-handed, so z is mirrored here: positions and normals
     // get z negated, and each triangle's order is reversed so that its front face still points out. The picture then
@@ -56,6 +57,12 @@ namespace WackyTown.Tracks
             RoadDecor decor = RoadDecor.Build(path, data, pal);
             AddPlushMesh("Reel pillars", decor.ReelBuilder);
             AddPlushMesh("Finish cushion", decor.CushionBuilder);
+
+            // the park's scenery (stuntPark() in stuntpark.js): the landmarks first, then the ground with a themed park's hills, tunnels and
+            // props, or the quilted mat and its toys
+            StuntLandmarks landmarks = StuntLandmarks.Build(path, data, pal);
+            AddPlushMesh("Landmarks", landmarks.Builder);
+            AddPlushMesh("Park ground", StuntScenery.Ground(path, data, file.park, trackId, landmarks.Footprints));
         }
 
         // A child object by name, made the first time it is asked for.

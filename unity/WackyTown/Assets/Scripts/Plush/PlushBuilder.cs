@@ -607,6 +607,13 @@ namespace WackyTown.Plush
             return (float)x;
         }
 
+        // One vertex, for a surface built by hand (the stunt park's tunnels, as stunthemes.js's _vert): its position, its normal, its panel
+        // coordinates and its style. Returns its index.
+        public int AddVertex(double[] p, double[] n, double s, double t, double pw, double ph, PlushStyle S)
+        {
+            return Vert(p, n, s, t, pw, ph, S, null, null);
+        }
+
         // plushgeo.js append(b): add another builder's geometry to this one.
         public PlushBuilder Append(PlushBuilder b)
         {
