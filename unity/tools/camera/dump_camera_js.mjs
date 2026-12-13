@@ -64,6 +64,7 @@ try {
     };
     if (k === 0) chase.reset(car);
     if (k === 150) chase.bump(0.8);
+    if (k === 200 || k === 330 || k === 480) chase.cycle();
     chase.update(DT, car, 60);
     rows.push([k, cam.position.x, cam.position.y, cam.position.z, cam.up.x, cam.up.y, cam.up.z,
       chase.look.x, chase.look.y, chase.look.z, cam.fov].join(','));

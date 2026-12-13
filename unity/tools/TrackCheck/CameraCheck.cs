@@ -14,7 +14,8 @@ using WackyTown.Tracks;
 //   - 300..419: on the road again;
 //   - 420..469: off the edge, falling away (the camera watches);
 //   - 470..519: back on the road.
-// The camera is reset at frame 0 and a bump of 0.8 is added at frame 150.
+// The camera is reset at frame 0, a bump of 0.8 is added at frame 150, and the mode is cycled at frames 200 (far cam),
+// 330 (bumper cam) and 480 (back to the chase cam), so all three modes are checked.
 public static class CameraCheck
 {
     const double Gravity = 15;   // GRAV
@@ -73,6 +74,7 @@ public static class CameraCheck
 
             if (k == 0) chase.Reset(car);
             if (k == 150) chase.Bump(0.8);
+            if (k == 200 || k == 330 || k == 480) chase.Cycle();
             chase.Update(Dt, car, 60);
 
             sb.Append(k.ToString(inv));
