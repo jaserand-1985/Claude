@@ -45,29 +45,42 @@ if (args.Length == 1 && args[0] == "--fabric")
     return FabricCheck.Run(Console.Out);
 }
 
+// --garage prints the garage's numbers (GarageCheck.cs) for diff against tools/garage/dump_garage_js.mjs. It needs no data files,
+// so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--garage")
+{
+    return GarageCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size
 bool roadColours = args.Length > 0 && args[0] == "--road-colours"; // --road-colours counts the road's vertices by colour (MeshCheck.Colours)
 bool roadAttributes = args.Length > 0 && args[0] == "--road-attributes"; // --road-attributes sums the road's panel data (MeshCheck.Attributes)
-bool raceTests = args.Length > 0 && args[0] == "--race-tests"; // --race-tests runs the race rules' tests (StuntRaceTests.cs)
+bool tests = args.Length > 0 && args[0] == "--tests";           // --tests runs the race and garage tests (UnitTestRunner.cs)
 bool race = args.Length > 0 && args[0] == "--race";             // --race <data> <track id> <race|clock> [seconds] runs one race (RaceCheck.cs)
-bool flagged = drive || pose || mesh || roadColours || roadAttributes || raceTests || race;
+bool flagged = drive || pose || mesh || roadColours || roadAttributes || tests || race;
 string dataDir = args.Length > (flagged ? 1 : 0) ? args[flagged ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
 var options = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 TrackFile file = JsonSerializer.Deserialize<TrackFile>(File.ReadAllText(Path.Combine(dataDir, "stunt_tracks.json")), options);
 ReferenceFile reference = JsonSerializer.Deserialize<ReferenceFile>(File.ReadAllText(Path.Combine(dataDir, "track_reference.json")), options);
 
-if (raceTests)
+if (tests)
 {
     RaceTestTracks.Source = file;
-    return RaceTestRunner.Run(Console.Out) == 0 ? 0 : 1;
+    return UnitTestRunner.Run(Console.Out) == 0 ? 0 : 1;
 }
 
 if (race)
 {
+    UpgradeLevels upgrades = null;
+    if (args.Length > 5)
+    {
+        string[] parts = args[5].Split(',');
+        upgrades = new UpgradeLevels { Engine = int.Parse(parts[0]), Accel = int.Parse(parts[1]), Handling = int.Parse(parts[2]), Special = int.Parse(parts[3]) };
+    }
     return RaceCheck.Run(file, args[2], args[3] == "clock" ? RaceKind.Clock : RaceKind.Race,
-        args.Length > 4 ? double.Parse(args[4]) : 0, Console.Out);
+        args.Length > 4 ? double.Parse(args[4]) : 0, upgrades, Console.Out);
 }
 
 if (drive)

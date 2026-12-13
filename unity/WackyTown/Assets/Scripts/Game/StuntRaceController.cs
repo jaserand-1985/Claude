@@ -19,7 +19,7 @@ namespace WackyTown.Game
 
         StuntRace race;
         readonly List<TrackCar> views = new List<TrackCar>();
-        readonly MemoryRaceStore store = new MemoryRaceStore(); // the bests and the bank stay in memory until saving is ported
+        readonly MemoryGameStore store = new MemoryGameStore(); // the bests, the bank and the upgrades stay in memory until saving is ported
         double steer;
         bool reported;
 
@@ -37,7 +37,7 @@ namespace WackyTown.Game
             TrackData data = Array.Find(file.tracks, t => t.id == course.Id);
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
             RaceKind kind = beatTheClock ? RaceKind.Clock : RaceKind.Race;
-            race = new StuntRace(path, course, kind, playerType, null, 2.0, () => (double)UnityEngine.Random.value, store);
+            race = new StuntRace(path, course, kind, playerType, 2.0, () => (double)UnityEngine.Random.value, store);
 
             foreach (RaceRacer r in race.Racers)
             {

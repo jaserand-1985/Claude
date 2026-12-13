@@ -27,7 +27,7 @@ namespace WackyTown.Driving
         public readonly List<CarEvent> PlayerCarEvents = new List<CarEvent>(); // the player's car events in the last frame
         public RaceResult Result;                                              // set once, when the results are due
 
-        readonly IRaceStore store;
+        readonly IGameStore store;
         double accumulator;
         double count = CountdownFrom;
         int lastCount = 4;
@@ -36,9 +36,10 @@ namespace WackyTown.Driving
         double t, endT;
         RaceInput input;
 
-        // playerSpec: null for the stock car. random: the source of the wobble phases and the rivals' special delays.
-        public StuntRace(TrackPath track, StuntCourse course, RaceKind kind, string playerType, CarSpec playerSpec,
-                         double roofHeight, Func<double> random, IRaceStore store)
+        // The player's car is tuned by the garage. The rivals' cars take the player's Engine, Acceleration and Handling, but
+        // no Special. random: the source of the wobble phases and the rivals' special delays.
+        public StuntRace(TrackPath track, StuntCourse course, RaceKind kind, string playerType,
+                         double roofHeight, Func<double> random, IGameStore store)
         {
             Track = track;
             Course = course;
@@ -48,12 +49,13 @@ namespace WackyTown.Driving
             Gates.Add(track.Finish);
 
             // setup(): the player on the grid (in the race's third slot, or four metres back for the clock)
-            var player = new Car(playerType, playerSpec, roofHeight, random);
+            UpgradeLevels playerLevels = Garage.Levels(store, playerType);
+            var player = new Car(playerType, Garage.Tuned(playerType, playerLevels), roofHeight, random);
             TrackRider playerRider = kind == RaceKind.Race ? Put(player, StartS - 9, 2.9) : Put(player, StartS - 4, 0);
             Racers.Add(new RaceRacer { Car = player, Rider = playerRider, Name = "You", Me = true });
             if (kind != RaceKind.Race) return;
 
-            // the rivals: each has its own slot, skill, lane and pace. They are stock cars until the garage is ported.
+            // the rivals: each has its own slot, skill, lane and pace, and they drive with the player's upgrades (rivalLevels).
             string[] types = RivalTypes(playerType);
             double[] skills = { 0.93, 0.97, 0.9 };
             double[] bases = { 0.92, 0.95, 0.9 };
@@ -62,7 +64,7 @@ namespace WackyTown.Driving
             double[] slotD = { 2.9, -2.9, -2.9 };
             for (int k = 0; k < Math.Min(types.Length, 3); k++)
             {
-                var car = new Car(types[k], null, roofHeight, random);
+                var car = new Car(types[k], Garage.Tuned(types[k], Garage.RivalLevels(playerLevels)), roofHeight, random);
                 TrackRider rider = Put(car, slotS[k], slotD[k]);
                 var driver = new TrackDriver(car, rider, skills[k], lanes[k], random);
                 Racers.Add(new RaceRacer { Car = car, Rider = rider, Driver = driver, Name = RivalName(types[k]), Base = bases[k] });
@@ -178,7 +180,7 @@ namespace WackyTown.Driving
             }
             if (isBest && Kind == RaceKind.Clock) earned += 300;
             earned += bonus;
-            if (earned > 0) store.Earn(earned);
+            Garage.Earn(store, earned);
 
             string title;
             if (failed) title = "Time's up!";
@@ -574,52 +576,6 @@ namespace WackyTown.Driving
         public bool IsBest;         // this run set the best time
         public List<RaceRow> Rows;  // a race's rows; null for the clock
         public double? Left;        // the clock: the seconds left, when the clock was beaten
-    }
-
-    // What a race keeps between runs: the best time of each course and kind, the first-win flags, and the bank. The game
-    // keeps these in localStorage (store.get and store.set in util.js) and earns into the bank with earn() (garage.js).
-    public interface IRaceStore
-    {
-        double? GetBest(string key);
-        void SetBest(string key, double time);
-        bool GetFlag(string key);
-        void SetFlag(string key, bool value);
-        void Earn(int amount);
-    }
-
-    // A store in memory: for the tests, the harness and the controller until saving is ported.
-    public sealed class MemoryRaceStore : IRaceStore
-    {
-        readonly Dictionary<string, double> bests = new Dictionary<string, double>();
-        readonly Dictionary<string, bool> flags = new Dictionary<string, bool>();
-        public int Bank;
-
-        public double? GetBest(string key)
-        {
-            double value;
-            return bests.TryGetValue(key, out value) ? value : (double?)null;
-        }
-
-        public void SetBest(string key, double time)
-        {
-            bests[key] = time;
-        }
-
-        public bool GetFlag(string key)
-        {
-            bool value;
-            return flags.TryGetValue(key, out value) && value;
-        }
-
-        public void SetFlag(string key, bool value)
-        {
-            flags[key] = value;
-        }
-
-        public void Earn(int amount)
-        {
-            Bank += amount;
-        }
     }
 
     // The payouts (payout in garage.js): a race pays by place, a clock pays a little for trying and more for beating it,

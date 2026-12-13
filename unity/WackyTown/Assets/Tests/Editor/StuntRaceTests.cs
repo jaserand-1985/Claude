@@ -12,18 +12,18 @@ namespace WackyTown.Tests
     {
         const double Step = StuntRace.FixedStep;
 
-        static StuntRace NewRace(RaceKind kind, IRaceStore store, double clock = 0)
+        static StuntRace NewRace(RaceKind kind, IGameStore store, double clock = 0)
         {
             StuntCourse course = StuntCourses.Find("loom");
             if (clock > 0) course.Clock = clock;
             var rng = new Random(1);
-            return new StuntRace(RaceTestTracks.Path("loom"), course, kind, "jumper", null, 2.0, () => rng.NextDouble(), store);
+            return new StuntRace(RaceTestTracks.Path("loom"), course, kind, "jumper", 2.0, () => rng.NextDouble(), store);
         }
 
         [Test]
         public void TheCountdownSaysThreeTwoOneThenGo()
         {
-            StuntRace race = NewRace(RaceKind.Race, new MemoryRaceStore());
+            StuntRace race = NewRace(RaceKind.Race, new MemoryGameStore());
             var said = new List<string>();
             int goStep = -1;
             for (int i = 0; i < 600 && goStep < 0; i++)
@@ -46,7 +46,7 @@ namespace WackyTown.Tests
         [Test]
         public void TheRivalsDriveOffWhenTheCountdownEnds()
         {
-            StuntRace race = NewRace(RaceKind.Race, new MemoryRaceStore());
+            StuntRace race = NewRace(RaceKind.Race, new MemoryGameStore());
             for (int i = 0; i < 60 * 12; i++) race.Step(Step); // the countdown, then eight seconds of racing
             Assert.IsTrue(race.Started, "the countdown ended");
             Assert.IsTrue(race.Racers[1].Rider.S > StuntRace.StartS, "a rival moved on along the track");
@@ -76,7 +76,7 @@ namespace WackyTown.Tests
         [Test]
         public void AFirstWinPaysTheBonusOnce()
         {
-            var store = new MemoryRaceStore();
+            var store = new MemoryGameStore();
             StuntRace first = NewRace(RaceKind.Race, store);
             first.Player.Done = true;
             first.Player.Place = 1;
@@ -100,7 +100,7 @@ namespace WackyTown.Tests
         [Test]
         public void TheClockKeepsTheBestTimeAndPaysForIt()
         {
-            var store = new MemoryRaceStore();
+            var store = new MemoryGameStore();
             StuntRace race = NewRace(RaceKind.Clock, store);
             race.Player.Done = true;
             race.Player.Time = 30;
@@ -122,7 +122,7 @@ namespace WackyTown.Tests
         [Test]
         public void RunningOutOfTimeFailsTheClock()
         {
-            var store = new MemoryRaceStore();
+            var store = new MemoryGameStore();
             StuntRace race = NewRace(RaceKind.Clock, store, 0.5); // half a second on the clock, so it runs out as soon as GO comes
             for (int i = 0; i < 60 * 20 && race.Result == null; i++)
             {
@@ -140,7 +140,7 @@ namespace WackyTown.Tests
         [Test]
         public void TheFinishersRankByTimeAndTheRestByDistance()
         {
-            StuntRace race = NewRace(RaceKind.Race, new MemoryRaceStore());
+            StuntRace race = NewRace(RaceKind.Race, new MemoryGameStore());
             race.Racers[0].Done = true;
             race.Racers[0].Time = 50;     // the player, in 50 s
             race.Racers[1].Done = true;
@@ -152,6 +152,31 @@ namespace WackyTown.Tests
             Assert.AreEqual("You", order[1].Name);
             Assert.AreEqual("Ribbit", order[2].Name);
             Assert.AreEqual("Sprinkles", order[3].Name);
+        }
+
+        [Test]
+        public void TheRaceRunsTheUpgradedCars()
+        {
+            var store = new MemoryGameStore();
+            store.SetLevels("jumper", new UpgradeLevels { Engine = 5, Accel = 2, Handling = 1, Special = 3 });
+            StuntRace race = NewRace(RaceKind.Race, store);
+
+            CarSpec mine = race.Player.Car.Spec;
+            Assert.AreEqual(180 / CarSpec.Mph, mine.Top, 1e-9, "the player's engine reaches 180 mph");
+            Assert.AreEqual(17 * 1.24, mine.Accel, 1e-9, "two levels of Acceleration add 24%");
+            Assert.AreEqual(3, mine.AbilityLvl, "the player's special");
+
+            // the rivals take the Engine, Acceleration and Handling, and not the Special
+            Assert.AreEqual(4, race.Racers.Count);
+            for (int i = 1; i < race.Racers.Count; i++)
+            {
+                CarSpec rival = race.Racers[i].Car.Spec;
+                CarSpec stock = CarSpec.Stock(rival.Key);
+                Assert.AreEqual(180 / CarSpec.Mph, rival.Top, 1e-9, "rival " + rival.Key + " at the top engine level");
+                Assert.AreEqual(stock.Accel * 1.24, rival.Accel, 1e-9, "rival " + rival.Key + " with two levels of Acceleration");
+                Assert.AreEqual(stock.Grip * 1.08, rival.Grip, 1e-9, "rival " + rival.Key + " with one level of Handling");
+                Assert.AreEqual(0, rival.AbilityLvl, "rival " + rival.Key + " has no special");
+            }
         }
 
         [Test]

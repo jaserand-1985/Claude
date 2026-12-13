@@ -32,10 +32,12 @@
     <Compile Include="PillarCheck.cs" />
     <Compile Include="FabricCheck.cs" />
     <Compile Include="..\..\WackyTown\Assets\Tests\Editor\StuntRaceTests.cs" Link="Tests\StuntRaceTests.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Tests\Editor\GarageTests.cs" Link="Tests\GarageTests.cs" />
     <Compile Include="RaceTestTracks.cs" />
     <Compile Include="NUnitShim.cs" />
-    <Compile Include="RaceTestRunner.cs" />
+    <Compile Include="UnitTestRunner.cs" />
     <Compile Include="RaceCheck.cs" />
+    <Compile Include="GarageCheck.cs" />
   </ItemGroup>
 
 </Project>

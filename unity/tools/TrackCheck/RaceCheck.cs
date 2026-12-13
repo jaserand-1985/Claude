@@ -3,12 +3,13 @@ using System.IO;
 using WackyTown.Driving;
 using WackyTown.Tracks;
 
-// --race <data folder> <track id> <race|clock> [clock seconds] runs one race on a stunt track, with the player driven by a
+// --race <data folder> <track id> <race|clock> [clock seconds] [engine,accel,handling,special] runs one race on a stunt track,
+// with the player's car tuned to those upgrade levels (the stock car when none is given) and driven by a
 // TrackDriver in place of the keys. It prints each event and the results, and checks that the race ends and that the bank
 // holds what the race paid. Returns 1 when the race does not end in four minutes or the bank is wrong.
 public static class RaceCheck
 {
-    public static int Run(TrackFile file, string trackId, RaceKind kind, double clockSeconds, TextWriter output)
+    public static int Run(TrackFile file, string trackId, RaceKind kind, double clockSeconds, UpgradeLevels upgrades, TextWriter output)
     {
         TrackData data = Array.Find(file.tracks, t => t.id == trackId);
         StuntCourse course = StuntCourses.Find(trackId);
@@ -20,10 +21,11 @@ public static class RaceCheck
         if (clockSeconds > 0) course.Clock = clockSeconds;
 
         TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
-        var store = new MemoryRaceStore();
+        var store = new MemoryGameStore();
+        if (upgrades != null) store.SetLevels("jumper", upgrades); // the player's car, tuned as the garage would tune it
         var rng = new Random(7);
         Func<double> random = () => rng.NextDouble();
-        var race = new StuntRace(path, course, kind, "jumper", null, 2.0, random, store);
+        var race = new StuntRace(path, course, kind, "jumper", 2.0, random, store);
         var autopilot = new TrackDriver(race.Player.Car, race.Player.Rider, 0.95, 0, random);
         output.WriteLine(course.Name + " (" + trackId + "): " + path.Count + " samples, " + race.Gates.Count + " gates, "
             + kind + ", clock " + course.Clock + " s");
