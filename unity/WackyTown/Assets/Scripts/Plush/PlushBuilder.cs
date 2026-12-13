@@ -438,7 +438,7 @@ namespace WackyTown.Plush
     // The finished geometry, as the Unity side and the checks read it. Colours are linear.
     public sealed class PlushMesh
     {
-        public double[] Pos, Nrm, Col, St;
+        public double[] Pos, Nrm, Col, St, Pan, Fab, Pat, Tint;   // Fab 4 a vertex, Pat 4, Tint 1 (see SetPerVertexStyles)
         public int[] Idx;
 
         public int VertexCount { get { return Pos.Length / 3; } }
@@ -454,8 +454,10 @@ namespace WackyTown.Plush
                 Nrm = b.Nrm.ToArray(),
                 Col = b.Col.ToArray(),
                 St = b.St.ToArray(),
+                Pan = b.Pan.ToArray(),
                 Idx = b.Idx.ToArray(),
             };
+            m.SetPerVertexStyles(b);
             if (instance != null)
                 for (int v = 0; v < b.VCount; v++)
                     if (b.Styles[v].Tint == 1)
@@ -463,18 +465,48 @@ namespace WackyTown.Plush
             return m;
         }
 
-        // A copy with x mirrored (when mirrorX is true), turned so every triangle faces along its normals. The car models
-        // use this to go from the game's frame to Unity's: see CarModels and TrackCar.
-        public PlushMesh InUnityFrame(bool mirrorX)
+        // The per-vertex attributes of each vertex's panel, as plushgeo.js pushes them: aFab (fabric, pattern, scale times 16
+        // rounded, seam), aPat (the four pattern parameters) and aTint. aST and aPanel come from the builder's St and Pan.
+        void SetPerVertexStyles(PlushBuilder b)
         {
-            var m = new PlushMesh
+            int n = b.VCount;
+            Fab = new double[n * 4];
+            Pat = new double[n * 4];
+            Tint = new double[n];
+            for (int v = 0; v < n; v++)
+            {
+                PlushStyle s = b.Styles[v];
+                Fab[v * 4] = s.Fab;
+                Fab[v * 4 + 1] = s.Pat;
+                Fab[v * 4 + 2] = Math.Floor(s.Scale * 16 + 0.5);   // Math.round in JavaScript
+                Fab[v * 4 + 3] = s.Seam;
+                for (int k = 0; k < 4; k++) Pat[v * 4 + k] = s.Pp[k];
+                Tint[v] = s.Tint;
+            }
+        }
+
+        // A copy of every array, so that changing the copy leaves this mesh alone.
+        PlushMesh Copy()
+        {
+            return new PlushMesh
             {
                 Pos = (double[])Pos.Clone(),
                 Nrm = (double[])Nrm.Clone(),
                 Col = (double[])Col.Clone(),
                 St = (double[])St.Clone(),
+                Pan = (double[])Pan.Clone(),
+                Fab = (double[])Fab.Clone(),
+                Pat = (double[])Pat.Clone(),
+                Tint = (double[])Tint.Clone(),
                 Idx = (int[])Idx.Clone(),
             };
+        }
+
+        // A copy with x mirrored (when mirrorX is true), turned so every triangle faces along its normals. The car models
+        // use this to go from the game's frame to Unity's: see CarModels and TrackCar.
+        public PlushMesh InUnityFrame(bool mirrorX)
+        {
+            var m = Copy();
             if (mirrorX)
                 for (int v = 0; v < m.VertexCount; v++)
                 {
@@ -489,14 +521,7 @@ namespace WackyTown.Plush
         // from the game's frame to Unity's, as TrackView.ToUnity does for the road.
         public PlushMesh MirrorZ()
         {
-            var m = new PlushMesh
-            {
-                Pos = (double[])Pos.Clone(),
-                Nrm = (double[])Nrm.Clone(),
-                Col = (double[])Col.Clone(),
-                St = (double[])St.Clone(),
-                Idx = (int[])Idx.Clone(),
-            };
+            var m = Copy();
             for (int v = 0; v < m.VertexCount; v++)
             {
                 m.Pos[v * 3 + 2] = -m.Pos[v * 3 + 2];

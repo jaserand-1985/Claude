@@ -39,6 +39,11 @@ try {
     nrm: Array.from(geo.attributes.normal.array),
     col: Array.from(geo.attributes.color.array).filter((_, i) => i % 4 !== 3),
     idx: Array.from(geo.index.array),
+    st: Array.from(geo.attributes.aST.array),
+    pan: Array.from(geo.attributes.aPanel.array),
+    fab: Array.from(geo.attributes.aFab.array),
+    pat: Array.from(geo.attributes.aPat.array),
+    tint: geo.attributes.aTint ? Array.from(geo.attributes.aTint.array) : null,   // the wheel has no tint attribute
   });
   const out = {
     model,

@@ -61,7 +61,26 @@ public static class CarCheck
             if (i > 0) sb.Append(',');
             sb.Append(m.Idx[i]);
         }
-        sb.Append("]}");
+        sb.Append(']');
+        AppendArray(sb, "st", m.St, false);
+        AppendArray(sb, "pan", m.Pan, false);
+        AppendArray(sb, "fab", m.Fab, true);
+        AppendArray(sb, "pat", m.Pat, false);
+        AppendArray(sb, "tint", m.Tint, true);
+        sb.Append('}');
+    }
+
+    // One per-vertex array as JSON: floats as float32, as the game uploads them; whole numbers as they are.
+    static void AppendArray(StringBuilder sb, string name, double[] values, bool whole)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        sb.Append(",\"").Append(name).Append("\":[");
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append(whole ? ((long)values[i]).ToString(inv) : ((float)values[i]).ToString("R", inv));
+        }
+        sb.Append(']');
     }
 
     static double Min(PlushMesh m, int axis)
