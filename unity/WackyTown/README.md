@@ -11,19 +11,25 @@ This folder is the Unity version of the game. It is being ported from the three.
 - `Assets/Scripts/Driving/`: the car on the track, ported from `trackride.js`, `vehicles.js` and `trackgeo.js`.
   - `Car.cs`, `CarSpec.cs`, `TrackRider.cs`, `TrackDriver.cs` (the rivals' driver), `CarCollisions.cs`, `Mathx.cs` and `Vec3.cs`.
   - `CarPose.cs`: where the car's body sits on the road, with its wheels on the road (`CarPose.Chord`).
+- `Assets/Scripts/Plush/`: the car models, ported from `plushgeo.js` and `vehicles.js` (`buildCarGeometry`, `wheelGeometry`). Pure C#, so `TrackCheck --car` can check it.
+  - `PlushBuilder.cs` (boxes, cylinders, balls and the torus, with a style for each vertex), `PlushMath.cs` (three.js's matrix, Euler and colour maths) and `CarModels.cs` (the models). Only the jumper is ported so far.
 - `Assets/Scripts/Game/`: the MonoBehaviours that play a stunt track.
-  - `TrackCar.cs`: drives one car round one track at a fixed 1/60 s step, with a placeholder body and wheels.
+  - `TrackCar.cs`: drives one car round one track at a fixed 1/60 s step. The jumper is drawn from the plush geometry; the other types keep a placeholder box.
+  - `PlushCar.cs`: turns a `PlushMesh` into a Unity mesh and gives it the material in `Assets/Shaders/PlushVertexColour.shader`.
   - `DriveInput.cs`: the arrow keys or WASD, with Space or Shift for the handbrake. Works with the new Input System or the old Input Manager.
   - `ChaseCamera.cs`: follows the car from behind and above, in the car's own frame.
 - `Assets/StreamingAssets/Data/`: the track data. `stunt_tracks.json` holds all 20 stunt tracks, and `track_reference.json` holds the numbers the three.js code gives for each one. Both are generated. Do not edit them by hand.
 - `Assets/Tests/Editor/`: EditMode tests that compare the Unity track code with `track_reference.json`.
 - `tools/export_tracks.mjs`: regenerates the two data files from the three.js source. Run it from the repo root after changing `stunttracks.js` or `trackgeo.js`: `node unity/tools/export_tracks.mjs`
 - `tools/drive/`: the three.js side of the checks. `drive_trace.mjs` runs the real `trackride.js` and `vehicles.js` headless and writes a trace, `compare_traces.mjs` compares two traces, and `pose_check.mjs` measures the loop clearance with the wheels on the road.
-- `tools/TrackCheck/`: a console program that builds the same C# code without Unity and checks it against the three.js numbers. Run it from that folder with `dotnet run -- ../../WackyTown/Assets/StreamingAssets/Data` (needs the .NET 8 SDK). Other modes: `--drive` prints the driving trace, `--pose` prints the loop clearance, and `--mesh` checks the road geometry.
+- `tools/TrackCheck/`: a console program that builds the same C# code without Unity and checks it against the three.js numbers. Run it from that folder with `dotnet run -- ../../WackyTown/Assets/StreamingAssets/Data` (needs the .NET 8 SDK). Other modes: `--drive` prints the driving trace, `--pose` prints the loop clearance, `--mesh` checks the road geometry, and `--car jumper out.json` writes a car's plush geometry.
+- `tools/plush/`: the three.js side of the car check. `dump_car_js.mjs jumper out.json` writes the game's geometry for a car (it copies the game's modules to a temporary folder first), and `compare_car.mjs js.json cs.json` compares it with the C# output. Run from the repo root: `node unity/tools/plush/dump_car_js.mjs jumper /tmp/js.json`, then `node unity/tools/plush/compare_car.mjs /tmp/js.json /tmp/cs.json`.
 
 ## Handedness
 
 The three.js game is right-handed and Unity is left-handed. `TrackView.ToUnity` negates z, and the track mesh uses it. The car and the camera must use it too: `TrackCar` does this, and the car's orientation is `Quaternion.LookRotation(ToUnity(forward), ToUnity(up))`. Triangles are reversed when the mesh is mirrored, so their front faces still point out. Without the mirror the track would look mirrored: left turns would appear as right turns.
+
+The car models are different: they are drawn in the car's own frame, so the car's mesh is mirrored in x instead (`PlushMesh.InUnityFrame(true)`). Its nose stays on +z, and the same `LookRotation(ToUnity(forward), ToUnity(up))` turns it. The game's wheels with `sx > 0` (its +x is the car's left) then sit on the negative x side, and `TrackCar.BuildPlushBody` places them that way. Mirroring the mesh this way is equivalent to mirroring the world with `ToUnity` and turning the car by 180 degrees about y.
 
 ## Opening the project
 
@@ -34,7 +40,7 @@ The three.js game is right-handed and Unity is left-handed. `TrackView.ToUnity` 
 ## Known limits
 
 - `TrackLibrary` reads StreamingAssets with `File.ReadAllText`. That works in the editor and on Windows. Android and WebGL need `UnityWebRequest`, which is not written yet.
-- Not written yet: the plush car models (the placeholder box and wheels stand in for them), the dents and tufts, driving on the town streets (`Car.Step` throws `NotSupportedException` there), the camera rules from `camera.js`, the interface, audio, the modes (checkpoints, clocks, races), the town, traffic, pedestrians, cops, props, Android and WebGL.
+- Not written yet: the plush car models other than the jumper (the placeholder box stands in for them), the plush fabric (seams, patterns, sheen: the shader draws base colours only), the car's spinning and steering wheels, the dents and tufts, driving on the town streets (`Car.Step` throws `NotSupportedException` there), the camera rules from `camera.js`, the interface, audio, the modes (checkpoints, clocks, races), the town, traffic, pedestrians, cops, props, Android and WebGL.
 - The road is missing the speed pads, gap warnings, reel pillars, the finish cushion and the textures.
 - The driving code and the road geometry match the three.js numbers in `TrackCheck`, but nothing in them has been compiled inside Unity yet. The first Unity compile and play test on the owner's computer comes before anything else is built on top of them.
 - The game's loops are not circles. Their tightest part, at the top, is about 9.7 m on the 14 m loom loop. A plain circle in a test scene is gentler than the real track.

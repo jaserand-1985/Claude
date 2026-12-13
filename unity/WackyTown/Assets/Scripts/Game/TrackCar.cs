@@ -1,13 +1,15 @@
 using System;
 using UnityEngine;
 using WackyTown.Driving;
+using WackyTown.Plush;
 using WackyTown.Tracks;
 
 namespace WackyTown.Game
 {
     // Drives one car round one stunt track. The physics is the same as the three.js game's (Car.Step with a TrackRider),
-    // run at a fixed 1/60 s step, and the car is drawn with its wheels on the road (CarPose.Chord). The body is a
-    // placeholder box until the plush models are ported. Arrow keys or WASD drive; Space or Shift is the handbrake.
+    // run at a fixed 1/60 s step, and the car is drawn with its wheels on the road (CarPose.Chord). The jumper is drawn
+    // from the game's plush geometry (CarModels); the other types keep a placeholder box until they are ported.
+    // Arrow keys or WASD drive; Space or Shift is the handbrake.
     public sealed class TrackCar : MonoBehaviour
     {
         public string trackId = "loom";
@@ -96,9 +98,46 @@ namespace WackyTown.Game
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(forward, up));
         }
 
+        // The plush body and wheels from the game's own geometry (CarModels.cs). The car's frame is the game's, with x
+        // mirrored into Unity's (PlushMesh.InUnityFrame), so the nose stays on +z and Place() needs no change. The game's
+        // wheel at (sx * WheelX, WheelR, sz * WheelZ) sits at x = -sx * WheelX here: right-hand wheels use the mirrored mesh.
+        void BuildPlushBody()
+        {
+            string colour = CarModels.DefaultColour(carType);
+            CarModels.Built car = CarModels.Build(carType, colour, true, false);
+            Material material = PlushCar.CreateMaterial();
+
+            var body = new GameObject("Body");
+            body.transform.SetParent(transform, false);
+            PlushMesh bodyMesh = PlushMesh.From(car.Body, PlushMath.LinearFromHex(colour)).InUnityFrame(true);
+            body.AddComponent<MeshFilter>().sharedMesh = PlushCar.ToMesh(bodyMesh, carType + " body");
+            body.AddComponent<MeshRenderer>().sharedMaterial = material;
+
+            PlushMesh wheelMesh = PlushMesh.From(CarModels.Wheel());
+            Mesh mirrored = PlushCar.ToMesh(wheelMesh.InUnityFrame(true), carType + " wheel mirrored");
+            Mesh plain = PlushCar.ToMesh(wheelMesh.InUnityFrame(false), carType + " wheel");
+            foreach (int sx in new[] { 1, -1 })
+            {
+                foreach (int sz in new[] { 1, -1 })
+                {
+                    var wheel = new GameObject("Wheel");
+                    wheel.transform.SetParent(transform, false);
+                    wheel.transform.localPosition = new Vector3((float)(-sx * car.WheelX), (float)car.Wr, (float)(sz * car.WheelZ));
+                    wheel.AddComponent<MeshFilter>().sharedMesh = sx > 0 ? mirrored : plain;
+                    wheel.AddComponent<MeshRenderer>().sharedMaterial = material;
+                }
+            }
+        }
+
         // A placeholder body and four wheels, in the car's own frame (the origin is on the road, between the wheels).
         void BuildBody()
         {
+            if (CarModels.IsPorted(carType))
+            {
+                BuildPlushBody();
+                return;
+            }
+
             CarSpec spec = Vehicle.Spec;
 
             GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);

@@ -6,6 +6,13 @@ using WackyTown.Tracks;
 
 // Checks the C# port of trackgeo.js against the numbers the three.js code gives (track_reference.json).
 // Exit code 0 when every track matches, 1 when anything differs.
+// --car <model> <out.json> writes one car's plush geometry for compare_car.mjs (CarCheck.cs). It needs no data files, so it
+// is handled before they are read.
+if (args.Length == 3 && args[0] == "--car")
+{
+    return CarCheck.Run(args[1], args[2], Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

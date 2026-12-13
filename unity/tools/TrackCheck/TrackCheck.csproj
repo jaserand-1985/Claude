@@ -22,6 +22,8 @@
     <Compile Include="PoseCheck.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\RoadMesh.cs" Link="Port\RoadMesh.cs" />
     <Compile Include="MeshCheck.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Plush\*.cs" Link="Port\Plush\%(Filename)%(Extension)" />
+    <Compile Include="CarCheck.cs" />
   </ItemGroup>
 
 </Project>
