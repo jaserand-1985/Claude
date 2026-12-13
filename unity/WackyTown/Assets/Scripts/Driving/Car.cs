@@ -70,12 +70,13 @@ namespace WackyTown.Driving
         public double X, Y, Z;  // where a knock was (hits)
         public string Kind;     // 'rail' or 'wall' for hits; the special's kind for 'ability'
         public double K, P;     // upgrade scale and fill for 'ability'
+        public bool Small;      // a splash of a small wheel in a pond (vehicles.js's small splash)
     }
 
     // A driven car: its driving state and the arcade physics from vehicles.js (Car.drive, springs, specials and
     // damage). The stunt-track physics (TrackRider) moves the car along the road; this class is what it drives with.
-    // The town streets (Car.step's non-track branch) and the body's dents and tufts are not ported yet.
-    public sealed class Car
+    // On the town streets it is stepped by CarTown.cs. The body's dents and tufts are not ported yet (they only draw).
+    public sealed partial class Car : IDanger
     {
         public readonly string Type;
         public readonly CarSpec Spec;
@@ -115,6 +116,7 @@ namespace WackyTown.Driving
             Mass = Spec.Mass;
             Armor = CarConstants.Armor(type);
             WobT = random() * 10;
+            rand = random;
             if (Spec.Ability != null)
                 Abil = new CarAbility { Kind = Spec.Ability, Charge = 1, Active = 0, Lvl = Spec.AbilityLvl };
         }
@@ -134,7 +136,7 @@ namespace WackyTown.Driving
             lvf = null;
             if (!Mathx.IsFinite(Dmg)) { Dmg = 0; SetDmgMul(); }
             if (Trk != null) { Trk.Respawn(); return; }
-            throw new NotSupportedException("Respawning on the town streets is not ported yet (vehicles.js recover).");
+            RecoverTown();
         }
 
         // One fixed step of physics. On a stunt track the car's own physics does the moving (trackride.js).
@@ -149,7 +151,7 @@ namespace WackyTown.Driving
                 if (!Finite()) Recover();
                 return;
             }
-            throw new NotSupportedException("Driving on the town streets is not ported yet (vehicles.js Car.step).");
+            StepTown(dt);
         }
 
         // Engine, brakes, drag, tyres and steering on the road. vf, vl: speed forward and to the right; gripMul: how

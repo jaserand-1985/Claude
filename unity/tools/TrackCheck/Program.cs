@@ -102,6 +102,13 @@ if (args.Length == 1 && args[0] == "--town-people")
     return PeopleCheck.Run(Console.Out);
 }
 
+// --town-car prints one car's drive on the town's streets (TownCarCheck.cs), for diff against
+// tools/town/dump_town_car_js.mjs (vehicles.js). It needs no data files.
+if (args.Length == 1 && args[0] == "--town-car")
+{
+    return TownCarCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size
