@@ -665,10 +665,58 @@ namespace WackyTown.Town
             Landmarks.Add(new TownLandmark { Name = "River", X = 0, Z = (TownLayout.RiverZ0 + TownLayout.RiverZ1) / 2 });
         }
 
-        // buildOutskirts: the trees along the verge (the grass and the hedges are geometry), then the hedges' solid walls
+        // buildOutskirts: the green verge outside the outer roads, in 60 m patches (where the river passes under the verge, its
+        // channel is left open), the trees along the verge, the hedge walls all round, and the hedges' solid walls. The
+        // countryside beyond is town.js's far mesh (farGeo), not chunk geometry, and is not ported here yet.
         void BuildOutskirts()
         {
             double o0 = HALF + HR, o1 = EDGE;
+            PlushStyle grass = PlushStyle.Make("#7cc46e", FabKind.Terry, PatKind.None, null, SeamKind.None, 1.4);
+            double[][] strips =
+            {
+                new double[] { -o1, -o1, o1, -o0 }, new double[] { -o1, o0, o1, o1 },
+                new double[] { -o1, -o0, -o0, o0 }, new double[] { o0, -o0, o1, o0 },
+            };
+            foreach (double[] strip in strips)
+            {
+                double x1 = strip[2], z1 = strip[3];
+                for (double x = strip[0]; x < x1 - 0.1; x += 60)
+                {
+                    for (double z = strip[1]; z < z1 - 0.1; z += 60)
+                    {
+                        double xa = x, xb = Math.Min(x + 60, x1), za = z, zb = Math.Min(z + 60, z1);
+                        if (za < TownLayout.RiverZ1 + 10 && zb > TownLayout.RiverZ0 - 10 && (xa < -HALF || xb > HALF))
+                        {
+                            // the river passes under the verge: leave the water channel open
+                            double[][] parts =
+                            {
+                                new double[] { za, TownLayout.RiverZ0 - TownLayout.WALK },
+                                new double[] { TownLayout.RiverZ1 + TownLayout.WALK, zb },
+                            };
+                            foreach (double[] part in parts)
+                            {
+                                double p0 = part[0], p1 = part[1];
+                                if (p1 - p0 > 0.5 && p0 >= za - 0.1 && p1 <= zb + 0.1)
+                                {
+                                    Chunks.Get((xa + xb) / 2, (p0 + p1) / 2).Ground.Box(new BoxOpts
+                                    {
+                                        W = xb - xa, H = 0.5, D = p1 - p0, R = 0.2, Puff = 0.05, Seg = 12, Style = grass,
+                                        M = PlushMath.TRS((xa + xb) / 2, TownLayout.CURB - 0.25, (p0 + p1) / 2),
+                                    });
+                                }
+                            }
+                            continue;
+                        }
+                        Chunks.Get((xa + xb) / 2, (za + zb) / 2).Ground.Box(new BoxOpts
+                        {
+                            W = xb - xa, H = 0.5, D = zb - za, R = 0.2, Puff = 0.05, Seg = 12, Style = grass,
+                            M = PlushMath.TRS((xa + xb) / 2, TownLayout.CURB - 0.25, (za + zb) / 2),
+                        });
+                    }
+                }
+            }
+
+            // the trees along the verge, from town.js's own seed
             var rng = new SeededRandom((uint)(seed + 99));
             for (int k = 0; k < 120; k++)
             {
@@ -677,8 +725,33 @@ namespace WackyTown.Town
                 double x = side == 0 ? t : side == 1 ? t : side == 2 ? -off : off;
                 double z = side == 0 ? -off : side == 1 ? off : t;
                 if (z > TownLayout.RiverZ0 - 12 && z < TownLayout.RiverZ1 + 12) continue;
-                Tree(x, z, rng, null);
+                Tree(Chunks.Get(x, z).Solid, x, z, rng, null);
             }
+
+            // the hedge wall: chunky plush hedges all round. The north and south rows first, then the east and west rows, which
+            // leave a gap for the river's felt culvert.
+            PlushStyle hedge = PlushStyle.Make("#4e9a52", FabKind.Terry, PatKind.Quilt, new double[] { 2.4, 0, 0, 0 }, SeamKind.None, 0.9);
+            foreach (int s in new[] { -1, 1 })
+            {
+                for (double t = -EDGE; t < EDGE; t += 24)
+                {
+                    double len = Math.Min(24, EDGE - t);
+                    Chunks.Get(t + len / 2, s * (EDGE + 3)).Solid.Box(new BoxOpts
+                    {
+                        W = len + 0.5, H = 5, D = 6, R = 1.6, Puff = 0.6, Seg = 5, Style = hedge,
+                        M = PlushMath.TRS(t + len / 2, TownLayout.CURB + 2.2, s * (EDGE + 3)),
+                    });
+                    double zc = t + len / 2;
+                    if (zc > TownLayout.RiverZ0 - 6 && zc < TownLayout.RiverZ1 + 6) continue;
+                    Chunks.Get(s * (EDGE + 3), zc).Solid.Box(new BoxOpts
+                    {
+                        W = 6, H = 5, D = len + 0.5, R = 1.6, Puff = 0.6, Seg = 5, Style = hedge,
+                        M = PlushMath.TRS(s * (EDGE + 3), TownLayout.CURB + 2.2, zc),
+                    });
+                }
+            }
+
+            // the hedges stop cars even in mid-air: at 180 mph a jump could otherwise clear them and leave town
             foreach (int s in new[] { -1, 1 })
             {
                 AddBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 60, "hedge");
@@ -686,13 +759,43 @@ namespace WackyTown.Town
             }
         }
 
-        // buildSignals: a pole at each junction that has three or more roads
+        // buildSignals: a traffic light at each junction that has three or more roads. Its far detail is geometry in the chunk: the
+        // pole, the head, and the bulbs as flat squares on each face. The near lights are instanced pieces, not ported yet. Each
+        // light's pole is a solid for the cars, as town.js.
         void BuildSignals()
         {
+            PlushStyle pole = PlushStyle.Make("#3a3f55", FabKind.Cord, PatKind.None, null, SeamKind.None);
+            PlushStyle head = PlushStyle.Make("#f2c14e", FabKind.Felt, PatKind.None, null, SeamKind.Stitched);
             foreach (TownNode n in layout.Nodes)
             {
                 if (n.Deg < 3) continue;
-                AddCircle(n.X + HR + 1.4, n.Z + HR + 1.4, 0.35, 6, "pole");
+                double px = n.X + HR + 1.4, pz = n.Z + HR + 1.4;
+                PlushBuilder far = Chunks.Get(n.X, n.Z).Solid.Lod1;
+                far.Cyl(new CylOpts { R = 0.18, H = 4.6, RR = 0.06, N = 8, Style = pole, M = PlushMath.TRS(px, TownLayout.CURB + 2.3, pz) });
+                far.Box(new BoxOpts { W = 1, H = 2.4, D = 1, R = 0.25, Puff = 0.08, Seg = 2, Style = head, M = PlushMath.TRS(px, TownLayout.CURB + 5.4, pz) });
+                // the bulbs: east-west traffic looks at the +x and -x faces, north-south at +z and -z
+                foreach (int[] face in new[] { new[] { 1, 0, 0 }, new[] { -1, 0, 0 }, new[] { 0, 1, 1 }, new[] { 0, -1, 1 } })
+                {
+                    int fx = face[0], fz = face[1], axis = face[2];
+                    for (int k = 0; k < 3; k++)
+                    {
+                        double y = TownLayout.CURB + 6.15 - k * 0.72, r = 0.26;
+                        double cx = px + fx * 0.58, cz = pz + fz * 0.58;
+                        double ux = fz * r, uz = -fx * r; // across the face, counter-clockwise seen from the front
+                        far.Quad(new QuadOpts
+                        {
+                            Pts = new double[][]
+                            {
+                                new double[] { cx - ux, y - r, cz - uz }, new double[] { cx + ux, y - r, cz + uz },
+                                new double[] { cx + ux, y + r, cz + uz }, new double[] { cx - ux, y + r, cz - uz },
+                            },
+                            N = new double[] { fx, 0, fz },
+                            Panel = new double[] { 2 * r, 2 * r },
+                            Style = PlushStyle.Make("#ffffff", FabKind.Vinyl, PatKind.Signal, new double[] { axis, k, n.Phase, 0 }, SeamKind.None),
+                        });
+                    }
+                }
+                AddCircle(px, pz, 0.35, 6, "pole");
             }
         }
 
@@ -788,28 +891,29 @@ namespace WackyTown.Town
         }
 
         // tree: a pine (kind 'pine') or a pompom tree (kind 'pom'). With no kind given, one number chooses. The trunk's circle
-        // is a solid and the crown's circle is a shadow.
-        void Tree(double x, double z, SeededRandom rng, string kind)
+        // is a solid and the crown's circle is a shadow. Its far detail is geometry in S, the chunk's solid builder. The near
+        // copies and the apples are instanced pieces, not ported yet; their numbers are still drawn, in town.js's order.
+        void Tree(DualBuilder S, double x, double z, SeededRandom rng, string kind)
         {
             if (kind == null) kind = rng.Chance(0.25) ? "pine" : "pom";
             if (kind == "pine")
             {
                 double ph = rng.Range(6, 8.5);
-                rng.Pick(new[] { "#3f8f5a", "#4c9a63", "#2f7d55" });
-                rng.Range(0, 6);
-                rng.Range(0, 6);
-                rng.Range(0, 6);
+                string pineColour = rng.Pick(new[] { "#3f8f5a", "#4c9a63", "#2f7d55" });
+                double[] yaws = { rng.Range(0, 6), rng.Range(0, 6), rng.Range(0, 6) };
+                if (S != null) Pine(S.Lod1, x, z, pineColour, yaws);
                 AddCircle(x, z, 0.6, ph, "tree");
                 Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = 2.2 });
                 return;
             }
             double h = rng.Range(3.2, 4.6);
-            rng.Pick(new[] { "#5fb85a", "#6cc25e", "#4ea84a", "#88c057", "#7cc46e" });
+            string colour = rng.Pick(new[] { "#5fb85a", "#6cc25e", "#4ea84a", "#88c057", "#7cc46e" });
             double R = rng.Range(2.0, 2.8);
+            double[] top = null;
             if (rng.Chance(0.6))
             {
-                rng.Range(-1.2, 1.2);
-                rng.Range(-1.2, 1.2);
+                double tx = x + rng.Range(-1.2, 1.2);
+                top = new double[] { tx, z + rng.Range(-1.2, 1.2) };
             }
             if (rng.Chance(0.3))
             {
@@ -820,8 +924,45 @@ namespace WackyTown.Town
                     rng.Pick(new[] { "#e84a5f", "#ffd166", "#f7a1c4" });
                 }
             }
+            if (S != null) Pompom(S.Lod1, x, z, h, colour, R, top);
             AddCircle(x, z, 0.7, h + R, "tree");
             Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = R * 0.9 });
+        }
+
+        // The tree as placed without geometry, for the callers whose geometry is not ported yet.
+        void Tree(double x, double z, SeededRandom rng, string kind)
+        {
+            Tree(null, x, z, rng, kind);
+        }
+
+        // plushchunks.js's trunk style
+        static PlushStyle Trunk()
+        {
+            return PlushStyle.Make("#8a5a3c", FabKind.Cord, PatKind.None, null, SeamKind.Crease);
+        }
+
+        // pom's far detail: the trunk, the crown's ball, and the top's ball when there is one
+        static void Pompom(PlushBuilder far, double x, double z, double h, string colour, double R, double[] top)
+        {
+            far.Cyl(new CylOpts { R = 0.38, H = h, RR = 0.12, N = 7, Style = Trunk(), M = PlushMath.TRS(x, TownLayout.CURB + h / 2, z) });
+            PlushStyle leaf = PlushStyle.Make(colour, FabKind.Terry, PatKind.None, null, SeamKind.None, 0.75);
+            far.Sphere(new SphereOpts { R = R, W = 11, H = 7, Style = leaf, M = PlushMath.TRS(x, TownLayout.CURB + h + R * 0.6, z) });
+            if (top != null)
+            {
+                far.Sphere(new SphereOpts { R = R * 0.65, W = 8, H = 5, Style = leaf, M = PlushMath.TRS(top[0], TownLayout.CURB + h + R * 1.3, top[1]) });
+            }
+        }
+
+        // pine's far detail: the trunk, then three layers of balls, each turned by its yaw
+        static void Pine(PlushBuilder far, double x, double z, string colour, double[] yaws)
+        {
+            far.Cyl(new CylOpts { R = 0.35, H = 1.6, RR = 0.1, N = 8, Style = Trunk(), M = PlushMath.TRS(x, TownLayout.CURB + 0.8, z) });
+            PlushStyle leaf = PlushStyle.Make(colour, FabKind.Knit, PatKind.None, null, SeamKind.None, 0.7);
+            for (int k = 0; k < 3; k++)
+            {
+                double r = (1 - k * 0.26) * 2.4, y = TownLayout.CURB + 1.5 + k * 1.5;
+                far.Sphere(new SphereOpts { R = r, Sy = 0.75, W = 9, H = 5, Style = leaf, M = PlushMath.TRS(x, y + r * 0.4, z, yaws[k]) });
+            }
         }
 
         void AddBox(double minX, double minZ, double maxX, double maxZ, double top, string kind)
