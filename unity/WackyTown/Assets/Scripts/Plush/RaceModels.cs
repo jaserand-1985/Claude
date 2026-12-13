@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace WackyTown.Plush
 {
-    // The town race's marks as models (modes.js buildGate, buildBalloon and buildArrow). Plain geometry with no Unity in it, so that the harness
+    // The town race's and the joyride's marks as models (modes.js buildGate, buildBalloon, buildArrow and buildButton). Plain geometry with no Unity in it, so that the harness
     // can print them for diff against the three.js builders (TrackCheck --race-models, tools/town/dump_race_models_js.mjs).
     // The pointer's bevelled extrusion is ExtrudeGeometry's, as modes.js's is (ExtrudeGeometry.cs).
     public static class RaceModels
@@ -110,6 +110,26 @@ namespace WackyTown.Plush
             // lie flat, pointing along +z
             b.Geometry(g, felt, PlushMath.TRS(0, 0, 0, 0, Math.PI / 2), 1);
             return b;
+        }
+
+        // modes.js buildButton: a golden button, a disc of vinyl with the button's pattern on both faces. It stands upright (its axis along z), so
+        // that it turns about the vertical as it spins.
+        public static PlushBuilder Button()
+        {
+            var b = new PlushBuilder();
+            PlushStyle rim = PlushStyle.Make("#ffc928", FabKind.Vinyl, PatKind.None, null, SeamKind.None);
+            PlushStyle face = PlushStyle.Make("#ffc928", FabKind.Vinyl, PatKind.Button, new double[] { 0.26, 0.13, 0.95, 0 }, SeamKind.None);
+            b.Cyl(new CylOpts
+            {
+                R = 1.25, H = 0.34, RR = 0.15, N = 20, Style = rim, Cap = face, CapBottom = face, M = PlushMath.TRS(0, 0, 0, 0, Math.PI / 2),
+            });
+            return b;
+        }
+
+        // WorldMarks.setButtons: a golden button not yet found is over its place, bobbing, and it turns about the vertical, at time t.
+        public static double[] ButtonPlace(double x, double y, double z, double t)
+        {
+            return PlushMath.TRS(x, y + Math.Sin(t * 2 + x) * 0.25, z, t * 1.6 + z);
         }
     }
 }

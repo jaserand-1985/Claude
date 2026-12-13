@@ -25,7 +25,8 @@ try {
   }
   await writeFile(join(work, 'three.js'), await readFile(vendoredThree, 'utf8'));
   await writeFile(join(work, 'package.json'), '{"type":"module"}\n');
-  const { buildGate, buildBalloon, buildArrow } = await import(pathToFileURL(join(work, 'modes.js')).href);
+  const { buildGate, buildBalloon, buildArrow, buildButton, WorldMarks } = await import(pathToFileURL(join(work, 'modes.js')).href);
+  const THREE = await import(pathToFileURL(join(work, 'three.js')).href);
   const { PlushBuilder } = await import(pathToFileURL(join(work, 'plushgeo.js')).href);
 
   // buildGate and buildBalloon make their own builder and return its geometry, which holds the vertices as 32-bit floats. The builder is
@@ -70,6 +71,23 @@ try {
   scene('balloon', last);
   buildArrow();
   scene('arrow', last);
+  buildButton();
+  scene('button', last);
+
+  // WorldMarks.setButtons: the places the joyride draws its golden buttons at (the buttons not yet found), at three times. The marks' object
+  // is a stand-in with the three fields setButtons uses, so the method itself is what runs.
+  const placed = [];
+  const marks = {
+    buttons: { count: 0, instanceMatrix: {}, setMatrixAt(i, m) { placed[i] = m.elements.slice(); } },
+    _v: new THREE.Vector3(), _e: new THREE.Euler(), _q: new THREE.Quaternion(), _m: new THREE.Matrix4(), _s: new THREE.Vector3(1, 1, 1),
+  };
+  const list = [{ x: 3.5, y: 1.2, z: -40.25, got: false }, { x: -12, y: 0.5, z: 18, got: true }, { x: 60.75, y: 4.4, z: 9.5, got: false }, { x: 0, y: 2, z: 0, got: false }];
+  for (const t of [0, 1.5, 7.25]) {
+    placed.length = 0;
+    WorldMarks.prototype.setButtons.call(marks, list, t);
+    out.push(`buttons ${t} count ${marks.buttons.count}`);
+    placed.forEach((e, i) => out.push(`button ${t} ${i} ${e.map(f).join(' ')}`));
+  }
 
   console.log(out.join('\n'));
 } finally {

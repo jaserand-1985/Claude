@@ -124,6 +124,7 @@ namespace WackyTown.Game
         readonly List<WheelView> wheels = new List<WheelView>();
         Mesh countryside;
         Material plush, tinted, pointer;
+        Mesh goldenButton;           // the joyride's golden button, made the first time it is drawn
         Texture2D contactShadows;
         MaterialPropertyBlock block;
         readonly Matrix4x4[] batchMatrices = new Matrix4x4[Batch];
@@ -1122,7 +1123,19 @@ namespace WackyTown.Game
             if (sound != null) sound.Do(s => s.MusicVolume(level));
         }
 
-        public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
+        // WorldMarks.setButtons: the golden buttons not yet found, bobbing and turning at the joyride's time. They are drawn each frame the joyride
+        // asks for them, so they stop when it stops (modes.js hides them with the rest of the marks).
+        public void ShowButtons(IList<JoyButton> buttons, double seconds)
+        {
+            if (plush == null) return;
+            if (goldenButton == null) goldenButton = TownFrame.ToMesh(RaceModels.Button(), "Golden button");
+            foreach (JoyButton b in buttons)
+            {
+                if (b.Got) continue;
+                Graphics.DrawMesh(goldenButton, TownFrame.ToMatrix(RaceModels.ButtonPlace(b.X, b.Y, b.Z, seconds)), plush, 0, null, 0, null,
+                    ShadowCastingMode.On, false);
+            }
+        }
 
         // ui.js results and hud(false): the race's results come up over the town, and the HUD goes until the next start.
         public void ShowResults(RaceResult result)
