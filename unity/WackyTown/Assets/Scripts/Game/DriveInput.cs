@@ -54,5 +54,25 @@ namespace WackyTown.Game
             return Input.GetKeyDown(KeyCode.C);
 #endif
         }
+
+        // A key pressed this frame, for the keys the front end reads: F (full screen), R (unstick the car), Escape and P (pause). It reads
+        // them with the old Input Manager or the new Input System, whichever the project has switched on.
+        public static bool PressedThisFrame(KeyCode key)
+        {
+#if ENABLE_INPUT_SYSTEM
+            Keyboard kb = Keyboard.current;
+            if (kb == null) return false;
+            switch (key)
+            {
+                case KeyCode.F: return kb.fKey.wasPressedThisFrame;
+                case KeyCode.R: return kb.rKey.wasPressedThisFrame;
+                case KeyCode.P: return kb.pKey.wasPressedThisFrame;
+                case KeyCode.Escape: return kb.escapeKey.wasPressedThisFrame;
+                default: return false;
+            }
+#else
+            return Input.GetKeyDown(key);
+#endif
+        }
     }
 }

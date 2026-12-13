@@ -77,14 +77,16 @@ namespace WackyTown.Game
             time += dt;
             // ui.js: F goes full screen and back on every screen (the browser's full screen; here the window's, since a desktop build has no page).
             // UnityEngine.Screen, as Screen here is the front end's own enum.
-            if (Input.GetKeyDown(KeyCode.F)) UnityEngine.Screen.fullScreen = !UnityEngine.Screen.fullScreen;
+            if (DriveInput.PressedThisFrame(KeyCode.F)) UnityEngine.Screen.fullScreen = !UnityEngine.Screen.fullScreen;
             if (Current == Screen.Playing || Current == Screen.Paused)
             {
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))
+                if (DriveInput.PressedThisFrame(KeyCode.Escape) || DriveInput.PressedThisFrame(KeyCode.P))
                 {
                     if (Current == Screen.Playing) Pause();
                     else Resume();
                 }
+                // input.js's R: the car goes back to the road (or to its last checkpoint) and the drive goes on, as the pause menu's button does
+                if (DriveInput.PressedThisFrame(KeyCode.R)) Unstick();
             }
             switch (Current)
             {
