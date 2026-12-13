@@ -87,6 +87,13 @@ if (args.Length == 1 && args[0] == "--prop-models")
     return PropModelsCheck.Run(Console.Out);
 }
 
+// --joyride runs the joyride mode (JoyrideCheck.cs) through a scripted drive, for diff against tools/town/dump_joyride_js.mjs
+// (modes.js). It needs no data files, so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--joyride")
+{
+    return JoyrideCheck.Run(Console.Out);
+}
+
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownGeometryCheck.cs) for diff against
 // tools/town/dump_town_geometry_js.mjs. It needs no data files, so it is handled before they are read.
 if (args.Length >= 1 && args[0] == "--town-geometry")
