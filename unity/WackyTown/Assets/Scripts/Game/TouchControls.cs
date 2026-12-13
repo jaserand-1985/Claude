@@ -26,7 +26,7 @@ namespace WackyTown.Game
         // are presses, which are set for the frame they happen in.
         public TouchPads Pads { get; private set; }
 
-        const int SortingOrder = 9;        // under the HUD (10) and the menus (10): the pause's dim covers the controls, as the web's does
+        const int SortingOrder = 11;        // over the HUD (10), as the web's controls are over its HUD; the pause hides them (SetPaused)
         const float PressedScale = 0.93f;  // style.css's .on
 
         // One drawn control: its image, its colours at rest and while held, and whether it was last painted as held.
@@ -52,7 +52,9 @@ namespace WackyTown.Game
         string specialName;                // the name the label shows
         int specialState = -1;             // 0 charging, 1 ready, 2 live: the colour last set for the special
 
-        bool shown;                        // the HUD is up, and there is a touch screen
+        bool hudOn;                        // the HUD is up (SetShown)
+        bool paused;                       // the game is paused (SetPaused)
+        bool shown;                        // the controls are up: the HUD is, the game is not paused, and there is a touch screen
         float scale = 1f;                  // screen pixels to a CSS pixel
         float lastW = -1f, lastH = -1f, lastSafeLeft = -1f, lastSafeRight = -1f, lastSafeBottom = -1f;
 
@@ -78,7 +80,22 @@ namespace WackyTown.Game
         // ui.js hud(on): the controls show while the HUD does, and only where there is a touch screen.
         public void SetShown(bool on)
         {
-            shown = on && TouchScreenPresent();
+            hudOn = on;
+            if (on) paused = false; // a HUD that comes up belongs to a game that is starting, and a starting game is not paused
+            Refresh();
+        }
+
+        // ui.js's pause: the controls sit under the pause's panel, so they go while the game is paused.
+        public void SetPaused(bool on)
+        {
+            paused = on;
+            Refresh();
+        }
+
+        // The controls show when the HUD is up, the game is not paused, and there is a touch screen.
+        void Refresh()
+        {
+            shown = hudOn && !paused && TouchScreenPresent();
             if (canvasRoot != null) canvasRoot.SetActive(shown);
         }
 

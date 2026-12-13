@@ -910,6 +910,7 @@ namespace WackyTown.Game
         public void SetPaused(bool on)
         {
             paused = on;
+            if (touchControls != null) touchControls.SetPaused(on);
             if (stunt != null) stunt.Paused = on;
         }
 
