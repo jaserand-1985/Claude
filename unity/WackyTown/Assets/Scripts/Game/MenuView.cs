@@ -29,7 +29,7 @@ namespace WackyTown.Game
             public bool CanBuy;
         }
 
-        const int CourseSlots = 3;     // the town's three courses
+        const float CardHeight = 200f; // a course's card in the list: its name, its blurb (up to three lines) and its meta line
         const int MeterSlots = 4;      // speed, pickup, handling and heft
         const int UpgradeRows = 4;     // engine, acceleration, handling and special
         const int Swatches = 5;        // the most colours a car has
@@ -42,23 +42,26 @@ namespace WackyTown.Game
         readonly Color white = new Color(1f, 1f, 1f, 1f);
 
         public Action<string> OnMode;        // "joyride", "race" or "clock", from the title
-        public Action<TownCourse> OnCourse;  // a course picked from the list
+        public Action<int> OnCourse;         // a course picked from the list, by its place in the list as shown
+        public Action<bool> OnCourseTab;     // the course list's tab: true for the Stunt Park, false for the town
         public Action OnBack;                // Back, on the course list or in the garage
         public Action OnLaunch;              // Let's go!
         public Action<int> OnCar;            // -1 or 1: the car before or after
         public Action<string> OnColour;      // a colour swatch
         public Action<string> OnBuy;         // an upgrade's button, by its id
         public Action<bool> OnTab;           // true: the upgrades tab; false: the car tab
-        public Action OnResume, OnRestart, OnQuit;
+        public Action OnResume, OnRestart, OnUnstick, OnQuit;
 
         readonly GameObject root;
         readonly GameObject title, courses, garage, pause;
 
-        // the course list
+        // the course list: a tab for the town's courses and one for the Stunt Park's, and the tab's cards in a list that scrolls
         readonly TMPro.TextMeshProUGUI coursesHeading;
-        readonly Button[] cardButtons = new Button[CourseSlots];
-        readonly TMPro.TextMeshProUGUI[] cardTexts = new TMPro.TextMeshProUGUI[CourseSlots];
-        readonly TownCourse[] cardCourses = new TownCourse[CourseSlots];
+        readonly Button townTabButton, stuntTabButton;
+        readonly RectTransform cardsContent;
+        readonly ScrollRect cardsScroll;
+        readonly List<Button> cardButtons = new List<Button>();
+        readonly List<TMPro.TextMeshProUGUI> cardTexts = new List<TMPro.TextMeshProUGUI>();
 
         // the garage
         readonly TMPro.TextMeshProUGUI carName, carBlurb, carSpecial, bankText;
@@ -95,20 +98,17 @@ namespace WackyTown.Game
             UiKit.MakeText(title.transform, "Foot", new Vector2(0.5f, 0.5f), new Vector2(0f, -470f), new Vector2(1400f, 60f), 34,
                            TMPro.TextAlignmentOptions.Center, white).text = "No townsfolk are harmed: everyone in Fluffington is stuffed with cotton.";
 
-            // ---- the course list (checkpoint race or beat the clock)
+            // ---- the course list (checkpoint race or beat the clock): the town's courses or the Stunt Park's, on two tabs
             courses = UiKit.MakeGroup(top, "Courses");
             UiKit.MakePanel(courses.transform, "Courses panel", cream, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1100f, 1000f));
             coursesHeading = UiKit.MakeText(courses.transform, "Courses heading", new Vector2(0.5f, 0.5f), new Vector2(0f, 400f),
                                             new Vector2(1000f, 100f), 80, TMPro.TextAlignmentOptions.Center, ink);
-            for (int k = 0; k < CourseSlots; k++)
-            {
-                int slot = k;
-                cardButtons[k] = UiKit.MakeButton(courses.transform, "Course " + (k + 1), new Vector2(0f, 230f - 210f * k), new Vector2(960f, 190f),
-                                                  paper, ink, "", 40, () => { if (OnCourse != null && cardCourses[slot] != null) OnCourse(cardCourses[slot]); });
-                cardTexts[k] = cardButtons[k].GetComponentInChildren<TMPro.TextMeshProUGUI>();
-                cardButtons[k].gameObject.SetActive(false);
-            }
-            UiKit.MakeButton(courses.transform, "Courses back", new Vector2(-260f, -390f), new Vector2(300f, 110f), cream, ink, "Back", 48, Back);
+            townTabButton = UiKit.MakeButton(courses.transform, "Tab town", new Vector2(-200f, 300f), new Vector2(340f, 70f), paper, ink, "Town", 40,
+                                             () => { if (OnCourseTab != null) OnCourseTab(false); });
+            stuntTabButton = UiKit.MakeButton(courses.transform, "Tab stunt park", new Vector2(200f, 300f), new Vector2(340f, 70f), paper, ink,
+                                              "Stunt Park", 40, () => { if (OnCourseTab != null) OnCourseTab(true); });
+            cardsScroll = UiKit.MakeScroll(courses.transform, "Course list", new Vector2(0f, -60f), new Vector2(1000f, 630f), out cardsContent);
+            UiKit.MakeButton(courses.transform, "Courses back", new Vector2(-260f, -440f), new Vector2(300f, 100f), cream, ink, "Back", 48, Back);
 
             // ---- the garage: the car's page and the upgrades' page, with the car's colours and the buttons to go
             garage = UiKit.MakeGroup(top, "Garage");
@@ -184,14 +184,16 @@ namespace WackyTown.Game
             UiKit.MakePanel(pause.transform, "Pause shade", new Color(0.05f, 0.05f, 0.1f, 0.45f), new Vector2(0.5f, 0.5f), Vector2.zero,
                             new Vector2(4000f, 3000f));
             Transform pausePanel = UiKit.MakePanel(pause.transform, "Pause panel", cream, new Vector2(0.5f, 0.5f), Vector2.zero,
-                                                   new Vector2(760f, 620f)).transform;
-            UiKit.MakeText(pausePanel, "Paused heading", new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(700f, 100f), 80,
+                                                   new Vector2(760f, 700f)).transform;
+            UiKit.MakeText(pausePanel, "Paused heading", new Vector2(0.5f, 0.5f), new Vector2(0f, 260f), new Vector2(700f, 100f), 80,
                            TMPro.TextAlignmentOptions.Center, ink).text = "Paused";
-            UiKit.MakeButton(pausePanel, "Keep driving", new Vector2(0f, 60f), new Vector2(560f, 100f), UiKit.Hex("#e84a5f"), white, "Keep driving", 48,
+            UiKit.MakeButton(pausePanel, "Keep driving", new Vector2(0f, 120f), new Vector2(560f, 100f), UiKit.Hex("#e84a5f"), white, "Keep driving", 48,
                              () => { if (OnResume != null) OnResume(); });
-            UiKit.MakeButton(pausePanel, "Start over", new Vector2(0f, -60f), new Vector2(560f, 100f), paper, ink, "Start over", 48,
+            UiKit.MakeButton(pausePanel, "Unstick my car", new Vector2(0f, 0f), new Vector2(560f, 100f), paper, ink, "Unstick my car", 48,
+                             () => { if (OnUnstick != null) OnUnstick(); });
+            UiKit.MakeButton(pausePanel, "Start over", new Vector2(0f, -120f), new Vector2(560f, 100f), paper, ink, "Start over", 48,
                              () => { if (OnRestart != null) OnRestart(); });
-            UiKit.MakeButton(pausePanel, "Quit to menu", new Vector2(0f, -180f), new Vector2(560f, 100f), paper, ink, "Quit to menu", 48,
+            UiKit.MakeButton(pausePanel, "Quit to menu", new Vector2(0f, -240f), new Vector2(560f, 100f), paper, ink, "Quit to menu", 48,
                              () => { if (OnQuit != null) OnQuit(); });
 
             HideAll();
@@ -207,19 +209,44 @@ namespace WackyTown.Game
         }
 
         // The course list: the heading (the race or the clock), and a card for each course, with its text (rich text) and its place in the list.
-        public void ShowCourses(string heading, IList<TownCourse> list, IList<string> cardLines)
+        // The course list: the heading, the tab that is on, and one card for each line, made as the list grows. A card's click is OnCourse with
+        // its place in the list.
+        public void ShowCourses(string heading, bool stuntTab, IList<string> cardLines)
         {
             HideAll();
             root.SetActive(true);
             courses.SetActive(true);
             coursesHeading.text = heading;
-            for (int k = 0; k < CourseSlots; k++)
+            SetTab(townTabButton, !stuntTab);
+            SetTab(stuntTabButton, stuntTab);
+            while (cardButtons.Count < cardLines.Count) MakeCard(cardButtons.Count);
+            for (int k = 0; k < cardButtons.Count; k++)
             {
-                bool shown = k < list.Count;
-                cardCourses[k] = shown ? list[k] : null;
+                bool shown = k < cardLines.Count;
                 cardButtons[k].gameObject.SetActive(shown);
                 if (shown) cardTexts[k].text = cardLines[k];
             }
+            cardsScroll.verticalNormalizedPosition = 1f; // the list starts at its top
+        }
+
+        // The tab that is on is ink with cream lettering; the other is paper with ink lettering.
+        void SetTab(Button tab, bool on)
+        {
+            tab.targetGraphic.color = on ? ink : paper;
+            tab.GetComponentInChildren<TMPro.TextMeshProUGUI>().color = on ? cream : ink;
+        }
+
+        // One card of the list: a paper plate with its text (set by ShowCourses), which is clicked to pick its course.
+        void MakeCard(int index)
+        {
+            int slot = index;
+            Button card = UiKit.MakeButton(cardsContent, "Course " + (index + 1), Vector2.zero, new Vector2(960f, CardHeight), paper, ink, "", 40,
+                                           () => { if (OnCourse != null) OnCourse(slot); });
+            var sizing = card.gameObject.AddComponent<LayoutElement>();
+            sizing.minHeight = CardHeight;
+            sizing.preferredHeight = CardHeight;
+            cardButtons.Add(card);
+            cardTexts.Add(card.GetComponentInChildren<TMPro.TextMeshProUGUI>());
         }
 
         public void ShowGarage(GarageScreen screen)

@@ -59,23 +59,48 @@ namespace WackyTown.Game
             balloonColours[1] = Vector4.one;
         }
 
-        // WorldMarks.placeGate on the start gate, and updateMarks(0), as RaceMode.start does. The game time and the camera are the frame's.
-        public void Begin(TownRace race, double time, double cameraX, double cameraZ)
+        // What the marks read each frame, for a town race or a stunt track: the gates in order (the finish last), the start gate, the
+        // player's next gate, whether the player is done, the race's clock, and the car the pointer turns from. A stunt track has no
+        // pointer (modes.js sets arrow to false there), so its Pointer is null.
+        public struct MarkState
         {
-            TownCheckpoint s = race.StartGate;
+            public IList<TownCheckpoint> Gates;
+            public TownCheckpoint Start;
+            public int Cp;
+            public bool Done, Started;
+            public double T;
+            public Car Pointer;
+        }
+
+        public static MarkState OfTown(TownRace race)
+        {
+            TownRacer me = race.Racers[0];
+            return new MarkState { Gates = race.Checkpoints, Start = race.StartGate, Cp = me.Cp, Done = me.Done, Started = race.Started, T = race.T, Pointer = me.Car };
+        }
+
+        public static MarkState OfStunt(StuntRace race, IList<TownCheckpoint> gates, TownCheckpoint start)
+        {
+            RaceRacer me = race.Racers[0];
+            return new MarkState { Gates = gates, Start = start, Cp = me.Cp, Done = me.Done, Started = race.Started, T = race.Time, Pointer = null };
+        }
+
+        // WorldMarks.placeGate on the start gate, and updateMarks(0), as RaceMode.start does. The game time and the camera are the frame's.
+        public void Begin(MarkState state, double time, double cameraX, double cameraZ)
+        {
+            TownCheckpoint s = state.Start;
             start.M = PlushMath.TRS(s.X, s.Y, s.Z, s.Yaw);
             start.Visible = true;
-            UpdateMarks(race, 0, time, cameraX, cameraZ);
+            UpdateMarks(state, 0, time, cameraX, cameraZ);
         }
 
         // The marks for one frame, and their drawing. The marks follow the race once it has started (RaceMode.update does nothing with them
         // during the countdown, and they stay where Begin put them), and the start gate comes down when the race is four seconds old.
-        public void Frame(TownRace race, double dt, double time, double cameraX, double cameraZ)
+        public void Frame(MarkState state, double dt, double time, double cameraX, double cameraZ)
         {
-            if (race.Started)
+            if (state.Started)
             {
-                if (race.T > StartGateTime) start.Visible = false;
-                UpdateMarks(race, dt, time, cameraX, cameraZ);
+                if (state.T > StartGateTime) start.Visible = false;
+                UpdateMarks(state, dt, time, cameraX, cameraZ);
             }
             foreach (Piece p in pieces)
             {
@@ -97,21 +122,21 @@ namespace WackyTown.Game
         }
 
         // modes.js RaceMode.updateMarks(dt): the gates and balloons for the next checkpoints, and the pointer, from the player's place in the race.
-        void UpdateMarks(TownRace race, double dt, double time, double cameraX, double cameraZ)
+        void UpdateMarks(MarkState race, double dt, double time, double cameraX, double cameraZ)
         {
-            TownRacer me = race.Racers[0];
-            int n = race.Checkpoints.Count;
-            int i = Math.Min(me.Cp, n - 1);
-            TownCheckpoint cur = race.Checkpoints[i];
+            IList<TownCheckpoint> gates = race.Gates;
+            int n = gates.Count;
+            int i = Math.Min(race.Cp, n - 1);
+            TownCheckpoint cur = gates[i];
             bool hasNext = i + 1 < n;
-            TownCheckpoint nxt = hasNext ? race.Checkpoints[i + 1] : cur;
+            TownCheckpoint nxt = hasNext ? gates[i + 1] : cur;
             bool nextIsLast = hasNext && i + 1 == n - 1;
             bool last = i == n - 1;
 
             checkpoint.Visible = false;
             next.Visible = false;
             finish.Visible = false;
-            if (me.Done)
+            if (race.Done)
             {
                 arrow.Visible = false;
                 balloons = 0;
@@ -120,7 +145,8 @@ namespace WackyTown.Game
             Place(last ? finish : checkpoint, cur);
             if (hasNext) Place(nextIsLast ? finish : next, nxt);
             SetBalloons(cur, hasNext ? (TownCheckpoint?)nxt : null, time);
-            UpdateArrow(dt, me.Car, cur.X, cur.Z, time, cameraX, cameraZ);
+            if (race.Pointer != null) UpdateArrow(dt, race.Pointer, cur.X, cur.Z, time, cameraX, cameraZ);
+            else arrow.Visible = false;
         }
 
         // WorldMarks.placeGate: a gate stands at the checkpoint, turned to its road.

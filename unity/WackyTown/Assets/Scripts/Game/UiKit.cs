@@ -82,6 +82,43 @@ namespace WackyTown.Game
             return image;
         }
 
+        // A list that scrolls, in the middle of the parent: a masked viewport (a clear plate, so that it takes the drag and the wheel), and in it a
+        // content object that grows with the children laid out in a column. Its children are its buttons; the caller sizes them with LayoutElements.
+        public static ScrollRect MakeScroll(Transform parent, string name, Vector2 position, Vector2 size, out RectTransform content)
+        {
+            GameObject view = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            view.transform.SetParent(parent, false);
+            Vector2 middle = new Vector2(0.5f, 0.5f);
+            Place((RectTransform)view.transform, middle, middle, position, size);
+            Image plate = view.GetComponent<Image>();
+            plate.color = new Color(0f, 0f, 0f, 0f);
+
+            GameObject box = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            box.transform.SetParent(view.transform, false);
+            content = (RectTransform)box.transform;
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+            VerticalLayoutGroup column = box.GetComponent<VerticalLayoutGroup>();
+            column.spacing = 12f;
+            column.childControlWidth = true;
+            column.childControlHeight = true;
+            column.childForceExpandWidth = true;
+            column.childForceExpandHeight = false;
+            ContentSizeFitter fit = box.GetComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            ScrollRect scroll = view.GetComponent<ScrollRect>();
+            scroll.viewport = (RectTransform)view.transform;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            return scroll;
+        }
+
         // A stitched button in the middle of the parent: a coloured plate with a label, which runs onClick when it is clicked.
         public static Button MakeButton(Transform parent, string name, Vector2 position, Vector2 size, Color colour, Color labelColour,
                                         string label, int fontSize, Action onClick)

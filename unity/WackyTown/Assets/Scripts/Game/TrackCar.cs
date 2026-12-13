@@ -19,6 +19,7 @@ namespace WackyTown.Game
         public float roofHeight = 2.0f;  // the harnesses use 2 m; the model's own height is not ported yet
         public bool autoDrive;           // true: the rivals' driver (TrackDriver) drives, so no keys are needed
         public bool rival;               // true for an AI rival, which does not shake the view; the player's car does
+        public string bodyColour;        // the body's colour as hex, when the player has chosen one (null: the car's own)
 
         public const double FixedStep = 1.0 / 60.0; // the step the parity checks use
         public const double HalfBase = 1.42;        // the wheel contacts, the same as PoseCheck
@@ -188,7 +189,7 @@ namespace WackyTown.Game
         // wheel at (sx * WheelX, WheelR, sz * WheelZ) sits at x = -sx * WheelX here: right-hand wheels use the mirrored mesh.
         void BuildPlushBody()
         {
-            string colour = CarModels.DefaultColour(carType);
+            string colour = bodyColour ?? CarModels.DefaultColour(carType);
             CarModels.Built car = CarModels.Build(carType, colour, true, false);
             Material material = PlushCar.CreateMaterial();
 

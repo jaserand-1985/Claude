@@ -95,6 +95,12 @@ namespace WackyTown.Game
         }
 
         // minimap.js draw(car, marks, t): the picture turned to the car, then its marks, drawn in the order the frame gives them
+        // The map is hidden on a stunt track, which has its own (not ported) map, and shown again for the town.
+        public void SetShown(bool on)
+        {
+            root.SetActive(on);
+        }
+
         public void Draw(Car car, IList<MinimapMark> placed, double t)
         {
             float r = Width / 2f;

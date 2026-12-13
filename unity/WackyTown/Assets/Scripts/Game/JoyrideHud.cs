@@ -329,6 +329,12 @@ namespace WackyTown.Game
             map = new MinimapView(root.transform, layout, landmarks);
         }
 
+        // The town's map is off on a stunt track (its own map is not ported yet), and on again for the town.
+        public void SetMapShown(bool on)
+        {
+            if (map != null) map.SetShown(on);
+        }
+
         // minimap.js draw: the car's picture and its marks (the golden buttons not found, and the cops), as main.js passes them.
         public void Map(Car car, List<MapMark> marks, double time)
         {

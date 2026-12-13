@@ -136,6 +136,18 @@ namespace WackyTown.Driving
             SyncStopFor();
         }
 
+        // main.js unstickPlayer, for the town: the player's car goes back to the nearest junction, turned to its first road, and the chase camera
+        // is reset behind it. The puffs of stuffing mark the spot, as they do in the game.
+        public void Unstick()
+        {
+            if (player == null) return;
+            TownNode n = town.NearestNode(player.Pos.X, player.Pos.Z);
+            TownNode nb = n.Adj[0];
+            player.Place(n.X, n.Z, Math.Atan2(nb.X - n.X, nb.Z - n.Z));
+            view.ResetChase(player);
+            view.Stuffing(n.X, 1, n.Z, 12, 1);
+        }
+
         // main.js endMode: the mode and the race are cleaned up, and the player's car is taken out of the game.
         public void EndDrive()
         {

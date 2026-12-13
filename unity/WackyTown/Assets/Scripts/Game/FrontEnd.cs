@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using WackyTown.Driving;
+using WackyTown.Tracks;
 
 namespace WackyTown.Game
 {
@@ -18,12 +19,17 @@ namespace WackyTown.Game
         const string ColourKey = "wt.colour.";        // PlayerPrefs: the colour chosen for a car (ColourKey + the car's name)
         const double GarageX = -30, GarageZ = 0;      // where the garage's car stands (main.js showPreview)
         const double TitleX = -30, TitleZ = -30;      // what the title's camera circles (main.js orbitTitle)
+        const string TabKey = "wt.courseTab";         // PlayerPrefs: 1 when the course list was last on the Stunt Park
 
         readonly TownView view;
         readonly IGameStore store;
         readonly MenuView menu;
         string mode = "joyride";     // what the player picked: "joyride", "race" or "clock"
-        TownCourse course;           // the course of a race or of Beat the Clock
+        string courseId;             // the course of a race or of Beat the Clock: a town course's id, or a stunt track's
+        bool stuntCourse;            // the course is one of the Stunt Park's tracks
+        bool stuntTab;               // the course list shows the Stunt Park (kept between visits, as ui.js does)
+        readonly List<string> listedIds = new List<string>(); // the ids of the cards as the list shows them, by place
+        TrackFile tracks;            // the track file, read once: a stunt track's checkpoints are counted from it
         string car = "jumper";       // the car the player drives
         bool garageUpgrades;         // the garage is on its upgrades page (it stays there between visits, as ui.js does)
         double orbitAngle;           // the camera's turn behind the menus, kept from one screen to the next
@@ -36,12 +42,15 @@ namespace WackyTown.Game
             this.view = view;
             this.store = store;
             car = ChosenCar();
+            stuntTab = PlayerPrefs.GetInt(TabKey, 0) == 1;
             view.PlayerCar = car;
             view.ColourOf = (type) => ColourOf(type);
             EnsureEventSystem();
             menu = new MenuView();
             menu.OnMode = PickMode;
             menu.OnCourse = PickCourse;
+            menu.OnCourseTab = ShowCourseTab;
+            menu.OnUnstick = Unstick;
             menu.OnBack = Back;
             menu.OnLaunch = Launch;
             menu.OnCar = ChangeCar;
@@ -121,15 +130,40 @@ namespace WackyTown.Game
         void ShowCourses()
         {
             Current = Screen.Courses;
-            TownCourse[] all = TownCourses.All();
             var lines = new List<string>();
-            foreach (TownCourse c in all) lines.Add(CourseLine(c));
-            menu.ShowCourses(mode == "clock" ? "Beat the Clock" : "Checkpoint Race", all, lines);
+            listedIds.Clear();
+            if (stuntTab)
+            {
+                foreach (StuntCourse c in StuntCourses.All())
+                {
+                    lines.Add(StuntLine(c));
+                    listedIds.Add(c.Id);
+                }
+            }
+            else
+            {
+                foreach (TownCourse c in TownCourses.All())
+                {
+                    lines.Add(CourseLine(c));
+                    listedIds.Add(c.Id);
+                }
+            }
+            menu.ShowCourses(mode == "clock" ? "Beat the Clock" : "Checkpoint Race", stuntTab, lines);
         }
 
-        void PickCourse(TownCourse picked)
+        // The course list's tab: the town's courses, or the Stunt Park's tracks. The choice is kept for the next visit.
+        void ShowCourseTab(bool stunt)
         {
-            course = picked;
+            stuntTab = stunt;
+            PlayerPrefs.SetInt(TabKey, stunt ? 1 : 0);
+            ShowCourses();
+        }
+
+        void PickCourse(int index)
+        {
+            if (index < 0 || index >= listedIds.Count) return;
+            courseId = listedIds[index];
+            stuntCourse = stuntTab;
             ShowGarage();
         }
 
@@ -159,13 +193,22 @@ namespace WackyTown.Game
             Current = Screen.Playing;
             menu.HideAll();
             view.PlayerCar = car;
+            RaceKind kind = mode == "clock" ? RaceKind.Clock : RaceKind.Race;
             if (mode == "joyride") view.PlayJoyride();
-            else view.PlayRace(course.Id, mode == "clock" ? RaceKind.Clock : RaceKind.Race);
+            else if (stuntCourse) view.PlayStunt(courseId, kind);
+            else view.PlayRace(courseId, kind);
         }
 
         void Restart()
         {
             Launch();
+        }
+
+        // Unstick my car (the pause menu): the car goes back where the game puts it, and the drive goes on, as main.js's reset does.
+        void Unstick()
+        {
+            view.UnstickPlayer();
+            Resume();
         }
 
         void Pause()
@@ -260,16 +303,43 @@ namespace WackyTown.Game
 
         // ---- the courses
 
-        // One course's card: its name and blurb, its checkpoints (and its clock), and the player's best time and win.
+        // A town course's card: its name and blurb, its checkpoints (and its clock), and the player's best time and win.
         string CourseLine(TownCourse c)
         {
             string kind = mode == "clock" ? "clock" : "race";
             string meta = c.Checkpoints.Length.ToString(CultureInfo.InvariantCulture) + " checkpoints";
             if (mode == "clock") meta += " · " + c.Clock.ToString(CultureInfo.InvariantCulture) + "s on the clock";
-            double? best = store.GetBest("best." + c.Id + "." + kind);
+            return Card(c.Id, kind, c.Name, c.Blurb, meta);
+        }
+
+        // A stunt track's card, as ui.js draws it: its name and blurb, its checkpoints (the finish counted) and its clock, and the best time and win.
+        string StuntLine(StuntCourse c)
+        {
+            string kind = mode == "clock" ? "clock" : "race";
+            string meta = StuntGates(c.Id).ToString(CultureInfo.InvariantCulture) + " checkpoints";
+            if (mode == "clock") meta += " · " + c.Clock.ToString(CultureInfo.InvariantCulture) + "s on the clock";
+            return Card(c.Id, kind, c.Name, c.Blurb, meta);
+        }
+
+        // The card's text: the name in bold, the blurb, then the meta line and the medal (the best time, and Won! for a race won).
+        string Card(string id, string kind, string name, string blurb, string meta)
+        {
+            double? best = store.GetBest("best." + id + "." + kind);
             string medal = best.HasValue ? "Best " + HudFormat.Time(best.Value) : "Not driven yet";
-            if (mode != "clock" && store.GetFlag("win." + c.Id)) medal += " · Won!";
-            return "<b>" + c.Name + "</b>\n<size=70%>" + c.Blurb + "</size>\n<size=62%>" + meta + "</size>\n<size=62%>" + medal + "</size>";
+            if (kind == "race" && store.GetFlag("win." + id)) medal += " · Won!";
+            return "<b>" + name + "</b>\n<size=70%>" + blurb + "</size>\n<size=62%>" + meta + " · " + medal + "</size>";
+        }
+
+        // The checkpoints of a stunt track: its checkpoint pieces, and the finish (modes.js counts the CP pieces, plus one).
+        int StuntGates(string id)
+        {
+            if (tracks == null) tracks = TrackLibrary.LoadTracks();
+            TrackData data = Array.Find(tracks.tracks, t => t.id == id);
+            if (data == null) return 0;
+            int n = 0;
+            foreach (PieceData p in data.pieces)
+                if (p.t == "CP") n++;
+            return n + 1;
         }
 
         // ---- the camera and the car

@@ -83,6 +83,45 @@ namespace WackyTown.Driving
         // the clock's seconds left (null for a race)
         public double? TimeLeft { get { return Kind == RaceKind.Clock ? Math.Max(0, Course.Clock - t) : (double?)null; } }
 
+        // modes.js hud() on a stunt track, as TownRace.Hud gives it for a town race: the place, the next checkpoint (the finish is the last
+        // gate), the time or the clock's time left, and whether the countdown is still running.
+        public RaceHud Hud()
+        {
+            RaceRacer me = Racers[0];
+            return new RaceHud
+            {
+                Kind = Kind,
+                Pos = me.Pos > 0 ? me.Pos : Racers.Count,
+                Of = Racers.Count,
+                Cp = Math.Min(me.Cp + (me.Done ? 0 : 1), Gates.Count),
+                Cps = Gates.Count,
+                T = t,
+                Left = Kind == RaceKind.Clock ? (double?)Math.Max(0, Course.Clock - t) : null,
+                Counting = !started,
+            };
+        }
+
+        // The gate at a distance along the track, as modes.js gateAt makes it: the point on the road, turned to the road's direction.
+        public TownCheckpoint GateAt(double s)
+        {
+            FrameInfo f = TrackBuilder.FrameAt(Track, s);
+            return new TownCheckpoint { X = f.X, Y = f.Y, Z = f.Z, Yaw = Math.Atan2(f.Tx, f.Tz) };
+        }
+
+        // The gates in order, the checkpoints and then the finish, for the marks (RaceMarks).
+        public List<TownCheckpoint> GatePoses()
+        {
+            var gates = new List<TownCheckpoint>(Gates.Count);
+            foreach (double s in Gates) gates.Add(GateAt(s));
+            return gates;
+        }
+
+        // The start gate: RaceMode.start puts it seven metres in front of the grid's front (s0 + 7).
+        public TownCheckpoint StartGatePose()
+        {
+            return GateAt(StartS + 7);
+        }
+
         // One frame of the race: the fixed steps that fit in dt (a long frame is cut short, as TrackCar does).
         public void Advance(double dt)
         {

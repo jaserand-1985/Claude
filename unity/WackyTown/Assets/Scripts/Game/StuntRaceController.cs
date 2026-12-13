@@ -17,13 +17,22 @@ namespace WackyTown.Game
         public string playerType = "jumper";
         public ChaseCamera chase;         // optional: the chase camera follows the player's car
         public bool logEvents = true;
+        public IGameStore Store;          // the store the race writes to: the town's, when the game gives one, so that both write one state
+        public bool Paused;               // true: the race stands still (the pause menu)
+        public string PlayerColour;       // the player's car's body colour as hex, or null for the car's own colour
+        public Action<RaceEvent> OnEvent; // the owner's hook: each event of a frame, after it is logged (its banners and sounds)
+        public Action<RaceResult> OnResult; // the owner's hook: the results, once, when the race is over
 
         // The save file the stunt race and the town share (the bank, the garage and the bests).
         public const string SaveFileName = "wacky-town-save.txt";
 
         StuntRace race;
         readonly List<TrackCar> views = new List<TrackCar>();
-        FileGameStore store; // the bests, the bank, the first-win flags and the upgrades, saved to the game's save file
+        IGameStore store; // the bests, the bank, the first-win flags and the upgrades
+
+        // The race, once it has started (null before), and the player's car, for the owner's HUD and camera.
+        public StuntRace Race { get { return race; } }
+        public TrackCar PlayerView { get { return views.Count > 0 ? views[0] : null; } }
         double steer;
         bool reported;
 
@@ -41,13 +50,15 @@ namespace WackyTown.Game
             TrackData data = Array.Find(file.tracks, t => t.id == course.Id);
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
             RaceKind kind = beatTheClock ? RaceKind.Clock : RaceKind.Race;
-            store = new FileGameStore(Path.Combine(Application.persistentDataPath, SaveFileName));
+            store = Store ?? new FileGameStore(Path.Combine(Application.persistentDataPath, SaveFileName));
             race = new StuntRace(path, course, kind, playerType, 2.0, () => (double)UnityEngine.Random.value, store);
 
             foreach (RaceRacer r in race.Racers)
             {
                 var go = new GameObject(r.Me ? "Player car" : r.Name);
+                go.transform.SetParent(transform, false); // the cars go with the race, so that the owner can destroy this object to end it
                 TrackCar view = go.AddComponent<TrackCar>();
+                if (r.Me) view.bodyColour = PlayerColour;
                 view.Attach(path, r.Car, r.Rider, !r.Me);
                 views.Add(view);
             }
@@ -59,7 +70,7 @@ namespace WackyTown.Game
 
         void Update()
         {
-            if (race == null) return;
+            if (race == null || Paused) return;
             double dt = Time.deltaTime;
 
             // the keys, smoothed as input.js smooths them
@@ -77,11 +88,16 @@ namespace WackyTown.Game
             race.Advance(dt);
             foreach (TrackCar view in views) view.Refresh();
             views[0].AddShakes(race.PlayerCarEvents);
-            foreach (RaceEvent e in race.Events) Report(e);
+            foreach (RaceEvent e in race.Events)
+            {
+                Report(e);
+                if (OnEvent != null) OnEvent(e);
+            }
             if (race.Result != null && !reported)
             {
                 reported = true;
                 ReportResult(race.Result);
+                if (OnResult != null) OnResult(race.Result);
             }
         }
 
@@ -95,7 +111,8 @@ namespace WackyTown.Game
 
         void ReportResult(RaceResult result)
         {
-            if (store.SaveError != null) Debug.LogWarning("[Race] Could not save: " + store.SaveError);
+            var file = store as FileGameStore;
+            if (file != null && file.SaveError != null) Debug.LogWarning("[Race] Could not save: " + file.SaveError);
             Debug.Log("[Race] Results: " + result.Title + ". Earned " + result.Earned + " (bonus " + result.Bonus + ").");
             string left = result.Left.HasValue ? ", " + result.Left.Value.ToString("F2") + " s left" : "";
             Debug.Log("[Race] Time " + Show(result.Time) + ", best " + Show(result.Best)

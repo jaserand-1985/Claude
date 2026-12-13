@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using WackyTown.Driving;
 using WackyTown.Plush;
+using WackyTown.Tracks;
 using WackyTown.Town;
 
 namespace WackyTown.Game
@@ -98,6 +99,13 @@ namespace WackyTown.Game
         Transform menuFocus;       // where the camera circles behind the menus; the streaming centre while they are up
         bool paused;                // the pause menu is up: the world stands still
         Transform follow;           // what the chase camera follows: the player's car, placed each frame
+
+        // A stunt track's race, while one is on (PlayStunt): its controller makes the race and its cars, and this view draws its HUD and marks.
+        StuntRaceController stunt;
+        GameObject stuntRoot;       // the stunt track's objects: its road and the controller (with the race's cars under it)
+        List<TownCheckpoint> stuntGates; // the track's gates, the finish last: made once the race exists
+        TownCheckpoint stuntStart;  // the track's start gate
+        bool stuntBegun;            // the race's marks have begun (UpdateStunt)
         readonly Dictionary<string, Mesh> carMeshes = new Dictionary<string, Mesh>(); // one plush model per kind of car
 
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
@@ -172,10 +180,12 @@ namespace WackyTown.Game
         // (TownGame.StartJoyride). The save file is the stunt race's, so the bank and the bests are shared between them.
         void StartJoyride()
         {
+            StopStunt();
             EnsureDriving();
             hud.HideResults();
             resultsShown = false;
             hud.SetShown(true);
+            hud.SetMapShown(true);
             paused = false;
             game.PlayerType = PlayerCar;
             focus = follow;
@@ -199,23 +209,161 @@ namespace WackyTown.Game
                 Debug.LogError("TownView: no town race called " + courseId + ", or the town is not built yet.");
                 return;
             }
+            StopStunt();
             EnsureDriving();
             hud.HideResults();
             resultsShown = false;
             hud.SetShown(true);
+            hud.SetMapShown(true);
             paused = false;
             game.PlayerType = PlayerCar;
             focus = follow;
             SetChase(true);
             game.StartRace(course, kind);
             Vector3 cam = CameraPosition();
-            raceMarks.Begin(game.Race, game.Time, cam.x, -cam.z);
+            raceMarks.Begin(RaceMarks.OfTown(game.Race), game.Time, cam.x, -cam.z);
         }
 
         // The front end's start of a town race (FrontEnd.Launch).
         public void PlayRace(string courseId, RaceKind kind)
         {
             StartRace(courseId, kind);
+        }
+
+        // The front end's start of a stunt track (FrontEnd.Launch): the track's road is built in its own place in the world, and its race starts
+        // with the player's car and three rivals, or alone for Beat the Clock (StuntRaceController). The race's HUD, marks, banners and results
+        // are the town race's. Its map and its scenery are not ported yet, so the town's map stays off while it runs.
+        public void PlayStunt(string courseId, RaceKind kind)
+        {
+            if (solids == null)
+            {
+                Debug.LogError("TownView: the town is not built yet, so the stunt track " + courseId + " cannot start.");
+                return;
+            }
+            StopStunt();
+            EnsureDriving();
+            game.EndDrive();
+            hud.HideResults();
+            resultsShown = false;
+            hud.SetShown(true);
+            hud.SetMapShown(false);
+            paused = false;
+            raceMarks.HideAll();
+
+            stuntRoot = new GameObject("Stunt park");
+            var road = new GameObject("Stunt road");
+            road.transform.SetParent(stuntRoot.transform, false);
+            road.AddComponent<MeshFilter>();
+            road.AddComponent<MeshRenderer>();
+            road.AddComponent<TrackView>().trackId = courseId; // it builds the road when it starts
+
+            stunt = stuntRoot.AddComponent<StuntRaceController>();
+            stunt.courseId = courseId;
+            stunt.beatTheClock = kind == RaceKind.Clock;
+            stunt.playerType = PlayerCar;
+            stunt.PlayerColour = ColourOf != null ? ColourOf(PlayerCar) : null;
+            stunt.logEvents = false;
+            stunt.Store = gameStore;
+            stunt.chase = chase;
+            stunt.OnEvent = OnStuntEvent;
+            stunt.OnResult = ShowResults;
+            stuntBegun = false;
+            SetChase(true);
+        }
+
+        // The stunt track's frame, once its controller has made the race: the chase camera and the streaming follow the player's car, and the
+        // race's HUD, its marks and the banners' time go on. The race steps in its controller, which reports its events and its results.
+        void UpdateStunt(float dt)
+        {
+            if (stunt == null || stunt.Race == null || stunt.PlayerView == null) return; // the controller makes the race on its first frame
+            StuntRace race = stunt.Race;
+            Vector3 cam = CameraPosition();
+            if (!stuntBegun)
+            {
+                stuntBegun = true;
+                stuntGates = race.GatePoses();
+                stuntStart = race.StartGatePose();
+                raceMarks.Begin(RaceMarks.OfStunt(race, stuntGates, stuntStart), race.Time, cam.x, -cam.z);
+            }
+            focus = stunt.PlayerView.transform;
+            float step = paused ? 0f : dt;
+            hud.Tick(step);
+            if (!resultsShown)
+            {
+                Car player = race.Player.Car;
+                hud.ShowRace(race.Hud(), player.Speed);
+                hud.Damage(player);
+                hud.Ability(player);
+            }
+            raceMarks.Frame(RaceMarks.OfStunt(race, stuntGates, stuntStart), step, race.Time, cam.x, -cam.z);
+        }
+
+        // The banners and the popups of a stunt race's events, as modes.js shows them: the countdown, the start, the checkpoints, the finish,
+        // the clock, the player's track and the player's air. The other racers' events are not shown.
+        void OnStuntEvent(RaceEvent e)
+        {
+            if (hud == null) return;
+            switch (e.Kind)
+            {
+                case RaceEventKind.Count:
+                    hud.Big(e.Number.ToString(), "count");
+                    break;
+                case RaceEventKind.Go:
+                    hud.Big("GO!", "go");
+                    break;
+                case RaceEventKind.Checkpoint:
+                    if (e.Racer == 0 && e.Text != null) hud.Big(e.Text, "cp");
+                    break;
+                case RaceEventKind.Finish:
+                    if (e.Text != null) hud.Big(e.Text, e.Won ? "go" : "cp");
+                    break;
+                case RaceEventKind.TimesUp:
+                    hud.Big("Time's up!", "bad");
+                    break;
+                case RaceEventKind.Off:
+                    if (e.Racer == 0) hud.Big("Off the track!", "bad");
+                    break;
+                case RaceEventKind.BackOn:
+                    if (e.Racer == 0) hud.Big("Back on track!", "cp");
+                    break;
+                case RaceEventKind.Air:
+                    if (e.Text != null) hud.Popup(e.Text, "#8fd6b4");
+                    break;
+            }
+        }
+
+        // The stunt track's objects go when its race ends: the controller with its cars, and the road. Their meshes and materials are made for
+        // this race alone, so they are discarded with them. The chase camera and the streaming follow the town again.
+        void StopStunt()
+        {
+            if (stuntRoot == null) return;
+            if (stunt != null) stunt.Paused = true;
+            if (chase != null && follow != null) chase.target = follow;
+            if (follow != null) focus = follow; // the streaming must not keep the destroyed car
+            var discard = new List<UnityEngine.Object>();
+            foreach (MeshFilter filter in stuntRoot.GetComponentsInChildren<MeshFilter>(true))
+                if (filter.sharedMesh != null && !discard.Contains(filter.sharedMesh)) discard.Add(filter.sharedMesh);
+            foreach (MeshRenderer renderer in stuntRoot.GetComponentsInChildren<MeshRenderer>(true))
+                if (renderer.sharedMaterial != null && !discard.Contains(renderer.sharedMaterial)) discard.Add(renderer.sharedMaterial);
+            Destroy(stuntRoot);
+            foreach (UnityEngine.Object asset in discard) Discard(asset);
+            stuntRoot = null;
+            stunt = null;
+            stuntGates = null;
+            stuntBegun = false;
+            if (hud != null) hud.SetMapShown(true);
+        }
+
+        // The pause menu's Unstick my car (FrontEnd, then the drive resumes): a stunt track's car goes back to its last checkpoint, and the
+        // town's car goes back to the nearest road (main.js unstickPlayer).
+        public void UnstickPlayer()
+        {
+            if (stunt != null)
+            {
+                if (stunt.Race != null) stunt.Race.RespawnPlayer();
+                return;
+            }
+            if (game != null) game.Unstick();
         }
 
         // The joyride and the race share one game, its HUD and map, the marks and the follow point. They are made on the first start.
@@ -329,13 +477,21 @@ namespace WackyTown.Game
         void Update()
         {
             if (chunkMeshes == null || plush == null) return;
-            UpdateLevelOfDetail();
-            DrawChunks();
-            DrawPieces();
-            DrawWheels();
-            if (countryside != null && countryside.vertexCount > 0)
-                Graphics.DrawMesh(countryside, Matrix4x4.identity, plush, 0, null, 0, null, ShadowCastingMode.Off, false);
-            UpdateTraffic();
+            if (stunt != null)
+            {
+                // A stunt track is its own place, far from the town, so the town is neither drawn nor driven while it runs
+                UpdateStunt(Time.deltaTime);
+            }
+            else
+            {
+                UpdateLevelOfDetail();
+                DrawChunks();
+                DrawPieces();
+                DrawWheels();
+                if (countryside != null && countryside.vertexCount > 0)
+                    Graphics.DrawMesh(countryside, Matrix4x4.identity, plush, 0, null, 0, null, ShadowCastingMode.Off, false);
+                UpdateTraffic();
+            }
             if (front != null) front.Frame(Time.deltaTime);
         }
 
@@ -399,7 +555,7 @@ namespace WackyTown.Game
             if (raceMarks != null && game.Race != null)
             {
                 Vector3 cam = CameraPosition();
-                raceMarks.Frame(game.Race, dt, game.Time, cam.x, -cam.z);
+                raceMarks.Frame(RaceMarks.OfTown(game.Race), dt, game.Time, cam.x, -cam.z);
             }
         }
 
@@ -420,8 +576,10 @@ namespace WackyTown.Game
             if (game == null || !game.Driving) focus = menuFocus;
         }
 
+        // Where the player's car is: on a stunt track, its own car; in the town, the joyride's follow point.
         public Vector3 PlayerPosition()
         {
+            if (stunt != null && stunt.PlayerView != null) return stunt.PlayerView.transform.position;
             return follow != null ? follow.position : Vector3.zero;
         }
 
@@ -448,12 +606,14 @@ namespace WackyTown.Game
         public void SetPaused(bool on)
         {
             paused = on;
+            if (stunt != null) stunt.Paused = on;
         }
 
         // The drive ends (main.js endMode, and quitting to the menu): the mode, the race and the player's car go, and the HUD, the results
-        // and the marks go with them. The chase camera stops, and the streaming goes back to the menus' focus.
+        // and the marks go with them. A stunt track's objects go too. The chase camera stops, and the streaming goes back to the menus' focus.
         public void StopDrive()
         {
+            StopStunt();
             if (game != null) game.EndDrive();
             if (hud != null)
             {
