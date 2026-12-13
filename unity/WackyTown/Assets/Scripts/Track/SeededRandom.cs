@@ -30,5 +30,17 @@ namespace WackyTown.Tracks
         {
             return items[(int)Math.Floor(Next() * items.Length)];
         }
+
+        // hash2 in util.js: a hash of two integers to [0, 1), stable across runs. The town's road nodes use it for their
+        // traffic-light phases.
+        public static double Hash2(int x, int y)
+        {
+            unchecked
+            {
+                int h = x * 374761393 + y * 668265263;                  // (Math.imul(x | 0, ...) + Math.imul(y | 0, ...)) | 0
+                h = (h ^ (int)((uint)h >> 13)) * 1274126177;            // Math.imul(h ^ (h >>> 13), 1274126177)
+                return (uint)(h ^ (int)((uint)h >> 16)) / 4294967296.0; // ((h ^ (h >>> 16)) >>> 0) / 2^32
+            }
+        }
     }
 }

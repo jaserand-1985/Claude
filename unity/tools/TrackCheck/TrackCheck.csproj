@@ -34,6 +34,9 @@
     <Compile Include="..\..\WackyTown\Assets\Tests\Editor\StuntRaceTests.cs" Link="Tests\StuntRaceTests.cs" />
     <Compile Include="..\..\WackyTown\Assets\Tests\Editor\GarageTests.cs" Link="Tests\GarageTests.cs" />
     <Compile Include="..\..\WackyTown\Assets\Tests\Editor\SavingTests.cs" Link="Tests\SavingTests.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Tests\Editor\TownLayoutTests.cs" Link="Tests\TownLayoutTests.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Town\*.cs" Link="Port\Town\%(Filename)%(Extension)" />
+    <Compile Include="TownCheck.cs" />
     <Compile Include="RaceTestTracks.cs" />
     <Compile Include="NUnitShim.cs" />
     <Compile Include="UnitTestRunner.cs" />

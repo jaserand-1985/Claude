@@ -45,6 +45,13 @@ if (args.Length == 1 && args[0] == "--fabric")
     return FabricCheck.Run(Console.Out);
 }
 
+// --town prints the town's layout and ground (TownCheck.cs) for diff against tools/town/dump_town_js.mjs. It needs no data files,
+// so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--town")
+{
+    return TownCheck.Run(Console.Out);
+}
+
 // --garage prints the garage's numbers (GarageCheck.cs) for diff against tools/garage/dump_garage_js.mjs. It needs no data files,
 // so it is handled before they are read.
 if (args.Length == 1 && args[0] == "--garage")
