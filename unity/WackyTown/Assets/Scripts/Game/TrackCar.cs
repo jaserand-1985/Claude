@@ -19,6 +19,7 @@ namespace WackyTown.Game
         public float roofHeight = 2.0f;  // the harnesses use 2 m; the model's own height is not ported yet
         public bool autoDrive;           // true: the rivals' driver (TrackDriver) drives, so no keys are needed
         public bool rival;               // true for an AI rival, which does not shake the view; the player's car does
+        public TouchControls touchControls; // the touch controls the player drives with beside the keys (null: none); set before the car starts
         public string bodyColour;        // the body's colour as hex, when the player has chosen one (null: the car's own)
 
         public const double FixedStep = 1.0 / 60.0; // the step the parity checks use
@@ -118,7 +119,7 @@ namespace WackyTown.Game
         // steer (inside the car, +1 is left).
         void Controls(double dt)
         {
-            DriveKeys k = DriveInput.Read();
+            DriveKeys k = DriveInput.Read(touchControls);
             steer = SteerSmoothing.FromInput(steer, k.Left, k.Right, k.PadSteer, dt);
 
             Vehicle.Steer = -steer;

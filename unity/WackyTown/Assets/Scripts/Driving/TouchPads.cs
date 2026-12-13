@@ -35,12 +35,18 @@ namespace WackyTown.Driving
             }
         }
 
+        // The unit u of style.css's --u for a screen w by h CSS pixels: 1% of the height, or 0.5% of the width, or 7.5 px, whichever is least.
+        public static double UnitFor(double w, double h)
+        {
+            return Math.Min(h / 100, Math.Min(w / 200, 7.5));
+        }
+
         // style.css's placement of the controls, for a screen w by h CSS pixels with the safe-area insets sl (left), sr (right) and
         // sb (bottom). The unit u is 1% of the height, or 0.5% of the width, or 7.5 px, whichever is least (the --u of style.css). The list is
         // in index.html's order, so the later controls are on top where they overlap.
         public static List<Control> Layout(double w, double h, double sl, double sr, double sb)
         {
-            double u = Math.Min(h / 100, Math.Min(w / 200, 7.5));
+            double u = UnitFor(w, h);
             return new List<Control>
             {
                 Pad("left", 4 * u + sl, 5 * u + sb, 24 * u),
@@ -63,13 +69,20 @@ namespace WackyTown.Driving
             return new Control { Name = name, X = x, Y = y, W = w, H = h, Circle = false, Corner = 30 };
         }
 
-        readonly List<Control> controls;
+        List<Control> controls;
         readonly Dictionary<int, string> ptr = new Dictionary<int, string>();
 
         public bool Left, Right, Gas, Brake, Drift, Horn, Ability;   // held while a finger is on the control
         public bool HornPressed, AbilityPressed;                     // pressed since BeginFrame: the horn and the special
 
         public TouchPads(List<Control> layout)
+        {
+            controls = layout;
+        }
+
+        // The places of the controls as the screen is now (a turn of the phone, or a new safe area). A finger that is down stays down, so
+        // its control stays held through the new layout.
+        public void SetLayout(List<Control> layout)
         {
             controls = layout;
         }

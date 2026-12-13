@@ -12,7 +12,8 @@ namespace WackyTown.Game
     // and with the old Input Manager, whichever the project has switched on.
     public static class DriveInput
     {
-        public static DriveKeys Read()
+        // The drive's keys for this frame: the keyboard, the gamepad and the touch controls (touch may be null, for none).
+        public static DriveKeys Read(TouchControls touch)
         {
             var k = new DriveKeys();
 #if ENABLE_INPUT_SYSTEM
@@ -52,6 +53,18 @@ namespace WackyTown.Game
             if (Input.GetKeyDown(KeyCode.JoystickButton3)) k.Horn = true;
             if (Input.GetKeyDown(KeyCode.JoystickButton4)) k.Ability = true;
 #endif
+            // the touch controls: the pads and the pedals are held, the drift is the handbrake, and the horn and the special are presses
+            if (touch != null)
+            {
+                TouchPads pads = touch.Pads;
+                k.Left |= pads.Left;
+                k.Right |= pads.Right;
+                k.Gas |= pads.Gas;
+                k.Brake |= pads.Brake;
+                k.Handbrake |= pads.Drift;
+                k.Horn |= pads.HornPressed;
+                k.Ability |= pads.AbilityPressed;
+            }
             return k;
         }
 

@@ -247,7 +247,7 @@ namespace WackyTown.Game
         }
 
         // vehicles.js ABILITIES' short names, as the bar shows them.
-        static string ShortName(string kind)
+        public static string ShortName(string kind)
         {
             switch (kind)
             {

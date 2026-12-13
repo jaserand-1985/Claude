@@ -35,6 +35,7 @@ namespace WackyTown.Game
         // The race, once it has started (null before), and the player's car, for the owner's HUD and camera.
         public StuntRace Race { get { return race; } }
         public TrackCar PlayerView { get { return views.Count > 0 ? views[0] : null; } }
+        public TouchControls touchControls; // the touch controls the cars read beside the keys (null: none); the owner sets it before Start
         double steer;
         bool reported;
 
@@ -60,6 +61,7 @@ namespace WackyTown.Game
                 var go = new GameObject(r.Me ? "Player car" : r.Name);
                 go.transform.SetParent(transform, false); // the cars go with the race, so that the owner can destroy this object to end it
                 TrackCar view = go.AddComponent<TrackCar>();
+                view.touchControls = touchControls;
                 if (r.Me) view.bodyColour = PlayerColour;
                 view.Attach(path, r.Car, r.Rider, !r.Me);
                 views.Add(view);
@@ -76,7 +78,7 @@ namespace WackyTown.Game
             double dt = Time.deltaTime;
 
             // the keys and the gamepad, smoothed as input.js smooths them
-            DriveKeys keys = DriveInput.Read();
+            DriveKeys keys = DriveInput.Read(touchControls);
             steer = SteerSmoothing.FromInput(steer, keys.Left, keys.Right, keys.PadSteer, Math.Min(dt, 0.1));
             race.SetInput(new RaceInput
             {

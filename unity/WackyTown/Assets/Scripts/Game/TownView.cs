@@ -93,6 +93,7 @@ namespace WackyTown.Game
         TownLayout layout;          // the town's layout and its solids, for the cars that drive in it
         TownBuilder solids;
         TownGame game;              // the joyride's game, or null while the town is only drawn
+        TouchControls touchControls; // the touch controls, over the HUD on a touch screen; made with the HUD
         JoyrideHud hud;             // the joyride's HUD, made with the game (and the race's, and its results)
         RaceMarks raceMarks;        // the race's gates, balloons and pointer, made with the game
         bool resultsShown;          // the race's results are up: the HUD is off, as ui.js hides it
@@ -216,7 +217,7 @@ namespace WackyTown.Game
             EnsureDriving();
             hud.HideResults();
             resultsShown = false;
-            hud.SetShown(true);
+            ShowHud(true);
             hud.SetMapShown(true);
             paused = false;
             game.PlayerType = PlayerCar;
@@ -246,7 +247,7 @@ namespace WackyTown.Game
             EnsureDriving();
             hud.HideResults();
             resultsShown = false;
-            hud.SetShown(true);
+            ShowHud(true);
             hud.SetMapShown(true);
             paused = false;
             game.PlayerType = PlayerCar;
@@ -279,7 +280,7 @@ namespace WackyTown.Game
             game.EndDrive();
             hud.HideResults();
             resultsShown = false;
-            hud.SetShown(true);
+            ShowHud(true);
             hud.SetMapShown(false);
             paused = false;
             raceMarks.HideAll();
@@ -295,6 +296,7 @@ namespace WackyTown.Game
             EnsureSky();
 
             stunt = stuntRoot.AddComponent<StuntRaceController>();
+            stunt.touchControls = touchControls;
             stunt.courseId = courseId;
             stunt.beatTheClock = kind == RaceKind.Clock;
             stunt.playerType = PlayerCar;
@@ -336,7 +338,7 @@ namespace WackyTown.Game
             focus = stunt.PlayerView.transform;
             float step = paused ? 0f : dt;
             hud.Tick(step);
-            DriveKeys keys = DriveInput.Read(); // the horn is read here: the stunt race's controller reads the car's other keys
+            DriveKeys keys = DriveInput.Read(touchControls); // the horn is read here: the stunt race's controller reads the car's other keys
             if (keys.Horn && !paused && !resultsShown && race.Player.Car != null) townSound?.Horn(race.Player.Car.Type); // main.js: the horn, while it plays
             UpdateSound(step, paused ? null : race.Player.Car, 0); // the stunt race's engine, as the town's
             if (!resultsShown)
@@ -345,6 +347,7 @@ namespace WackyTown.Game
                 hud.ShowRace(race.Hud(), player.Speed);
                 hud.Damage(player);
                 hud.Ability(player);
+                if (touchControls != null) touchControls.Ability(player);
                 hud.Map(player, StuntMapMarks(race), race.Time);
             }
             raceMarks.Frame(RaceMarks.OfStunt(race, stuntGates, stuntStart), step, race.Time, cam.x, -cam.z);
@@ -529,11 +532,19 @@ namespace WackyTown.Game
             if (game != null) game.Unstick();
         }
 
+        // ui.js hud(on): the HUD and the touch controls that go with it show and hide together.
+        void ShowHud(bool on)
+        {
+            hud.SetShown(on);
+            if (touchControls != null) touchControls.SetShown(on);
+        }
+
         // The joyride and the race share one game, its HUD and map, the marks and the follow point. They are made on the first start.
         void EnsureDriving()
         {
             if (game != null) return;
             hud = new JoyrideHud();
+            touchControls = new GameObject("Touch controls").AddComponent<TouchControls>();
             hud.KmH = GameSettings.KmH;
             hud.AddMap(layout, solids.Landmarks);
             game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => SmashProp(p, sp), gameStore, this,
@@ -693,7 +704,7 @@ namespace WackyTown.Game
         // the traffic and the townsfolk see the focus.
         void DriveStep(float dt)
         {
-            DriveKeys k = DriveInput.Read();
+            DriveKeys k = DriveInput.Read(touchControls);
             if (!paused && DriveInput.CameraPressed()) Toast(TownChase.ModeName(townChase.Cycle())); // main.js: the C key's mode and toast
             if (k.Ability) game.PressAbility();
             if (k.Horn && !paused && !resultsShown && game.Player != null) townSound?.Horn(game.Player.Type); // main.js: the horn, while it plays
@@ -815,6 +826,7 @@ namespace WackyTown.Game
                 }
                 hud.Damage(game.Player);
                 hud.Ability(game.Player);
+                if (touchControls != null) touchControls.Ability(game.Player);
             }
             if (raceMarks != null && game.Race != null)
             {
@@ -911,7 +923,7 @@ namespace WackyTown.Game
             if (hud != null)
             {
                 hud.HideResults();
-                hud.SetShown(false);
+                ShowHud(false);
             }
             if (raceMarks != null) raceMarks.HideAll();
             resultsShown = false;
@@ -1143,7 +1155,7 @@ namespace WackyTown.Game
             if (front != null) front.OnResults();
             resultsShown = true;
             if (hud == null) return;
-            hud.SetShown(false);
+            ShowHud(false);
             hud.ShowResults(result);
         }
 
