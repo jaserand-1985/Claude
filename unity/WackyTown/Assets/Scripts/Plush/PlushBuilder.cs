@@ -26,8 +26,13 @@ namespace WackyTown.Plush
     // plushgeo.js style(): which fabric a panel is cut from and what is printed or sewn on it.
     public sealed class PlushStyle
     {
-        // Leaves a face out, as plushgeo.js does with faces: { py: false }.
-        public static readonly PlushStyle Skip = new PlushStyle();
+        // Set on the style that leaves a face out, as plushgeo.js does with faces: { py: false }. See SkipFace.
+        public bool Skipped;
+
+        public static PlushStyle SkipFace()
+        {
+            return new PlushStyle { Skipped = true };
+        }
 
         public double[] C = { 1, 1, 1 };   // linear colour
         public int Fab = FabKind.Felt;
@@ -63,7 +68,7 @@ namespace WackyTown.Plush
         public double Puff;
         public double Seg = 2.5;                       // target row spacing across the flat faces (m)
         public PlushStyle Style;                       // null: the default style
-        public Dictionary<string, PlushStyle> Faces;   // per-face overrides; PlushStyle.Skip leaves a face out
+        public Dictionary<string, PlushStyle> Faces;   // per-face overrides; PlushStyle.SkipFace() leaves a face out
         public bool Bottom;                            // also draw the underside
         public double[] M;                             // transform; null: none
     }
@@ -106,8 +111,6 @@ namespace WackyTown.Plush
     // lean and far-detail modes, and the packed format for town chunks.
     public sealed class PlushBuilder
     {
-        static readonly PlushStyle DefaultStyle = PlushStyle.Make();
-
         public readonly List<double> Pos = new List<double>();
         public readonly List<double> Nrm = new List<double>();
         public readonly List<double> Col = new List<double>();   // linear colour, before any instance tint
@@ -138,17 +141,20 @@ namespace WackyTown.Plush
 
         sealed class Face { public double[] N, U, V; }
 
-        static readonly Dictionary<string, Face> Faces = new Dictionary<string, Face>
+        // The six faces of a box in plushgeo.js's order: the normal of each, and the directions across (U) and up (V) it.
+        static Face FaceOf(string key)
         {
-            { "px", new Face { N = new double[] { 1, 0, 0 }, U = new double[] { 0, 0, -1 }, V = new double[] { 0, 1, 0 } } },
-            { "nx", new Face { N = new double[] { -1, 0, 0 }, U = new double[] { 0, 0, 1 }, V = new double[] { 0, 1, 0 } } },
-            { "pz", new Face { N = new double[] { 0, 0, 1 }, U = new double[] { 1, 0, 0 }, V = new double[] { 0, 1, 0 } } },
-            { "nz", new Face { N = new double[] { 0, 0, -1 }, U = new double[] { -1, 0, 0 }, V = new double[] { 0, 1, 0 } } },
-            { "py", new Face { N = new double[] { 0, 1, 0 }, U = new double[] { 1, 0, 0 }, V = new double[] { 0, 0, -1 } } },
-            { "ny", new Face { N = new double[] { 0, -1, 0 }, U = new double[] { 1, 0, 0 }, V = new double[] { 0, 0, 1 } } },
-        };
-
-        static readonly string[] FaceOrder = { "px", "nx", "pz", "nz", "py", "ny" };
+            switch (key)
+            {
+                case "px": return new Face { N = new double[] { 1, 0, 0 }, U = new double[] { 0, 0, -1 }, V = new double[] { 0, 1, 0 } };
+                case "nx": return new Face { N = new double[] { -1, 0, 0 }, U = new double[] { 0, 0, 1 }, V = new double[] { 0, 1, 0 } };
+                case "pz": return new Face { N = new double[] { 0, 0, 1 }, U = new double[] { 1, 0, 0 }, V = new double[] { 0, 1, 0 } };
+                case "nz": return new Face { N = new double[] { 0, 0, -1 }, U = new double[] { -1, 0, 0 }, V = new double[] { 0, 1, 0 } };
+                case "py": return new Face { N = new double[] { 0, 1, 0 }, U = new double[] { 1, 0, 0 }, V = new double[] { 0, 0, -1 } };
+                case "ny": return new Face { N = new double[] { 0, -1, 0 }, U = new double[] { 1, 0, 0 }, V = new double[] { 0, 0, 1 } };
+                default: throw new ArgumentException("No box face called " + key + ".");
+            }
+        }
 
         static double Sq(double x) { return x * x; }
 
@@ -185,15 +191,15 @@ namespace WackyTown.Plush
             double seg = o.Seg;
             double[] m = o.M;
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
-            PlushStyle baseStyle = o.Style ?? DefaultStyle;
+            PlushStyle baseStyle = o.Style ?? PlushStyle.Make();
 
-            foreach (string key in FaceOrder)
+            foreach (string key in new[] { "px", "nx", "pz", "nz", "py", "ny" })
             {
                 if (key == "ny" && !o.Bottom) continue;
                 PlushStyle fo = null;
-                if (o.Faces != null && o.Faces.TryGetValue(key, out fo) && fo == PlushStyle.Skip) continue;
+                if (o.Faces != null && o.Faces.TryGetValue(key, out fo) && fo.Skipped) continue;
                 PlushStyle S = fo ?? baseStyle;
-                Face F = Faces[key];
+                Face F = FaceOf(key);
                 int ai = IndexOfNonZero(F.U), bi = IndexOfNonZero(F.V), ni = IndexOfNonZero(F.N);
                 double hu = half[ai], hv = half[bi], hn = half[ni];
                 List<double> asm = AxisSamples(hu, r, seg), bsm = AxisSamples(hv, r, seg);
@@ -253,7 +259,7 @@ namespace WackyTown.Plush
             double segL = o.Seg ?? 1.2;
             double[] m = o.M;
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
-            PlushStyle S = o.Style ?? DefaultStyle;
+            PlushStyle S = o.Style ?? PlushStyle.Make();
 
             // The side profile, from the bottom rim round the edge, up the side and round the top edge. Each point is
             // [radius, height, normal radius, normal height].
@@ -334,7 +340,7 @@ namespace WackyTown.Plush
             int segW = o.W, segH = o.H;
             double[] m = o.M;
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
-            PlushStyle S = o.Style ?? DefaultStyle;
+            PlushStyle S = o.Style ?? PlushStyle.Make();
 
             int panels = Math.Max(1, gores);
             int perPanel = Math.Max(2, (int)Math.Ceiling((double)segW / panels));
