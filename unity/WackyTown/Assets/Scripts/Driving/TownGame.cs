@@ -307,9 +307,21 @@ namespace WackyTown.Driving
                 }
                 props.Collide(c, smashProp);
             }
+            // knocked-loose traffic bowls into the other traffic and the street furniture too (the end of main.js collide): each loose car
+            // bumps the others in its reach, knocks over the ones it bumps hard enough, then smashes the props it meets
             foreach (TrafficCar t in traffic.Cars)
             {
-                if (t.State == "loose") props.Collide(t, smashProp);
+                if (t.State != "loose") continue;
+                foreach (TrafficCar o in traffic.Cars)
+                {
+                    if (o == t || o.State == "off") continue;
+                    double dx = o.Pos.X - t.Pos.X, dz = o.Pos.Z - t.Pos.Z;
+                    if (dx * dx + dz * dz > 100) continue;
+                    double J = CollideTraffic(t, o);
+                    if (J / o.Mass > 2.2) traffic.Knock(o);
+                    if (J > 3) CrashTraffic(t, o, J);
+                }
+                props.Collide(t, smashProp);
             }
         }
 
@@ -507,6 +519,64 @@ namespace WackyTown.Driving
             double share = Share(a.Pos, a.Vel, a.Mass, b.Pos, b.Vel, b.Mass, J);
             TakeCrashKnock(a, b, true, share, J);
             TakeCrashKnock(b, a, true, 1 - share, J);
+        }
+
+        // vehicles.js collideCars for two traffic cars, as the loose ones bowl into the rest: the bump of CollideWithTraffic with both
+        // bodies pushed apart in proportion to their masses and bounced along the normal. Returns the impulse, 0 if they did not meet.
+        double CollideTraffic(TrafficCar a, TrafficCar b)
+        {
+            double[] ca = a.Circles(), cb = b.Circles();
+            double rs = a.R + b.R;
+            bool meet = false;
+            double bestD2 = 0, bestDx = 0, bestDz = 0, bpx = 0, bpz = 0, bqx = 0, bqz = 0;
+            for (int i = 0; i + 1 < ca.Length; i += 2)
+            {
+                for (int j = 0; j + 1 < cb.Length; j += 2)
+                {
+                    double dx = ca[i] - cb[j], dz = ca[i + 1] - cb[j + 1], d2 = dx * dx + dz * dz;
+                    if (d2 < rs * rs && (!meet || d2 < bestD2))
+                    {
+                        meet = true;
+                        bestD2 = d2;
+                        bestDx = dx;
+                        bestDz = dz;
+                        bpx = ca[i];
+                        bpz = ca[i + 1];
+                        bqx = cb[j];
+                        bqz = cb[j + 1];
+                    }
+                }
+            }
+            if (!meet) return 0;
+            if (Math.Abs(a.Pos.Y - b.Pos.Y) > 1.6) return 0;
+            double d = Math.Sqrt(bestD2);
+            if (d == 0 || double.IsNaN(d)) d = 0.01; // JavaScript's `Math.sqrt(d2) || 0.01`
+            double nx = bestDx / d, nz = bestDz / d, pen = rs - d;
+            double ia = 1 / a.Mass, ib = 1 / b.Mass, it = ia + ib;
+            a.Pos.X += nx * pen * (ia / it);
+            a.Pos.Z += nz * pen * (ia / it);
+            b.Pos.X -= nx * pen * (ib / it);
+            b.Pos.Z -= nz * pen * (ib / it);
+            double vn = (a.Vel.X - b.Vel.X) * nx + (a.Vel.Z - b.Vel.Z) * nz;
+            if (vn >= 0) return 0;
+            double e = 0.45;
+            double J = (-(1 + e) * vn) / it;
+            a.Vel.X += nx * J * ia;
+            a.Vel.Z += nz * J * ia;
+            b.Vel.X -= nx * J * ib;
+            b.Vel.Z -= nz * J * ib;
+            double cpx = (bpx + bqx) / 2, cpz = (bpz + bqz) / 2;
+            a.YawRate += ((cpz - a.Pos.Z) * nx - (cpx - a.Pos.X) * nz) * J * ia * 0.05;
+            b.YawRate -= ((cpz - b.Pos.Z) * nx - (cpx - b.Pos.X) * nz) * J * ib * 0.05;
+            a.SquashV -= J * ia * 0.2;
+            b.SquashV -= J * ib * 0.2;
+            return J;
+        }
+
+        // main.js crash between two traffic cars: neither takes a hit, so only the dust is made (the hit's sound is not ported).
+        void CrashTraffic(TrafficCar a, TrafficCar b, double J)
+        {
+            Dust((a.Pos.X + b.Pos.X) / 2, (a.Pos.Y + b.Pos.Y) / 2 + 1, (a.Pos.Z + b.Pos.Z) / 2, J);
         }
 
         // main.js crash between a car and a traffic car: traffic does not take hits, so only the car does.
