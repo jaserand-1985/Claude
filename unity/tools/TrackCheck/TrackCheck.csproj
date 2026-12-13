@@ -55,6 +55,7 @@
     <Compile Include="PropsCheck.cs" />
     <Compile Include="PropModelsCheck.cs" />
     <Compile Include="RaceModelsCheck.cs" />
+    <Compile Include="..\..\WackyTown\Assets\Scripts\Game\HudFormat.cs" Link="Port\Game\HudFormat.cs" />
     <Compile Include="JoyrideCheck.cs" />
     <Compile Include="TownGameCheck.cs" />
     <Compile Include="TownRaceCheck.cs" />

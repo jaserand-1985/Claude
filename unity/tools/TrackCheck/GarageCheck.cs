@@ -2,8 +2,9 @@ using System;
 using System.Globalization;
 using System.IO;
 using WackyTown.Driving;
+using WackyTown.Game;
 
-// --garage prints the garage's numbers from Driving/Garage.cs, in the same lines as tools/garage/dump_garage_js.mjs, which
+// --garage prints the garage's numbers and texts from Driving/Garage.cs, in the same lines as tools/garage/dump_garage_js.mjs, which
 // prints them from garage.js. Compare the two with diff. It needs no data files, so Program.cs handles it first.
 public static class GarageCheck
 {
@@ -42,6 +43,61 @@ public static class GarageCheck
         store = new MemoryGameStore();
         store.SetLevels("zippy", new UpgradeLevels { Engine = 9, Accel = -2, Handling = 2, Special = 5 });
         output.WriteLine(Levels("levels zippy", Garage.Levels(store, "zippy")));
+
+        // the texts: the cars' blurbs, the specials, the upgrades, and what each next level changes (the garage's list)
+        string[] players = { "jumper", "zippy", "sundae", "hotdog" };
+        foreach (string car in players)
+        {
+            output.WriteLine("blurb " + car + " " + CarSpec.Stock(car).Name + " | " + Garage.CarBlurb(car));
+        }
+        foreach (string kind in new[] { "jump", "nitro", "grip", "shock" })
+        {
+            output.WriteLine("ability " + kind + " " + Garage.AbilityName(kind) + " | " + Garage.AbilityBlurb(kind) + " | cool "
+                + CarConstants.Cool(kind).ToString("R", CultureInfo.InvariantCulture));
+        }
+        foreach (string id in Garage.UpgradeIds())
+        {
+            output.WriteLine("upgrade " + id + " " + Garage.UpgradeName(id) + " | " + Garage.UpgradeWhat(id));
+        }
+        foreach (string car in players)
+        {
+            foreach (int[] c in combos)
+            {
+                var levels = new UpgradeLevels { Engine = c[0], Accel = c[1], Handling = c[2], Special = c[3] };
+                foreach (string id in Garage.UpgradeIds())
+                {
+                    output.WriteLine("describe " + car + " " + id + " " + c[0] + " " + c[1] + " " + c[2] + " " + c[3] + " => "
+                        + Garage.Describe(car, id, levels));
+                }
+            }
+        }
+
+        // the clock's text and the points' text (fmtTime in util.js and fmtPts in garage.js)
+        string[] timeLabels = { "0", "0.04", "9.96", "59.96", "60", "61.25", "125.5", "3599.96", "NaN", "Infinity", "0.15", "2.25", "2.35", "7.45", "63.05" };
+        double[] timeValues = { 0, 0.04, 9.96, 59.96, 60, 61.25, 125.5, 3599.96, double.NaN, double.PositiveInfinity, 0.15, 2.25, 2.35, 7.45, 63.05 };
+        for (int k = 0; k < timeValues.Length; k++)
+        {
+            output.WriteLine("time " + timeLabels[k] + " => " + HudFormat.Time(timeValues[k]));
+        }
+        string[] pointLabels = { "0", "2.5", "5", "400", "1234.5", "1234567", "0.4" };
+        double[] pointValues = { 0, 2.5, 5, 400, 1234.5, 1234567, 0.4 };
+        for (int k = 0; k < pointValues.Length; k++)
+        {
+            output.WriteLine("points " + pointLabels[k] + " => " + HudFormat.Points(pointValues[k]));
+        }
+
+        // the race and clock payouts by course (payout in garage.js; RacePayout in StuntRace.cs)
+        for (int idx = 0; idx < 5; idx++)
+        {
+            for (int place = 1; place <= 4; place++)
+            {
+                output.WriteLine("payout race " + idx + " " + place + " true => "
+                    + RacePayout.Of(RaceKind.Race, idx, place, true).ToString(CultureInfo.InvariantCulture));
+            }
+            output.WriteLine("payout race " + idx + " 1 false => " + RacePayout.Of(RaceKind.Race, idx, 1, false).ToString(CultureInfo.InvariantCulture));
+            output.WriteLine("payout clock " + idx + " 0 true => " + RacePayout.Of(RaceKind.Clock, idx, 0, true).ToString(CultureInfo.InvariantCulture));
+            output.WriteLine("payout clock " + idx + " 0 false => " + RacePayout.Of(RaceKind.Clock, idx, 0, false).ToString(CultureInfo.InvariantCulture));
+        }
         return 0;
     }
 

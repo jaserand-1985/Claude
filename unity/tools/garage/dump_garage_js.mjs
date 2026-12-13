@@ -98,6 +98,40 @@ async function run(dir) {
   // saved levels outside 0 to 5 are kept inside them
   put('upg', { zippy: { engine: 9, accel: -2, handling: 2, special: 5 } });
   console.log(four('levels zippy', levels('zippy')));
+
+  // the texts: the cars' blurbs, the specials, the upgrades, and what each next level changes (the garage's list)
+  const G = await import(url('garage.js'));
+  const V = await import(url('vehicles.js'));
+  const U = await import(url('util.js'));
+  const PLAYERS = ['jumper', 'zippy', 'sundae', 'hotdog'];
+  for (const car of PLAYERS) console.log(`blurb ${car} ${V.CARS[car].name} | ${V.CARS[car].blurb}`);
+  for (const kind of ['jump', 'nitro', 'grip', 'shock']) {
+    const A = V.ABILITIES[kind];
+    console.log(`ability ${kind} ${A.name} | ${A.blurb} | cool ${A.cool}`);
+  }
+  for (const u of G.UPGRADES) console.log(`upgrade ${u.id} ${u.name} | ${u.what}`);
+  for (const car of PLAYERS) {
+    for (const [e, a, h, s] of COMBOS) {
+      for (const u of G.UPGRADES) {
+        console.log(`describe ${car} ${u.id} ${e} ${a} ${h} ${s} => ${G.describe(car, u.id, { engine: e, accel: a, handling: h, special: s })}`);
+      }
+    }
+  }
+
+  // the clock's text and the points' text (fmtTime in util.js and fmtPts in garage.js)
+  const timeCases = [['0', 0], ['0.04', 0.04], ['9.96', 9.96], ['59.96', 59.96], ['60', 60], ['61.25', 61.25], ['125.5', 125.5], ['3599.96', 3599.96], ['NaN', NaN], ['Infinity', Infinity],
+    ['0.15', 0.15], ['2.25', 2.25], ['2.35', 2.35], ['7.45', 7.45], ['63.05', 63.05]];
+  for (const [label, v] of timeCases) console.log(`time ${label} => ${U.fmtTime(v)}`);
+  const pointCases = [['0', 0], ['2.5', 2.5], ['5', 5], ['400', 400], ['1234.5', 1234.5], ['1234567', 1234567], ['0.4', 0.4]];
+  for (const [label, v] of pointCases) console.log(`points ${label} => ${G.fmtPts(v)}`);
+
+  // the race and clock payouts by course (payout in garage.js)
+  for (let idx = 0; idx < 5; idx++) {
+    for (let place = 1; place <= 4; place++) console.log(`payout race ${idx} ${place} true => ${G.payout('race', idx, place, true)}`);
+    console.log(`payout race ${idx} 1 false => ${G.payout('race', idx, 1, false)}`);
+    console.log(`payout clock ${idx} 0 true => ${G.payout('clock', idx, 0, true)}`);
+    console.log(`payout clock ${idx} 0 false => ${G.payout('clock', idx, 0, false)}`);
+  }
 }
 
 function spec(prefix, s) {

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace WackyTown.Driving
 {
@@ -118,6 +119,118 @@ namespace WackyTown.Driving
             UpgradeLevels rival = player.Copy();
             rival.Special = 0;
             return rival;
+        }
+
+        // describe(type, id, L): what the next level of an upgrade changes, for the garage ("128 mph → 138 mph"). At the top level it
+        // says what the level gives now.
+        public static string Describe(string car, string id, UpgradeLevels levels)
+        {
+            int level = levels.Get(id);
+            bool more = level < MaxLevel;
+            CarSpec now = Tuned(car, levels);
+            CarSpec next = more ? Tuned(car, levels.With(id, level + 1)) : null;
+            CarSpec stock = CarSpec.Stock(car);
+            switch (id)
+            {
+                case "engine":
+                    return more ? TopText(now) + " → " + TopText(next) : TopText(now);
+                case "accel":
+                    return more ? Percent(now.Accel, stock.Accel) + " → " + Percent(next.Accel, stock.Accel) : Percent(now.Accel, stock.Accel);
+                case "handling":
+                    return more ? Percent(now.Grip, stock.Grip) + " → " + Percent(next.Grip, stock.Grip) : Percent(now.Grip, stock.Grip);
+                default:
+                    {
+                        // each Special level: 10% stronger (higher, longer or wider) and 8% quicker to refill
+                        double cool = CarConstants.Cool(stock.Ability);
+                        if (!more) return "+" + (10 * level).ToString(CultureInfo.InvariantCulture) + "%, refill " + Refill(cool, level);
+                        return "+" + (10 * level).ToString(CultureInfo.InvariantCulture) + "% → +" + (10 * (level + 1)).ToString(CultureInfo.InvariantCulture)
+                            + "%, refill " + Refill(cool, level) + " → " + Refill(cool, level + 1);
+                    }
+            }
+        }
+
+        // The upgrades in the garage's order (UPGRADES in garage.js).
+        public static string[] UpgradeIds()
+        {
+            return new[] { "engine", "accel", "handling", "special" };
+        }
+
+        public static string UpgradeName(string id)
+        {
+            switch (id)
+            {
+                case "engine": return "Engine";
+                case "accel": return "Acceleration";
+                case "handling": return "Handling";
+                default: return "Special";
+            }
+        }
+
+        public static string UpgradeWhat(string id)
+        {
+            switch (id)
+            {
+                case "engine": return "Top speed";
+                case "accel": return "Pickup";
+                case "handling": return "Grip and steering";
+                default: return "Stronger, refills faster";
+            }
+        }
+
+        // CARS[car].blurb (vehicles.js), for the player's four cars
+        public static string CarBlurb(string car)
+        {
+            switch (car)
+            {
+                case "jumper": return "Bouncy little all-rounder, quickest off the line";
+                case "zippy": return "The fastest of the lot, and slippery with it";
+                case "sundae": return "Heavy ice-cream truck: shoves everything";
+                case "hotdog": return "A sausage on wheels. Drifts like a dream";
+                default: throw new ArgumentException("No player car called " + car);
+            }
+        }
+
+        // ABILITIES[kind] (vehicles.js): a special's name and what it does
+        public static string AbilityName(string kind)
+        {
+            switch (kind)
+            {
+                case "jump": return "Spring Jump";
+                case "nitro": return "Nitro";
+                case "grip": return "Super Grip";
+                case "shock": return "Sprinkle Blast";
+                default: throw new ArgumentException("No special called " + kind);
+            }
+        }
+
+        public static string AbilityBlurb(string kind)
+        {
+            switch (kind)
+            {
+                case "jump": return "Suspension jacks pop the car into the air, over traffic, cops and even the river.";
+                case "nitro": return "A blast of extra speed for a few seconds.";
+                case "grip": return "Sticky tyres for a few seconds: take corners flat out.";
+                case "shock": return "A shockwave that knocks cars, cops and props flying.";
+                default: throw new ArgumentException("No special called " + kind);
+            }
+        }
+
+        static string TopText(CarSpec s)
+        {
+            return JsNumber.Round(s.Top * CarSpec.Mph).ToString(CultureInfo.InvariantCulture) + " mph";
+        }
+
+        static string Percent(double value, double stock)
+        {
+            return "+" + JsNumber.Round((value / stock - 1) * 100).ToString(CultureInfo.InvariantCulture) + "%";
+        }
+
+        // +(cool * (1 - 0.08 * level)).toFixed(1) and then s: one decimal place, with no trailing zero
+        static string Refill(double cool, int level)
+        {
+            string tenths = JsNumber.ToFixed(cool * (1 - 0.08 * level), 1);
+            double seconds = double.Parse(tenths, CultureInfo.InvariantCulture);
+            return seconds.ToString("R", CultureInfo.InvariantCulture) + "s";
         }
 
         static int Clamp(int level)
