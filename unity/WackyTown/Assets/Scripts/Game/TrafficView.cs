@@ -106,6 +106,8 @@ namespace WackyTown.Game
             foreach (TrafficEvent e in traffic.Events)
             {
                 if (e.T == "splash" && Splashed != null) Splashed(e.X, e.Z);
+                else if (e.T == "honk" && Honked != null) Honked(e.X, e.Z, e.Kind);
+                else if (e.T == "thud" && Thudded != null) Thudded(e.X, e.Z, e.S);
             }
             traffic.Events.Clear();
             Draw(camera.transform.position);
@@ -113,6 +115,11 @@ namespace WackyTown.Game
 
         // The splashes of the river, at the game's (x, z) for each car that went in. The town sets this to draw them.
         public Action<double, double> Splashed;
+
+        // A car in a jam honks, at the game's (x, z), with its car kind (main.js: S.honk), and a car that hits something hard thuds, with its
+        // size (main.js: S.thump). The town sets these to play them.
+        public Action<double, double, int> Honked;
+        public Action<double, double, double> Thudded;
 
         // Each kind's cars that are on the road and within DrawRange of the camera, drawn a batch at a time.
         void Draw(Vector3 camera)

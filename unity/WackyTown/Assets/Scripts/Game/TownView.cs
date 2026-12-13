@@ -96,6 +96,9 @@ namespace WackyTown.Game
         JoyrideHud hud;             // the joyride's HUD, made with the game (and the race's, and its results)
         RaceMarks raceMarks;        // the race's gates, balloons and pointer, made with the game
         bool resultsShown;          // the race's results are up: the HUD is off, as ui.js hides it
+        SfxPlayer sound;            // the sound: audio.js's Sfx, played on this object's AudioSource (made in Build)
+        SfxTownSound townSound;     // the joyride's sounds, as the game and the views call them (null without the sound)
+        string appliedSound, appliedMusic; // the settings last applied to the sound
         FrontEnd front;             // the front end's screens and flow, made once the town is built (menus on)
         FileGameStore gameStore;    // the save file: the bank, the garage and the bests
         Transform menuFocus;       // where the camera circles behind the menus; the streaming centre while they are up
@@ -171,7 +174,21 @@ namespace WackyTown.Game
             props = new Props(layout, town.Props, () => propRandom.NextDouble());
             particles = new Particles(() => propRandom.NextDouble());
             fx = new JoyrideFx(particles, () => propRandom.NextDouble());
-            traffic.Splashed = (x, z) => particles.Splash(x, -1.3, z, 24, 1);
+            // the sound: audio.js's Sfx, played by an SfxPlayer, which needs an AudioSource (the player adds one to this object)
+            sound = GetComponent<SfxPlayer>();
+            if (sound == null) sound = gameObject.AddComponent<SfxPlayer>();
+            townSound = sound != null ? new SfxTownSound(sound) : null;
+            traffic.Splashed = (x, z) =>
+            {
+                particles.Splash(x, -1.3, z, 24, 1);
+                if (DistanceToListener(x, z) < 80) townSound?.Splash(); // main.js: if (d < 80) S.splash()
+            };
+            traffic.Honked = (x, z, kind) => townSound?.Honk(DistanceToListener(x, z), kind);
+            traffic.Thudded = (x, z, s) =>
+            {
+                double d = DistanceToListener(x, z);
+                if (d < 60) townSound?.Thump(s * 0.5 * (1 - d / 60)); // main.js: if (e.t === 'thud' && d < 60) S.thump(...)
+            };
             propsView = new PropsView(props, particles, tinted);
             smashProp = (p, car, sp) => SmashProp(p, sp);
             this.layout = layout;
@@ -203,6 +220,7 @@ namespace WackyTown.Game
             focus = follow;
             SetChase(true);
             game.StartJoyride();
+            if (sound != null) sound.Do(s => s.MusicVolume(0.22)); // main.js startMode: the joyride's music
         }
 
         // The front end's start of the joyride (FrontEnd.Launch).
@@ -232,6 +250,7 @@ namespace WackyTown.Game
             focus = follow;
             SetChase(true);
             game.StartRace(course, kind);
+            if (sound != null) sound.Do(s => s.MusicVolume(0.16)); // main.js startMode: the races' music
             Vector3 cam = CameraPosition();
             raceMarks.Begin(RaceMarks.OfTown(game.Race), game.Time, cam.x, -cam.z);
         }
@@ -546,6 +565,7 @@ namespace WackyTown.Game
             if (propsView != null) propsView.Frame(dt, cam);
             if (driving) DriveTail(dt);
             PeopleAndEffects(dt, driving, f);
+            UpdateSound(dt, driving);
         }
 
         // The joyride's frame up to the traffic, in main.js's order (TownGame.Frame): the keys, the mode, the cops, and the physics with
@@ -582,15 +602,70 @@ namespace WackyTown.Game
             if (paused) return;
             foreach (PedEvent e in events)
             {
-                if (e.Kind != PedEventKind.Bonk) continue;
-                double dx = e.X - fx0, dz = e.Z - fz0;
-                if (dx * dx + dz * dz > 45 * 45) continue;
-                particles.Stuffing(e.X, 1.2, e.Z, 6, 0.5);
-                if (driving && game != null) game.Bonked(e.Car, e.Blast);
+                if (DistanceToListener(e.X, e.Z) > 45) continue; // main.js: the townsfolk's events are for those within 45 m of the focus
+                if (e.Kind == PedEventKind.Eek) townSound?.Eek(e.Voice);
+                else if (e.Kind == PedEventKind.Flop) townSound?.Thump(3);
+                else if (e.Kind == PedEventKind.Bonk)
+                {
+                    townSound?.Squeak(e.Voice);
+                    particles.Stuffing(e.X, 1.2, e.Z, 6, 0.5);
+                    if (driving && game != null) game.Bonked(e.Car, e.Blast);
+                }
             }
             float step = Math.Min(dt, 0.1f);
             fx.Stars(step, fx0, fz0, people != null ? people.Dizzy() : null, traffic.Traffic.Cars, game != null ? game.Time : 0);
             fx.Sprays(step);
+        }
+
+        // main.js's sound, each frame: the sound and the music are on or off as the settings say. The engine runs for the player's car while it
+        // drives (not in the pause menu, where the world stands still, and not while the car is in bits), and the siren sounds while the cops
+        // chase, but not in the results (main.js's state 'play').
+        void UpdateSound(float dt, bool driving)
+        {
+            if (sound == null) return;
+            string sfxSetting = GameSettings.Get(GameSettings.Sound), musicSetting = GameSettings.Get(GameSettings.Music);
+            if (sfxSetting != appliedSound)
+            {
+                appliedSound = sfxSetting;
+                bool sfxOn = sfxSetting != "false";
+                sound.Do(s => s.SetEnabled(sfxOn));
+            }
+            if (musicSetting != appliedMusic)
+            {
+                appliedMusic = musicSetting;
+                bool musicOn = musicSetting != "false";
+                sound.Do(s => s.SetMusic(musicOn));
+            }
+            bool playing = driving && !paused;
+            Car car = playing ? game.Player : null;
+            bool engineOn = car != null && car.WreckT <= 0;
+            double siren = playing && !resultsShown ? game.Cops.Siren() : 0;
+            WackyTown.Sound.SfxCar engine = ToSfxCar(car);
+            sound.Do(s =>
+            {
+                s.Drive(engine, engineOn, dt);
+                s.SirenLevel(siren);
+            });
+        }
+
+        // The car as the engine hears it (sfx.drive's car): what it is, its top speed and boost, how fast and how hard it is driven, and its damage.
+        static WackyTown.Sound.SfxCar ToSfxCar(Car c)
+        {
+            if (c == null) return null;
+            return new WackyTown.Sound.SfxCar
+            {
+                Type = c.Type, SpecTop = c.Spec.Top, TopMul = c.TopMul, Speed = c.Speed, Throttle = c.Throttle, Brake = c.Brake,
+                Slip = c.Slip, Dmg = c.Dmg, OnGround = c.OnGround
+            };
+        }
+
+        // main.js's distance to the focus, for a sound, from a point in the game's (x, z). It is the game's focus while the player drives, and
+        // the menus' spot before that (the focus, whose Unity z is minus the game's).
+        double DistanceToListener(double x, double z)
+        {
+            if (game != null && game.Driving) return game.DistanceToFocus(x, z);
+            Vector3 f = focus != null ? focus.position : Vector3.zero;
+            return Mathx.Hypot2(x - f.x, z + f.z);
         }
 
         // The end of the joyride's frame, after the traffic, the townsfolk and the props have moved on (main.js's events(dt)): the cars'
@@ -710,6 +785,7 @@ namespace WackyTown.Game
         {
             StopStunt();
             if (game != null) game.EndDrive();
+            if (sound != null) sound.Do(s => { s.Drive(null, false, 0); s.SirenLevel(0); }); // main.js endMode: no engine, no siren
             if (hud != null)
             {
                 hud.HideResults();
@@ -891,7 +967,7 @@ namespace WackyTown.Game
         }
 
         // Releases the meshes and materials, and clears the contact shadows so the other plush shows none.
-        // ITownView: the joyride's banners, popups and toasts go to the HUD. The map marks and the sounds are not ported yet.
+        // ITownView: the joyride's banners, popups and toasts go to the HUD. The map marks are not ported yet.
         public void Big(string text, string tone)
         {
             if (hud != null) hud.Big(text, tone);
@@ -912,7 +988,10 @@ namespace WackyTown.Game
             particles.Sparkle(x, y, z, n, colour);
         }
 
-        public void Coin() { }
+        // ITownView: the joyride's sounds, for the game's calls (null where there are none)
+        public ITownSound Sounds { get { return townSound; } }
+
+        public void Coin() { townSound?.Coin(); }
 
         public void ShowButtons(IList<JoyButton> buttons, double seconds) { }
 

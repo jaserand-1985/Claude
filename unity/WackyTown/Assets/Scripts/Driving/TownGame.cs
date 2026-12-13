@@ -24,6 +24,7 @@ namespace WackyTown.Driving
         void BlastRing(double x, double y, double z);
         void ShovePeople(double x, double z, double r, IDanger src);
         void ShowResults(RaceResult result);  // the town race's results screen (ui.js results)
+        ITownSound Sounds { get; }            // the joyride's sounds (audio.js): null where there are none, as in the checks
     }
 
     // The town's game on the streets, as main.js runs it for the joyride: the player's car and the cops' cruisers, with their physics,
@@ -32,8 +33,8 @@ namespace WackyTown.Driving
     // with the traffic, the props and each other. The view moves the traffic on after this (with StopFor as the cars it keeps away
     // from), and then the cars' events are taken: hits, landings, wrecks and splashes, and the sinking and wreck timers count down.
     //
-    // Not ported yet: the sounds. The particles of the events go to the view, which draws them with its own random numbers, so the
-    // game's stay the same.
+    // The sounds go to the view's ITownSound, and are skipped where the view has none (the checks). The particles of the events go to the
+    // view, which draws them with its own random numbers, so the game's stay the same.
     public sealed class TownGame : IJoyrideGame, ICopsHost, ITownRaceGame
     {
         // the car the player drives (main.js's settings.car): set by the front end before a drive starts; the joyride and the races use it
@@ -65,6 +66,7 @@ namespace WackyTown.Driving
         double steer;
         bool inputEnabled = true;
         double time;
+        double focusX = -30, focusZ = -30; // main.js's focus, where the sounds are heard from: the player's car, once it has driven
 
         sealed class Delayed
         {
@@ -92,6 +94,28 @@ namespace WackyTown.Driving
         public IReadOnlyList<Car> Cars { get { return cars; } }
         public bool Driving { get { return player != null; } }
         public JoyrideMode Mode { get { return mode; } }
+
+        // main.js's distance to the focus, which the sounds are heard from. The focus is the player's car while it drives, and where it was
+        // last after that.
+        public double DistanceToFocus(double x, double z)
+        {
+            return Mathx.Hypot2(x - focusX, z - focusZ);
+        }
+
+        // main.js's near: how close a car is to the focus, 1 at the focus and 0 from 70 m out.
+        double Near(Car c)
+        {
+            return Mathx.Clamp(1 - DistanceToFocus(c.Pos.X, c.Pos.Z) / 70, 0, 1);
+        }
+
+        // main.js's focus.copy(P.pos): the focus follows the player's car, once a frame after its physics and before the traffic and the
+        // townsfolk, and at the start of a drive.
+        void FollowPlayer()
+        {
+            if (player == null) return;
+            focusX = player.Pos.X;
+            focusZ = player.Pos.Z;
+        }
 
         // main.js events, the townsfolk: a townsperson bonked within 45 m of the focus. The mode hears of it, with the car that did it (a
         // traffic car gives null, which the joyride ignores), and whether the bonk came from a Sprinkle Blast, which gives less heat.
@@ -121,6 +145,7 @@ namespace WackyTown.Driving
             inputEnabled = true;
             mode = new JoyrideMode(this);
             mode.Start();
+            FollowPlayer();
             traffic.Reset(player.Pos.X, player.Pos.Z);
             ClearNearStart();
             SyncStopFor();
@@ -144,6 +169,7 @@ namespace WackyTown.Driving
             inputEnabled = true;
             race = new TownRace(course, kind, player, town, nav, obstacles, this, store);
             race.Start();
+            FollowPlayer();
             traffic.Reset(player.Pos.X, player.Pos.Z);
             ClearNearStart();
             SyncStopFor();
@@ -202,6 +228,7 @@ namespace WackyTown.Driving
             cops.Update(dt);
             Physics(dt);
             time += dt;
+            FollowPlayer();
             SyncStopFor();
         }
 
@@ -343,6 +370,7 @@ namespace WackyTown.Driving
         void Smash(PropInstance prop, IPropHit hit, double speed)
         {
             smashEffect(prop, speed);
+            if (DistanceToFocus(prop.X, prop.Z) < 70) view.Sounds?.Smash(prop.Def.Mass > 0.4);
             if (mode != null) mode.OnSmash(prop, hit as Car);
             if (player != null && ReferenceEquals(hit, player)) view.Bump(0.12);
         }
@@ -360,6 +388,8 @@ namespace WackyTown.Driving
         // the fuller the special was.
         void AbilityFx(Car c, CarEvent e, bool me)
         {
+            double d = DistanceToFocus(c.Pos.X, c.Pos.Z);
+            if (me || d < 70) view.Sounds?.Ability(e.Kind, me ? 1 : Mathx.Clamp(1 - d / 70, 0.1, 1));
             if (e.Kind == "jump")
             {
                 view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 8, 0.7, "#e8e4dc");
@@ -538,8 +568,11 @@ namespace WackyTown.Driving
         // main.js crash between two cars: the dust, then the knock each car takes.
         void Crash(Car a, Car b, double J)
         {
+            bool me = a == player || b == player;
+            double d = DistanceToFocus((a.Pos.X + b.Pos.X) / 2, (a.Pos.Z + b.Pos.Z) / 2);
+            if (d < 80) view.Sounds?.Hit(me ? player.Type : a.Type, J * (me ? 1 : 0.6) * Mathx.Clamp(1 - d / 80, 0.2, 1));
             Dust((a.Pos.X + b.Pos.X) / 2, (a.Pos.Y + b.Pos.Y) / 2 + 1, (a.Pos.Z + b.Pos.Z) / 2, J);
-            if (a == player || b == player) view.Bump(Mathx.Clamp(J / 30, 0, 0.6));
+            if (me) view.Bump(Mathx.Clamp(J / 30, 0, 0.6));
             double share = Share(a.Pos, a.Vel, a.Mass, b.Pos, b.Vel, b.Mass, J);
             TakeCrashKnock(a, b, true, share, J);
             TakeCrashKnock(b, a, true, 1 - share, J);
@@ -597,17 +630,23 @@ namespace WackyTown.Driving
             return J;
         }
 
-        // main.js crash between two traffic cars: neither takes a hit, so only the dust is made (the hit's sound is not ported).
+        // main.js crash between two traffic cars: neither takes a hit, so only the dust is made, and the hit's sound, in the default voice (a
+        // traffic car has no type, as in main.js).
         void CrashTraffic(TrafficCar a, TrafficCar b, double J)
         {
+            double d = DistanceToFocus((a.Pos.X + b.Pos.X) / 2, (a.Pos.Z + b.Pos.Z) / 2);
+            if (d < 80) view.Sounds?.Hit(null, J * 0.6 * Mathx.Clamp(1 - d / 80, 0.2, 1));
             Dust((a.Pos.X + b.Pos.X) / 2, (a.Pos.Y + b.Pos.Y) / 2 + 1, (a.Pos.Z + b.Pos.Z) / 2, J);
         }
 
         // main.js crash between a car and a traffic car: traffic does not take hits, so only the car does.
         void Crash(Car c, TrafficCar t, double J)
         {
+            bool me = c == player;
+            double d = DistanceToFocus((c.Pos.X + t.Pos.X) / 2, (c.Pos.Z + t.Pos.Z) / 2);
+            if (d < 80) view.Sounds?.Hit(me ? player.Type : c.Type, J * (me ? 1 : 0.6) * Mathx.Clamp(1 - d / 80, 0.2, 1));
             Dust((c.Pos.X + t.Pos.X) / 2, (c.Pos.Y + t.Pos.Y) / 2 + 1, (c.Pos.Z + t.Pos.Z) / 2, J);
-            if (c == player) view.Bump(Mathx.Clamp(J / 30, 0, 0.6));
+            if (me) view.Bump(Mathx.Clamp(J / 30, 0, 0.6));
             double share = Share(c.Pos, c.Vel, c.Mass, t.Pos, t.Vel, t.Mass, J);
             TakeCrashKnock(c, null, false, share, J);
         }
@@ -646,17 +685,20 @@ namespace WackyTown.Driving
             foreach (Car c in list)
             {
                 bool me = c == player;
+                double near = Near(c);
                 for (int k = 0; k < c.Events.Count; k++)
                 {
                     CarEvent e = c.Events[k];
                     if (e.T == "hit")
                     {
+                        if (me || near > 0) view.Sounds?.Hit(c.Type, e.S * (me ? 1 : near * 0.6));
                         c.TakeHit(e.S);
                         if (e.S > 6) view.Stuffing(e.X, c.Pos.Y + 1, e.Z, Math.Min(8, Math.Floor(e.S / 3 + 0.5)), 0.6);
                         if (me) view.Bump(Mathx.Clamp(e.S / 35, 0, 0.5));
                     }
                     else if (e.T == "land")
                     {
+                        if (e.S > 4 && (me || near > 0)) view.Sounds?.Land(c.Type, e.S * (me ? 1 : near));
                         if (e.S > 15) c.TakeHit(Damage.Min + (e.S - 15) * 1.5);
                         if (e.S > 6) view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 6, 0.6, "#e8e4dc");
                         if (me) view.Bump(Mathx.Clamp(e.S / 40, 0, 0.4));
@@ -664,11 +706,12 @@ namespace WackyTown.Driving
                     }
                     else if (e.T == "rip")
                     {
+                        if (me || near > 0) view.Sounds?.Rip(me ? 1 : near);
                         view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 6, 0.5); // a seam splits: stuffing puffs out
                     }
                     else if (e.T == "wreck")
                     {
-                        Wrecked(c, me);
+                        Wrecked(c, me, near);
                     }
                     else if (e.T == "ability")
                     {
@@ -680,6 +723,7 @@ namespace WackyTown.Driving
                         {
                             c.SinkT = SinkTime;
                             view.Splash(c.Pos.X, -1.3, c.Pos.Z, 30, 1.2);
+                            if (me || near > 0) view.Sounds?.Splash();
                             if (me) view.Big("Splash!", "bad");
                         }
                     }
@@ -715,10 +759,11 @@ namespace WackyTown.Driving
 
         // main.js wrecked: a car that took one knock too many bursts into stuffing and scraps (the view hides it while its wreck timer runs). The
         // player is told, and the wreck is credited to whoever last knocked the car about, if that was only a moment ago.
-        void Wrecked(Car c, bool me)
+        void Wrecked(Car c, bool me, double near)
         {
             view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 34, 1.5);
             view.Wreck(c);
+            if (me || near > 0) view.Sounds?.Wreck(me ? 1 : near);
             if (me)
             {
                 view.Big("Wrecked!", "bad");

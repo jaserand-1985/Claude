@@ -27,6 +27,9 @@ public static class TownGameCheck
             this.output = output;
         }
 
+        // The checks have no sound, so the game skips its sound calls.
+        public ITownSound Sounds { get { return null; } }
+
         public void Big(string text, string tone)
         {
             Bigs++;
