@@ -71,10 +71,13 @@ namespace WackyTown.Game
             ToTitle();
         }
 
-        // Each frame: the pause key, then the camera and the garage's car while the menus are up.
+        // Each frame: the full screen key, the pause key, then the camera and the garage's car while the menus are up.
         public void Frame(float dt)
         {
             time += dt;
+            // ui.js: F goes full screen and back on every screen (the browser's full screen; here the window's, since a desktop build has no page).
+            // UnityEngine.Screen, as Screen here is the front end's own enum.
+            if (Input.GetKeyDown(KeyCode.F)) UnityEngine.Screen.fullScreen = !UnityEngine.Screen.fullScreen;
             if (Current == Screen.Playing || Current == Screen.Paused)
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))

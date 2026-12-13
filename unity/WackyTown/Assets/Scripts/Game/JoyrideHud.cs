@@ -12,7 +12,7 @@ namespace WackyTown.Game
     // at the bottom for 3.2 s. The text is TextMeshPro, as the project's UI guidance asks. Nothing on it is interactive.
     //
     // The minimap is MinimapView, in the bottom left corner. The damage bar and the specials' bar (ui.js damageHud and abilityHud) sit at
-    // the bottom centre. Not ported yet: the garage.
+    // the bottom centre. The garage is a screen of its own (FrontEnd's Garage screen, ui.js garage), not part of this HUD.
     public sealed class JoyrideHud
     {
         const float PopupLife = 1.5f;
