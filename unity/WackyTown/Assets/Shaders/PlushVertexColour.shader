@@ -1,7 +1,8 @@
 Shader "WackyTown/Plush Vertex Colour"
 {
-    // Lit by the main light with a soft wrap, and tinted by the mesh's vertex colours. It draws the road, which has no panel
-    // data yet. The cars, pillars and cushion use WackyTown/Plush Fabric (PlushFabric.shader).
+    // Lit by the main light with a soft wrap, and tinted by the mesh's vertex colours. The road used this before it had panel
+    // data. It is now drawn with WackyTown/Plush Fabric (PlushFabric.shader), as the cars, pillars and cushion are. This shader
+    // stays for a road material set in a scene that has no panel data.
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
