@@ -79,6 +79,7 @@ namespace WackyTown.Game
         TownLayout layout;          // the town's layout and its solids, for the cars that drive in it
         TownBuilder solids;
         TownGame game;              // the joyride's game, or null while the town is only drawn
+        JoyrideHud hud;             // the joyride's HUD, made with the game
         Transform follow;           // what the chase camera follows: the player's car, placed each frame
         readonly Dictionary<string, Mesh> carMeshes = new Dictionary<string, Mesh>(); // one plush model per kind of car
 
@@ -145,6 +146,7 @@ namespace WackyTown.Game
         // (TownGame.StartJoyride). The save file is the stunt race's, so the bank and the bests are shared between them.
         void StartJoyride()
         {
+            hud = new JoyrideHud();
             var store = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
             game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, this,
                                 () => (double)UnityEngine.Random.value);
@@ -259,6 +261,7 @@ namespace WackyTown.Game
             Camera cam = viewCamera != null ? viewCamera : Camera.main;
             if (traffic == null || cam == null) return;
             float dt = Time.deltaTime;
+            if (hud != null) hud.Tick(dt);
             bool driving = game != null && game.Driving;
             if (driving) DriveStep(dt);
             else CollideProps(dt);
@@ -290,6 +293,7 @@ namespace WackyTown.Game
         {
             game.Finish(Math.Min(dt, 0.1f));
             DrawCars();
+            if (hud != null) hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
         }
 
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
@@ -427,21 +431,20 @@ namespace WackyTown.Game
         }
 
         // Releases the meshes and materials, and clears the contact shadows so the other plush shows none.
-        // ITownView: the joyride's banners, popups and map marks. The HUD, the marks and the sounds are not ported yet, so for now the banners
-        // and popups go to the console, and the rest does nothing.
+        // ITownView: the joyride's banners, popups and toasts go to the HUD. The map marks, the sparkles and the sounds are not ported yet.
         public void Big(string text, string tone)
         {
-            Debug.Log("Joyride " + tone + ": " + text);
+            if (hud != null) hud.Big(text, tone);
         }
 
         public void Popup(string text, string colour)
         {
-            Debug.Log("Joyride: " + text);
+            if (hud != null) hud.Popup(text, colour);
         }
 
         public void Toast(string text)
         {
-            Debug.Log("Joyride tip: " + text);
+            if (hud != null) hud.Toast(text);
         }
 
         public void Sparkle(double x, double y, double z, int n, string colour) { }
@@ -469,6 +472,7 @@ namespace WackyTown.Game
             Discard(countryside);
             foreach (Mesh mesh in carMeshes.Values) Discard(mesh);
             if (follow != null) Discard(follow.gameObject);
+            if (hud != null) hud.Release();
             if (traffic != null) traffic.Release();
             if (people != null) people.Release();
             if (propsView != null) propsView.Release();

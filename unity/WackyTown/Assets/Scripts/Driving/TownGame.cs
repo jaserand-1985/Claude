@@ -83,6 +83,7 @@ namespace WackyTown.Driving
         public IReadOnlyList<Car> Cars { get { return cars; } }
         public bool Driving { get { return player != null; } }
         public JoyrideMode Mode { get { return mode; } }
+        public Cops Cops { get { return cops; } }
         public double Time { get { return time; } }
 
         // The cars as the traffic sees them, for TrafficView.Frame (traffic.update's dyn). Each entry is an Obstacle that copies its car
