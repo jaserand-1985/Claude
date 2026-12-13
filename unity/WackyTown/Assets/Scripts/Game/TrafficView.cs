@@ -65,6 +65,15 @@ namespace WackyTown.Game
             }
         }
 
+        // Adds the cars that are knocked loose to the list: the ones that can bonk a townsperson (main.js's dangers).
+        public void AddLooseCars(List<IDanger> into)
+        {
+            foreach (TrafficCar c in traffic.Cars)
+            {
+                if (c.State == "loose") into.Add(c);
+            }
+        }
+
         // Moves the traffic on by dt seconds (main.js caps the step at 0.1 s), then draws it for the camera. The spawns keep out of
         // view and away from the focus, as traffic.js does.
         public void Frame(float dt, Camera camera, Vector3 focus)

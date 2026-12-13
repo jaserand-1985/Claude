@@ -130,6 +130,17 @@ namespace WackyTown.Town
             }
         }
 
+        // peds.js dizzy(): the townsfolk who are seeing stars (the stars are drawn above their heads).
+        public List<Townsperson> Dizzy()
+        {
+            var list = new List<Townsperson>();
+            foreach (Townsperson p in People)
+            {
+                if (p.State == "dizzy") list.Add(p);
+            }
+            return list;
+        }
+
         // One frame. dangers are the cars that might run someone over. Up to three of those who are off the street come back each frame.
         public void Update(double dt, double px, double pz, IList<IDanger> dangers)
         {

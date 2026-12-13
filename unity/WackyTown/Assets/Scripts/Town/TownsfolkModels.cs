@@ -8,6 +8,9 @@ namespace WackyTown.Town
     // so the triangles come out in the same order. Species numbers are Townsperson.Species: 0 bear, 1 bunny, 2 cat, 3 frog, 4 pig.
     public static class TownsfolkModels
     {
+        // How many species there are (SPECIES.length).
+        public const int Count = 5;
+
         // The species' names, as the JavaScript names them (SPECIES[i].name).
         public static string NameOf(int species)
         {
