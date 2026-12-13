@@ -28,6 +28,7 @@ namespace WackyTown.Game
         TrackDriver driver;
         double accumulator;
         double steer; // -1 to 1, where +1 is right; smoothed the way input.js smooths it
+        double pendingShake; // the knocks and landings the chase camera has yet to take up (see AddShakes)
 
         void Start()
         {
@@ -60,10 +61,41 @@ namespace WackyTown.Game
                 if (autoDrive) driver.Update(FixedStep);
                 else Controls(FixedStep);
                 Vehicle.Step(FixedStep);
+                AddShakes();
                 Vehicle.Events.Clear();
                 accumulator -= FixedStep;
             }
             Place();
+        }
+
+        // The knocks, landings and specials of this step, as main.js hands them to the chase camera (camera.js bump). Only
+        // the player's car shakes the view, so a rival on autoDrive does not.
+        void AddShakes()
+        {
+            if (autoDrive) return;
+            foreach (CarEvent e in Vehicle.Events)
+            {
+                switch (e.T)
+                {
+                    case "hit": pendingShake += Mathx.Clamp(e.S / 35, 0, 0.5); break;
+                    case "land": pendingShake += Mathx.Clamp(e.S / 40, 0, 0.4); break;
+                    case "wreck": pendingShake += 0.8; break;
+                    case "pad": pendingShake += 0.12; break;
+                    case "ability":
+                        if (e.Kind == "jump") pendingShake += 0.15;
+                        else if (e.Kind == "nitro") pendingShake += 0.2;
+                        else if (e.Kind == "shock") pendingShake += 0.5;
+                        break;
+                }
+            }
+        }
+
+        // The shake the chase camera has yet to take up. Reading it clears it.
+        public double TakeShake()
+        {
+            double shake = pendingShake;
+            pendingShake = 0;
+            return shake;
         }
 
         // The keys to the car's controls. main.js hands the car the opposite of the key's steer (inside the car, +1 is left).

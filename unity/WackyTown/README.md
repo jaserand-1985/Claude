@@ -11,19 +11,21 @@ This folder is the Unity version of the game. It is being ported from the three.
 - `Assets/Scripts/Driving/`: the car on the track, ported from `trackride.js`, `vehicles.js` and `trackgeo.js`.
   - `Car.cs`, `CarSpec.cs`, `TrackRider.cs`, `TrackDriver.cs` (the rivals' driver), `CarCollisions.cs`, `Mathx.cs` and `Vec3.cs`.
   - `CarPose.cs`: where the car's body sits on the road, with its wheels on the road (`CarPose.Chord`).
+  - `TrackChase.cs`: the chase camera for a car on a stunt track, ported from `ChaseCam` in `camera.js`: the place behind the car, the banking, the air, the view of a fall, the speed zoom, the shake and the three modes.
 - `Assets/Scripts/Plush/`: the car models, ported from `plushgeo.js` and `vehicles.js` (`buildCarGeometry`, `wheelGeometry`). Pure C#, so `TrackCheck --car` can check it.
   - `PlushBuilder.cs` (boxes, cylinders, balls and the torus, with a style for each vertex), `PlushMath.cs` (three.js's matrix, Euler and colour maths) and `CarModels.cs` (the models: the jumper, zippy, police, sedan, van, bus, sundae and hotdog).
 - `Assets/Scripts/Game/`: the MonoBehaviours that play a stunt track.
-  - `TrackCar.cs`: drives one car round one track at a fixed 1/60 s step. A type with a ported model is drawn from the plush geometry; the others keep a placeholder box.
+  - `TrackCar.cs`: drives one car round one track at a fixed 1/60 s step, and hands its knocks and landings to the camera. A type with a ported model is drawn from the plush geometry; the others keep a placeholder box.
   - `PlushCar.cs`: turns a `PlushMesh` into a Unity mesh and gives it the material in `Assets/Shaders/PlushVertexColour.shader`.
-  - `DriveInput.cs`: the arrow keys or WASD, with Space or Shift for the handbrake. Works with the new Input System or the old Input Manager.
-  - `ChaseCamera.cs`: follows the car from behind and above, in the car's own frame.
+  - `DriveInput.cs`: the arrow keys or WASD, with Space or Shift for the handbrake, and C for the camera. Works with the new Input System or the old Input Manager.
+  - `ChaseCamera.cs`: on a stunt track it follows the car with `TrackChase`, and C cycles the three modes. Any other target keeps a simple follow from behind and above.
 - `Assets/StreamingAssets/Data/`: the track data. `stunt_tracks.json` holds all 20 stunt tracks, and `track_reference.json` holds the numbers the three.js code gives for each one. Both are generated. Do not edit them by hand.
 - `Assets/Tests/Editor/`: EditMode tests that compare the Unity track code with `track_reference.json`, and the car models with the counts the three.js code gives (`CarModelsTests.cs`).
 - `tools/export_tracks.mjs`: regenerates the two data files from the three.js source. Run it from the repo root after changing `stunttracks.js` or `trackgeo.js`: `node unity/tools/export_tracks.mjs`
 - `tools/drive/`: the three.js side of the checks. `drive_trace.mjs` runs the real `trackride.js` and `vehicles.js` headless and writes a trace, `compare_traces.mjs` compares two traces, and `pose_check.mjs` measures the loop clearance with the wheels on the road.
-- `tools/TrackCheck/`: a console program that builds the same C# code without Unity and checks it against the three.js numbers. Run it from that folder with `dotnet run -- ../../WackyTown/Assets/StreamingAssets/Data` (needs the .NET 8 SDK). Other modes: `--drive` prints the driving trace, `--pose` prints the loop clearance, `--mesh` checks the road geometry, and `--car jumper out.json` writes a car's plush geometry.
+- `tools/TrackCheck/`: a console program that builds the same C# code without Unity and checks it against the three.js numbers. Run it from that folder with `dotnet run -- ../../WackyTown/Assets/StreamingAssets/Data` (needs the .NET 8 SDK). Other modes: `--drive` prints the driving trace, `--pose` prints the loop clearance, `--mesh` checks the road geometry, `--car jumper out.json` writes a car's plush geometry, and `--camera ../../WackyTown/Assets/StreamingAssets/Data loom out.csv` writes the chase camera's frames for a stunt track.
 - `tools/plush/`: the three.js side of the car check. `dump_car_js.mjs jumper out.json` writes the game's geometry for a car (it copies the game's modules to a temporary folder first), and `compare_car.mjs js.json cs.json` compares it with the C# output. Run from the repo root: `node unity/tools/plush/dump_car_js.mjs jumper /tmp/js.json`, then `node unity/tools/plush/compare_car.mjs /tmp/js.json /tmp/cs.json`.
+- `tools/camera/`: the three.js side of the camera check. `dump_camera_js.mjs loom out.csv` writes the chase camera's frames for a stunt track (it copies the game's modules to a temporary folder first), and `compare_camera.mjs js.csv cs.csv` compares them with the C# frames from `TrackCheck --camera`. Run from the repo root: `node unity/tools/camera/dump_camera_js.mjs loom /tmp/camera_js.csv`, then `node unity/tools/camera/compare_camera.mjs /tmp/camera_js.csv /tmp/camera_cs.csv`.
 
 ## Handedness
 
@@ -40,7 +42,8 @@ The car models are different: they are drawn in the car's own frame, so the car'
 ## Known limits
 
 - `TrackLibrary` reads StreamingAssets with `File.ReadAllText`. That works in the editor and on Windows. Android and WebGL need `UnityWebRequest`, which is not written yet.
-- Not written yet: the plush fabric (seams, patterns, sheen: the shader draws base colours only), the car's spinning and steering wheels, the dents and tufts, driving on the town streets (`Car.Step` throws `NotSupportedException` there), the camera rules from `camera.js`, the interface, audio, the modes (checkpoints, clocks, races), the town, traffic, pedestrians, cops, props, Android and WebGL.
+- Not written yet: the plush fabric (seams, patterns, sheen: the shader draws base colours only), the car's spinning and steering wheels, the dents and tufts, driving on the town streets (`Car.Step` throws `NotSupportedException` there), the town part of the camera (`camera.js` pulls the view in towards the buildings, and needs the town's boxes), the interface, audio, the modes (checkpoints, clocks, races), the town, traffic, pedestrians, cops, props, Android and WebGL.
+- The chase camera's mode names only go to the Console (for example "Camera: Far cam"). The game shows them as a toast, which is not drawn yet.
 - The road is missing the speed pads, gap warnings, reel pillars, the finish cushion and the textures.
-- The driving code and the road geometry match the three.js numbers in `TrackCheck`, but nothing in them has been compiled inside Unity yet. The first Unity compile and play test on the owner's computer comes before anything else is built on top of them.
+- The track code, the road geometry and the car models compile in Unity and pass their EditMode tests, and the car has been run on the loom track in Play Mode on the owner's computer. The chase camera is the newest part, and it has not been run in Unity yet.
 - The game's loops are not circles. Their tightest part, at the top, is about 9.7 m on the 14 m loom loop. A plain circle in a test scene is gentler than the real track.

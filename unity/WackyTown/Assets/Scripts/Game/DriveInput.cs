@@ -36,5 +36,16 @@ namespace WackyTown.Game
 #endif
             return k;
         }
+
+        // The camera key (C), pressed this frame: input.js's 'camera' action, which cycles the chase camera's modes.
+        public static bool CameraPressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.cKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.C);
+#endif
+        }
     }
 }
