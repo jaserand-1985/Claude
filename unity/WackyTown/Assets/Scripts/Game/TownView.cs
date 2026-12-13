@@ -9,7 +9,8 @@ namespace WackyTown.Game
 {
     // The town of Wacky Town Rampage, drawn in Unity. It builds the town as town.js does (TownBuilder, with the town's layout
     // and seed 7), then draws it every frame: each chunk at its level of detail, the chunks' contact shadows, the instanced trees,
-    // lamps and traffic lights at full detail, the countryside, and the ferris wheels with their gondolas. The town is in the
+    // lamps and traffic lights at full detail, the countryside, the ferris wheels with their gondolas, and the cars of traffic
+    // (TrafficView). The town is in the
     // game's frame, so it is mirrored into Unity's as the stunt track is (see TownFrame).
     //
     // The chunks, the countryside and the wheels use the fabric material. The pieces and the gondolas use a second copy of it,
@@ -61,6 +62,7 @@ namespace WackyTown.Game
         bool[] castsShadow;
         double[][] boxes;
         int[] lods;
+        TrafficView traffic;
 
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
         readonly List<WheelView> wheels = new List<WheelView>();
@@ -76,6 +78,7 @@ namespace WackyTown.Game
         public int ChunkCount { get { return chunkMeshes == null ? 0 : chunkMeshes.Length; } }
         public int ModelCount { get { return pieceModels.Count; } }
         public int WheelCount { get { return wheels.Count; } }
+        public int TrafficCount { get { return traffic == null ? 0 : traffic.Count; } }
 
         void Start()
         {
@@ -99,7 +102,8 @@ namespace WackyTown.Game
             tinted.enableInstancing = true;
             block = new MaterialPropertyBlock();
 
-            var town = new TownBuilder(new TownLayout(), Seed);
+            var layout = new TownLayout();
+            var town = new TownBuilder(layout, Seed);
             town.Build();
 
             BuildChunks(town);
@@ -107,6 +111,7 @@ namespace WackyTown.Game
             BuildWheels(town);
             countryside = TownFrame.ToMesh(town.Countryside, "Town countryside");
             BuildContactShadows(town);
+            traffic = new TrafficView(layout, town, tinted);
         }
 
         // Each chunk's mesh, its bounds for the level of detail, and whether its far-detail solids cast shadows.
@@ -203,6 +208,16 @@ namespace WackyTown.Game
             DrawWheels();
             if (countryside != null && countryside.vertexCount > 0)
                 Graphics.DrawMesh(countryside, Matrix4x4.identity, plush, 0, null, 0, null, ShadowCastingMode.Off, false);
+            UpdateTraffic();
+        }
+
+        // The traffic moves on and is drawn for the camera, with its spawns kept away from the focus.
+        void UpdateTraffic()
+        {
+            Camera cam = viewCamera != null ? viewCamera : Camera.main;
+            if (traffic == null || cam == null) return;
+            Vector3 f = focus != null ? focus.position : cam.transform.position;
+            traffic.Frame(Time.deltaTime, cam, f);
         }
 
         // updateLOD: which chunks show their full detail, and which wheels show their near shape, from the camera and the focus.
@@ -301,6 +316,7 @@ namespace WackyTown.Game
             Discard(plush);
             Discard(tinted);
             Discard(countryside);
+            if (traffic != null) traffic.Release();
             if (chunkMeshes != null)
                 foreach (Mesh mesh in chunkMeshes) Discard(mesh);
             foreach (PieceModel model in pieceModels) Discard(model.Mesh);
