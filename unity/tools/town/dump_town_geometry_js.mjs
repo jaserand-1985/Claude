@@ -1,6 +1,6 @@
 // Prints a digest of the town's chunk geometry from town.js (the three.js game's own code, with the real plush builders), for
 // the build stages named on the command line, in the order Town.build runs them: roads, cells, river, outskirts,
-// countryside, signals, ramps. Compare with the C# port (TrackCheck --town-geometry, TownGeometryCheck.cs):
+// countryside, signals, ramps, wheels. Compare with the C# port (TrackCheck --town-geometry, TownGeometryCheck.cs):
 //   node unity/tools/town/dump_town_geometry_js.mjs roads > geo_js.txt
 //   dotnet run --no-build --project unity/tools/TrackCheck/TrackCheck.csproj -- --town-geometry roads > geo_cs.txt
 //   diff geo_js.txt geo_cs.txt
@@ -9,7 +9,7 @@
 // a FNV-1a hash of its vertex and triangle lines. The hashes cover every vertex value, in order, to six decimals. After the four
 // parts, each chunk line gives the chunk sewn into one mesh: its digest, then the index counts at the end of the LOD0 run, the
 // shadow run and the whole. The countryside (town.js's farGeo) is in no chunk: after the chunks it is one line, "countryside",
-// with its vertex count, triangle count and hash.
+// with its vertex count, triangle count and hash. The ferris wheels (town.js's buildAnimated) follow, a few lines each.
 //
 // town.js, the plush builders and the fabric are copied to a temporary folder with three.js from the vendored build, so nothing in
 // the repo changes. town.js does not export its chunk size (CHUNK), so the chunk map below copies Town.build's get().
@@ -23,7 +23,7 @@ const repo = resolve(here, '..', '..', '..');
 const gameJs = join(repo, 'wacky-town-rampage', 'www', 'js');
 const vendoredThree = join(repo, 'wacky-town-rampage', 'www', 'lib', 'three.module.min.js');
 
-const stageNames = ['roads', 'cells', 'river', 'outskirts', 'countryside', 'signals', 'ramps', 'models'];
+const stageNames = ['roads', 'cells', 'river', 'outskirts', 'countryside', 'signals', 'ramps', 'wheels', 'models'];
 const requested = process.argv.slice(2);
 const stages = requested.includes('all') ? stageNames : requested;
 for (const s of stages) {
@@ -125,6 +125,13 @@ try {
     return `${list.length} ${(h >>> 0).toString(16).padStart(8, '0')}`;
   };
 
+  // the FNV-1a hash of a float array, each value written to six decimals as a float32 (a Float32Array holds it so), with a space after each
+  const arrHash = (arr) => {
+    let h = 2166136261 | 0;
+    for (const v of arr) h = fnv(h, `${f(v)} `);
+    return (h >>> 0).toString(16).padStart(8, '0');
+  };
+
   const out = [];
   const keys = [...byKey.keys()].sort((a, b) => a - b);
   for (const k of keys) {
@@ -147,6 +154,29 @@ try {
   }
   out.push(`chunks ${keys.length}`);
   if (stages.includes('countryside')) out.push(`countryside ${digest(countrysideBuilder())}`);
+  if (stages.includes('wheels')) {
+    // the wheels' builders, captured as buildAnimated makes them: each wheel's near and far shapes, then its gondola, in turn
+    const built = [];
+    const build = PlushBuilder.prototype.build;
+    PlushBuilder.prototype.build = function (...args) { built.push(this); return build.apply(this, args); };
+    t.meshes = [];
+    t.buildAnimated({ add() {} }, { userData: {} });
+    PlushBuilder.prototype.build = build;
+    // the wheels after a turn to 2.5 seconds, as update moves them
+    t.update(0, 2.5);
+    t.animObjs.forEach((o, i) => {
+      // DUMP_WHEEL=<index> prints every vertex of that wheel's near and far shapes to stderr, for finding the first value that differs from TrackCheck
+      if (process.env.DUMP_WHEEL === String(i)) {
+        for (let v = 0; v < built[3 * i].vcount; v++) console.error(`near ${vertexLine(built[3 * i], v).trimEnd()}`);
+        for (let v = 0; v < built[3 * i + 1].vcount; v++) console.error(`far ${vertexLine(built[3 * i + 1], v).trimEnd()}`);
+      }
+      out.push(`wheel ${i} near ${digest(built[3 * i])}`);
+      out.push(`wheel ${i} far ${digest(built[3 * i + 1])}`);
+      out.push(`gondola ${i} ${digest(built[3 * i + 2])}`);
+      out.push(`gondola-colours ${i} ${arrHash(o.gMesh.instanceColor.array)}`);
+      out.push(`wheel ${i} turn 2.5 ${f(o.wheel.rotation.z)} ${arrHash(o.gMesh.instanceMatrix.array)}`);
+    });
+  }
   if (stages.includes('models')) {
     // the models' builders, captured as buildModels makes them: its names are in the order it makes them
     const built = [];

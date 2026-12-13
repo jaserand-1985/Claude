@@ -6,17 +6,18 @@ using WackyTown.Plush;
 using WackyTown.Town;
 
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownBuilder.RunStage, TownChunks.cs) for the stages
-// named, in the order town.js's build runs them: roads, cells, river, outskirts, countryside, signals, ramps; or all of them.
+// named, in the order town.js's build runs them: roads, cells, river, outskirts, countryside, signals, ramps, wheels; or all of them.
 // The lines are the ones tools/town/dump_town_geometry_js.mjs prints from town.js, so compare the two with diff. It needs no data
 // files. Each chunk line ends with the chunk sewn into one mesh (TownSewn.cs): its digest, then the index counts at the end of its
 // LOD0 run, its shadow run and the whole. Then comes the chunk's instanced copies (TownPieces.cs): their number and a digest. The
-// countryside touches no chunk, so it is one more line, after the chunks. The models stage prints the instanced models
+// countryside touches no chunk, so it is one more line, after the chunks. The wheels stage (TownAnimated.cs) prints each ferris
+// wheel's shapes, its gondola and its gondolas' matrices after a turn, then the models stage prints the instanced models
 // (TownModels.cs), one line each, at the end.
 public static class TownGeometryCheck
 {
     static string[] AllStages()
     {
-        return new[] { "roads", "cells", "river", "outskirts", "countryside", "signals", "ramps", "models" };
+        return new[] { "roads", "cells", "river", "outskirts", "countryside", "signals", "ramps", "wheels", "models" };
     }
 
     public static int Run(string[] requested, TextWriter output)
@@ -67,6 +68,29 @@ public static class TownGeometryCheck
         }
         output.WriteLine("chunks " + chunks.Count);
         if (stages.Contains("countryside")) output.WriteLine("countryside " + Digest(town.Countryside));
+        if (stages.Contains("wheels"))
+        {
+            for (int i = 0; i < town.Wheels.Count; i++)
+            {
+                TownWheel w = town.Wheels[i];
+                string k = i.ToString(CultureInfo.InvariantCulture);
+                // DUMP_WHEEL=<index> prints every vertex of that wheel's near and far shapes to stderr, for finding the first value that differs from the JS dump
+                if (Environment.GetEnvironmentVariable("DUMP_WHEEL") == k)
+                {
+                    PlushMesh nearMesh = PlushMesh.From(w.Near);
+                    for (int v = 0; v < nearMesh.VertexCount; v++) Console.Error.WriteLine("near " + VertexLine(nearMesh, v));
+                    PlushMesh farMesh = PlushMesh.From(w.Far);
+                    for (int v = 0; v < farMesh.VertexCount; v++) Console.Error.WriteLine("far " + VertexLine(farMesh, v));
+                }
+                output.WriteLine("wheel " + k + " near " + Digest(w.Near));
+                output.WriteLine("wheel " + k + " far " + Digest(w.Far));
+                output.WriteLine("gondola " + k + " " + Digest(w.Gondola));
+                output.WriteLine("gondola-colours " + k + " " + FloatHash(GondolaColourValues()));
+                var matrices = new List<double>();
+                for (int g = 0; g < TownAnimated.Gondolas; g++) matrices.AddRange(TownAnimated.GondolaMatrix(w, g, 2.5));
+                output.WriteLine("wheel " + k + " turn 2.5 " + F(TownAnimated.WheelTurn(2.5)) + " " + FloatHash(matrices));
+            }
+        }
         if (stages.Contains("models"))
         {
             foreach (TownModel model in TownModels.Build()) output.WriteLine("model " + model.Name + " " + Digest(model.Geometry));
@@ -110,6 +134,24 @@ public static class TownGeometryCheck
             h *= 16777619u;
         }
         return h;
+    }
+
+    // The gondolas' colours as the instance colour buffer holds them: twelve linear RGB triples, colour k % 6 for gondola k.
+    static List<double> GondolaColourValues()
+    {
+        var values = new List<double>();
+        string[] colours = TownAnimated.GondolaColours();
+        for (int k = 0; k < TownAnimated.Gondolas; k++) values.AddRange(PlushMath.LinearFromHex(colours[k % colours.Length]));
+        return values;
+    }
+
+    // The FNV-1a hash of the values, each written as a float32 (as a Float32Array holds it) to six decimals, with a space after
+    // each. The JS dump hashes the same way.
+    static string FloatHash(List<double> values)
+    {
+        uint h = 2166136261;
+        foreach (double v in values) h = Fnv(h, F((float)v) + " ");
+        return h.ToString("x8", CultureInfo.InvariantCulture);
     }
 
     // One vertex as a line: the same fields and order as PrimitivesCheck's lines.

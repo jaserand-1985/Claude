@@ -91,14 +91,18 @@ namespace WackyTown.Town
         // BuildCountryside. It touches no chunk.
         public readonly PlushBuilder Countryside = new PlushBuilder();
 
+        // The fair's ferris wheels (buildAnimated), made from the moving things the town placed (Anim).
+        public readonly List<TownWheel> Wheels = new List<TownWheel>();
+
         public TownBuilder(TownLayout layout, int seed = 7)
         {
             this.layout = layout;
             this.seed = seed;
         }
 
-        // build(): the roads, every block, the river, the verge, the countryside, the traffic lights and the ramps. The features
-        // (the bridges, the park's pond and jump hill, the ramps) come from the layout, in the order town.js adds them.
+        // build(): the roads, every block, the river, the verge, the countryside, the traffic lights, the ramps and the ferris
+        // wheels. The features (the bridges, the park's pond and jump hill, the ramps) come from the layout, in the order town.js
+        // adds them.
         public void Build()
         {
             layout.AddGroundFeatures();
@@ -112,10 +116,11 @@ namespace WackyTown.Town
             BuildCountryside();
             BuildSignals();
             BuildRamps();
+            BuildAnimated();
         }
 
-        // One stage of build(), by name: roads, cells, river, outskirts, countryside, signals or ramps. Build() runs them in that
-        // order. The geometry check runs them one at a time.
+        // One stage of build(), by name: roads, cells, river, outskirts, countryside, signals, ramps or wheels. Build() runs them
+        // in that order. The geometry check runs them one at a time.
         public void RunStage(string stage)
         {
             switch (stage)
@@ -143,6 +148,9 @@ namespace WackyTown.Town
                     break;
                 case "ramps":
                     BuildRamps();
+                    break;
+                case "wheels":
+                    BuildAnimated();
                     break;
                 default:
                     throw new ArgumentException("No town stage called " + stage + ".");
@@ -1270,6 +1278,24 @@ namespace WackyTown.Town
                     R = r, Sy = sy, W = 18, H = 6, TopOnly = true,
                     Style = PlushStyle.Make(colour, FabKind.Weave, PatKind.Patchwork, new double[] { 30, 0, 0, 0 }, SeamKind.None, 4),
                     M = PlushMath.TRS(Math.Cos(a) * dist, -2, Math.Sin(a) * dist),
+                });
+            }
+        }
+
+        // buildAnimated: each ferris wheel's near and far shapes and its gondola model, built once from the wheels the town placed
+        // (Anim). The wheels are in no chunk: town.js turns them every frame, so they are drawn as meshes and instances of their own.
+        public void BuildAnimated()
+        {
+            Wheels.Clear();
+            foreach (TownAnim a in Anim)
+            {
+                if (a.Type != "wheel") continue;
+                Wheels.Add(new TownWheel
+                {
+                    X = a.X, Y = a.Y, Z = a.Z, R = a.R,
+                    Near = TownAnimated.SewWheel(a.R, false),
+                    Far = TownAnimated.SewWheel(a.R, true),
+                    Gondola = TownAnimated.Gondola(),
                 });
             }
         }

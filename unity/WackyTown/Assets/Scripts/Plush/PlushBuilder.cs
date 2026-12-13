@@ -584,7 +584,8 @@ namespace WackyTown.Plush
         }
 
         // plushgeo.js geometry(geo, S, m, stScale): a three.js geometry added with one style. An indexed geometry is copied
-        // out triangle by triangle, so its vertices are no longer shared.
+        // out triangle by triangle, so its vertices are no longer shared. three.js keeps a geometry's positions, normals and uvs
+        // in float32 arrays, and geometry() reads them from there, so each value is rounded to float32 first.
         public PlushBuilder Geometry(IndexedGeometry geo, PlushStyle S, double[] m, double stScale = 1)
         {
             double[] nm = m != null ? PlushMath.NormalMatrix(m) : null;
@@ -592,12 +593,18 @@ namespace WackyTown.Plush
             for (int i = 0; i < geo.Indices.Length; i++)
             {
                 int v = geo.Indices[i];
-                Vert(new[] { geo.Pos[v * 3], geo.Pos[v * 3 + 1], geo.Pos[v * 3 + 2] },
-                     new[] { geo.Nrm[v * 3], geo.Nrm[v * 3 + 1], geo.Nrm[v * 3 + 2] },
-                     geo.Uv[v * 2] * stScale, geo.Uv[v * 2 + 1] * stScale, 0, 0, S, m, nm);
+                Vert(new[] { Float32(geo.Pos[v * 3]), Float32(geo.Pos[v * 3 + 1]), Float32(geo.Pos[v * 3 + 2]) },
+                     new[] { Float32(geo.Nrm[v * 3]), Float32(geo.Nrm[v * 3 + 1]), Float32(geo.Nrm[v * 3 + 2]) },
+                     Float32(geo.Uv[v * 2]) * stScale, Float32(geo.Uv[v * 2 + 1]) * stScale, 0, 0, S, m, nm);
                 Idx.Add(start + i);
             }
             return this;
+        }
+
+        // A value as a float32 holds it, read back as a double.
+        static double Float32(double x)
+        {
+            return (float)x;
         }
 
         // plushgeo.js append(b): add another builder's geometry to this one.
