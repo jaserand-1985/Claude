@@ -56,7 +56,8 @@ Shader "WackyTown/Plush Vertex Colour"
                 Light mainLight = GetMainLight();
                 float wrap = saturate((dot(n, mainLight.direction) + 0.3) / 1.3);
                 float3 light = mainLight.color * (wrap * mainLight.distanceAttenuation) + float3(0.28, 0.28, 0.31);
-                return MixFog(half4(IN.colour.rgb * light, 1), IN.fogFactor);
+                // built from explicit halves: on DX12 the compiler reported a float3 to half4 conversion on this line
+                return MixFog(half4(half3(IN.colour.rgb * light), half(1)), half(IN.fogFactor));
             }
             ENDHLSL
         }

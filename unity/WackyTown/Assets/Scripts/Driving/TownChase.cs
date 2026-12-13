@@ -7,6 +7,7 @@ namespace WackyTown.Driving
     // camera.js ChaseCam on the town's streets: the camera sits behind the car and above it, along where the car points with a little of
     // where it is sliding, and pulls in when a building is in the way. It widens with the speed and a boost, and shakes when the car is
     // knocked (main.js chase.bump). C cycles three modes. The camera works in the game's frame; the view turns its positions into Unity's.
+    [Serializable] // ChaseCamera holds one in a public field, which Unity wants serializable
     public sealed class TownChase
     {
         struct Mode

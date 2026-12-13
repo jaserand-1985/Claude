@@ -7,7 +7,7 @@ namespace WackyTown.Game
     // The building blocks of the menus, made in code so that no scene needs changing: a canvas, cream panels, labels and stitched buttons,
     // in the game's colours (index.html's .panel, .btn and .card). Positions are from the centre of the parent, in pixels of the 1920 by
     // 1080 reference screen.
-    public static class UiKit
+    public static partial class UiKit // partial, as Unity's statics-cleanup docs declare such a class, so its code generator can add to it
     {
         // a colour from a hex string such as "#e84a5f"
         public static Color Hex(string hex)
@@ -120,6 +120,9 @@ namespace WackyTown.Game
         }
 
         // The click that every button makes (ui.js's sfx.click): the view sets it, once it has the sound.
+        // Reset on entering and leaving Play when domain reload is off, so it never keeps a destroyed view's sound; the next view
+        // sets it again.
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         public static Action ButtonSound;
 
         // A stitched button in the middle of the parent: a coloured plate with a label, which runs onClick when it is clicked.

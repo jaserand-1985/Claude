@@ -585,7 +585,8 @@ Shader "WackyTown/Plush Fabric"
                 float3 sheenTerm = sheen * fresnel * (sky * ao + sunLight * 0.5);
 
                 // the fog goes over the lit colour, as three.js's fog does over a lit material; the alpha is the opacity (1 for the plush)
-                return MixFog(half4(diffuse + specular + sheenTerm + emis, _Opacity), IN.fogFactor);
+                // built from explicit halves: on DX12 the compiler reported a float3 to half4 conversion on this line
+                return MixFog(half4(half3(diffuse + specular + sheenTerm + emis), half(_Opacity)), half(IN.fogFactor));
             }
             ENDHLSL
         }

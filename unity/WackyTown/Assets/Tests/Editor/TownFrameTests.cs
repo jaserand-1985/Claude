@@ -82,7 +82,7 @@ namespace WackyTown.Tests
         }
 
         // TownView builds every chunk, every instanced model and every ferris wheel, and sets the contact shadows' transform. Once the
-        // view is destroyed, the contact shadows are off again.
+        // view is released, the contact shadows are off again.
         [Test]
         public void TownViewBuildsTheWholeTown()
         {
@@ -90,9 +90,10 @@ namespace WackyTown.Tests
             town.Build();
 
             GameObject go = new GameObject("Town view test");
+            TownView view = null;
             try
             {
-                var view = go.AddComponent<TownView>();
+                view = go.AddComponent<TownView>();
                 view.Build();
                 Assert.AreEqual(ChunkCount, view.ChunkCount, "chunk meshes");
                 Assert.AreEqual(ModelCount, view.ModelCount, "instanced models");
@@ -104,9 +105,12 @@ namespace WackyTown.Tests
             }
             finally
             {
+                // In Play mode OnDestroy releases the view. In Edit mode Unity sends OnDestroy only to [ExecuteAlways] scripts, so the
+                // test releases the view itself, as OnDestroy would, before destroying it.
+                if (view != null) view.Release();
                 UnityEngine.Object.DestroyImmediate(go);
             }
-            Assert.AreEqual(0f, Shader.GetGlobalVector("_TownAoXform").z, 0f, "contact shadows off after the view is destroyed");
+            Assert.AreEqual(0f, Shader.GetGlobalVector("_TownAoXform").z, 0f, "contact shadows off after the view is released");
         }
     }
 }

@@ -1101,7 +1101,6 @@ namespace WackyTown.Game
             return c == null ? Vector4.one : new Vector4((float)c[0], (float)c[1], (float)c[2], 1f);
         }
 
-        // Releases the meshes and materials, and clears the contact shadows so the other plush shows none.
         // ITownView: the joyride's banners, popups and toasts go to the HUD.
         public void Big(string text, string tone)
         {
@@ -1232,6 +1231,16 @@ namespace WackyTown.Game
 
         void OnDestroy()
         {
+            Release();
+        }
+
+        // Releases the meshes and materials, and clears the contact shadows so the other plush shows none. OnDestroy calls it in Play
+        // mode. In Edit mode Unity sends OnDestroy only to [ExecuteAlways] scripts, so the editor tests call it themselves before they
+        // destroy the view. A second call does nothing.
+        public void Release()
+        {
+            if (released) return;
+            released = true;
             Shader.SetGlobalVector("_TownAoXform", Vector4.zero);
             Discard(contactShadows);
             Discard(plush);
@@ -1255,6 +1264,8 @@ namespace WackyTown.Game
                 Discard(view.Gondola);
             }
         }
+
+        bool released;
 
         // Destroys an asset: at once when play mode is not running (the editor tests build the view that way), and later in play
         // mode. A missing asset is skipped.
