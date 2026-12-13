@@ -278,6 +278,7 @@ namespace WackyTown.Town
             if (c.Type == "river") return;
             double x0 = TownLayout.LX(c.Bi), z0 = TownLayout.LX(c.Bj), x1 = TownLayout.LX(c.Bi + 1), z1 = TownLayout.LX(c.Bj + 1);
             double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+            TownChunk C = Chunks.Get(cx, cz);
             SeededRandom rng = CellRandom(c);
             if (c.Type == "park")
             {
@@ -286,6 +287,13 @@ namespace WackyTown.Town
             }
             double sx0 = x0 + HR, sz0 = z0 + HR, sx1 = x1 - HR, sz1 = z1 - HR;     // the slab, to the sidewalks' outer edge
             double lx0 = sx0 + WALK, lz0 = sz0 + WALK, lx1 = sx1 - WALK, lz1 = sz1 - WALK; // the lot inside the sidewalks
+            string walkColour = c.Type == "sub" ? "#e3d9c8" : c.Type == "down" ? "#d2cbc4" : "#ddd3c6";
+            C.Ground.Box(new BoxOpts
+            {
+                W = sx1 - sx0, H = 0.5, D = sz1 - sz0, R = 0.24, Puff = 0.05, Seg = 12,
+                Style = PlushStyle.Make(walkColour, FabKind.Felt, PatKind.None, null, SeamKind.Stitched, 1.3),
+                M = PlushMath.TRS(cx, TownLayout.CURB - 0.25, cz),
+            });
             SidewalkProps(c, sx0, sz0, sx1, sz1, rng);
             var lot = new Plot(lx0, lz0, lx1, lz1);
             var plots = new[]
@@ -295,23 +303,23 @@ namespace WackyTown.Town
             switch (c.Type)
             {
                 case "plaza":
-                    BuildPlaza(cx, cz, rng);
+                    BuildPlaza(C, cx, cz, lx0, lz0, lx1, lz1, rng);
                     break;
                 case "hall":
-                    BuildHall(cx, cz, rng);
+                    BuildHall(C, cx, cz, rng);
                     break;
                 case "fair":
-                    BuildFair(cx, cz, rng);
+                    BuildFair(C, cx, cz, lx0, lz0, lx1, lz1, rng);
                     break;
                 case "watertower":
-                    BuildWaterTower(cx - 6, cz - 6);
-                    for (int k = 1; k <= 3; k++) BuildHousePlot(plots[k], FrontOf(rng, lot, plots[k]), rng);
+                    BuildWaterTower(C, cx - 6, cz - 6);
+                    for (int k = 1; k <= 3; k++) BuildHousePlot(C, plots[k], FrontOf(rng, lot, plots[k]), rng);
                     break;
                 case "police":
                 case "fire":
                 case "school":
                 {
-                    BuildCivic(cx, cz, lx1 - lx0 - 4, lz1 - lz0 - 10, rng);
+                    BuildCivic(C, cx, cz, lx1 - lx0 - 4, lz1 - lz0 - 10, c.Type, rng);
                     if (c.Type == "police") PoliceSpawn = new TownSpawn { X = cx, Z = z1, H = 0 };
                     break;
                 }
@@ -319,13 +327,13 @@ namespace WackyTown.Town
                     if (rng.Chance(0.3))
                     {
                         double big = rng.Range(26, 32);
-                        BuildTower(cx, cz, big, big, FrontOf(rng, lot, lot), rng, rng.Int(7, 11));
+                        BuildTower(C, cx, cz, big, big, FrontOf(rng, lot, lot), rng, rng.Int(7, 11));
                     }
                     else
                     {
                         foreach (Plot p in plots)
                         {
-                            BuildTower(p.CenterX, p.CenterZ, rng.Range(14, 18), rng.Range(14, 18), FrontOf(rng, lot, p), rng, rng.Int(4, 9));
+                            BuildTower(C, p.CenterX, p.CenterZ, rng.Range(14, 18), rng.Range(14, 18), FrontOf(rng, lot, p), rng, rng.Int(4, 9));
                         }
                     }
                     break;
@@ -334,14 +342,14 @@ namespace WackyTown.Town
                     {
                         if (rng.Chance(0.12))
                         {
-                            BuildMiniPark(p, rng);
+                            BuildMiniPark(C, p, rng);
                             continue;
                         }
-                        BuildShop(p.CenterX, p.CenterZ, rng.Range(13, 17.5), rng.Range(12, 17), FrontOf(rng, lot, p), rng, rng.Int(2, 4));
+                        BuildShop(C, p.CenterX, p.CenterZ, rng.Range(13, 17.5), rng.Range(12, 17), FrontOf(rng, lot, p), rng, rng.Int(2, 4));
                     }
                     break;
                 default:
-                    foreach (Plot p in plots) BuildHousePlot(p, FrontOf(rng, lot, p), rng);
+                    foreach (Plot p in plots) BuildHousePlot(C, p, FrontOf(rng, lot, p), rng);
                     break;
             }
         }
@@ -399,22 +407,67 @@ namespace WackyTown.Town
 
         // buildHousePlot: a lawn, a house set back from the street with a roof and a chimney, a fence along the street, a mailbox and
         // two trees in the yard
-        void BuildHousePlot(Plot p, double rot, SeededRandom rng)
+        void BuildHousePlot(TownChunk C, Plot p, double rot, SeededRandom rng)
         {
+            DualBuilder S = C.Solid;
             double cx = p.CenterX, cz = p.CenterZ;
-            rng.Pick(new[] { "#7cc46e", "#86c96a", "#6fbf73" });          // the lawn's green
+            // the lawn: its green is drawn, then the lawn is a box on the ground
+            string lawn = rng.Pick(new[] { "#7cc46e", "#86c96a", "#6fbf73" });
+            C.Ground.Box(new BoxOpts
+            {
+                W = p.X1 - p.X0 - 0.6, H = 0.16, D = p.Z1 - p.Z0 - 0.6, R = 0.08, Puff = 0.06, Seg = 8,
+                Style = PlushStyle.Make(lawn, FabKind.Terry, PatKind.None, null, SeamKind.Stitched, 1.2),
+                M = PlushMath.TRS(cx, TownLayout.CURB - 0.05, cz),
+            });
             double w = rng.Range(8.5, 11), d = rng.Range(7.5, 9.5);
             double fx = Math.Sin(rot), fz = Math.Cos(rot);
             double hx = cx - fx * 1.5, hz = cz - fz * 1.5;                 // set back from the street
             int floors = rng.Chance(0.4) ? 2 : 1;
             double fh = 3.0, H = floors * fh;
-            rng.Pick(Walls());                                             // the walls' colour
-            rng.Pick(Roofs());                                             // the roof's colour
-            WallStyle(rng);
-            rng.Range(2.4, 3.4);                                           // the roof's height
-            rng.Chance(0.5);                                               // felt or knit
-            rng.Pick(new[] { "#8e44ad", "#2a9d8f", "#c0392b", "#3d5a80", "#6d4c41" }); // the door
-            rng.Chance(0.6);                                               // a chimney, or not
+            string wallC = rng.Pick(Walls());                              // the walls' colour
+            string roofC = rng.Pick(Roofs());                              // the roof's colour
+            PlushStyle walls = WallStyle(rng, wallC, 2.7, fh, 0.42, 0.48);
+            S.Box(new BoxOpts
+            {
+                W = w, H = H, D = d, R = 0.35, Puff = 0.2, Seg = 6, Style = walls,
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.SkipFace() } },
+                M = PlushMath.TRS(hx, TownLayout.CURB + H / 2, hz, rot),
+            });
+            bool along = w >= d;
+            double roofH = rng.Range(2.4, 3.4);
+            bool feltRoof = rng.Chance(0.5);
+            S.Roof(new RoofOpts
+            {
+                W = along ? w : d, D = along ? d : w, H = roofH, T = 0.45, Over = 0.55,
+                Style = PlushStyle.Make(roofC, feltRoof ? FabKind.Felt : FabKind.Knit, PatKind.Shingles, new double[] { 0.9, 0.55, 0.22, 0 }, SeamKind.Crease),
+                Gable = PlushStyle.Make(wallC, FabKind.Felt, PatKind.None, null, SeamKind.None),
+                Ridge = PlushStyle.Make(roofC, FabKind.Knit, PatKind.None, null, SeamKind.None),
+                M = PlushMath.TRS(hx, TownLayout.CURB + H, hz, rot + (along ? 0 : Math.PI / 2)),
+            });
+            // the door and its knob, on the street side (local +z)
+            double[] door = PlushMath.Mul(PlushMath.TRS(hx, TownLayout.CURB, hz, rot), PlushMath.TRS(0, 1.1, d / 2 + 0.05));
+            string doorC = rng.Pick(new[] { "#8e44ad", "#2a9d8f", "#c0392b", "#3d5a80", "#6d4c41" });
+            S.Box(new BoxOpts
+            {
+                W = 1.3, H = 2.2, D = 0.3, R = 0.05, Puff = 0, Seg = 4,
+                Style = PlushStyle.Make(doorC, FabKind.Cord, PatKind.None, null, SeamKind.Stitched),
+                M = door,
+            });
+            S.Sphere(new SphereOpts
+            {
+                R = 0.1, W = 4, H = 3, Style = PlushStyle.Make("#f2c14e", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                M = PlushMath.Mul(door, PlushMath.TRS(0.4, 0, 0.18)),
+            });
+            // a chimney, or not
+            if (rng.Chance(0.6))
+            {
+                S.Box(new BoxOpts
+                {
+                    W = 0.9, H = 2.4, D = 0.9, R = 0.05, Puff = 0, Seg = 4,
+                    Style = PlushStyle.Make("#c96a4a", FabKind.Felt, PatKind.Bricks, new double[] { 0.5, 0.25, 0.2, 0 }, SeamKind.None),
+                    M = PlushMath.Mul(PlushMath.TRS(hx, TownLayout.CURB + H, hz, rot), PlushMath.TRS(w * 0.25, 1.9, -d * 0.15)),
+                });
+            }
             Footprint(hx, hz, w, d, rot, H + 3);
             // the yard: the fence's posts along the street, the mailbox, and up to two trees
             double ox = cx + fx * (Math.Abs(fx) > 0.5 ? (p.X1 - p.X0) / 2 - 0.8 : 0);
@@ -434,38 +487,74 @@ namespace WackyTown.Town
                 {
                     double tx = ox + rx * side * rng.Range(4.5, 7) - fx * rng.Range(2.2, 3.4);
                     double tz = oz + rz * side * rng.Range(4.5, 7) - fz * rng.Range(2.2, 3.4);
-                    Tree(tx, tz, rng, null);
+                    Tree(S, tx, tz, rng, null);
                 }
             }
         }
 
         // buildShop: a ground floor with a shop window, floors above it, a parapet, an awning and a sign, and sometimes an air
         // conditioner on the roof
-        void BuildShop(double x, double z, double w, double d, double rot, SeededRandom rng, int floors)
+        void BuildShop(TownChunk C, double x, double z, double w, double d, double rot, SeededRandom rng, int floors)
         {
+            DualBuilder S = C.Solid;
             double gh = 3.8, uh = (floors - 1) * 3.3, H = gh + uh;
-            rng.Pick(Walls());                                             // the walls' colour
-            rng.Pick(new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff" }); // the ground floor's colour
-            WallStyle(rng);
-            rng.Pick(Trims());                                             // the parapet's colour
-            rng.Int(0, 31);                                                // the sign's index
-            AwningAndSign(rng);
+            string wallC = rng.Pick(Walls());                                 // the walls' colour
+            string groundC = rng.Pick(new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff" }); // the ground floor's colour
+            S.Box(new BoxOpts
+            {
+                W = w + 0.3, H = gh, D = d + 0.3, R = 0.35, Puff = 0.15, Seg = 4,
+                Style = PlushStyle.Make(groundC, FabKind.Weave, PatKind.Windows, new double[] { 4.4, gh, 0.74, 0.6 }, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.SkipFace() } },
+                M = PlushMath.TRS(x, TownLayout.CURB + gh / 2, z, rot),
+            });
+            PlushStyle walls = WallStyle(rng, wallC, 3.0, 3.3, 0.5, 0.55);
+            S.Box(new BoxOpts
+            {
+                W = w, H = uh, D = d, R = 0.45, Puff = 0.22, Seg = 4, Style = walls,
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.Make(wallC, FabKind.Felt, PatKind.None, null, SeamKind.Stitched) } },
+                M = PlushMath.TRS(x, TownLayout.CURB + gh + uh / 2, z, rot),
+            });
+            // the parapet rim
+            string trim = rng.Pick(Trims());
+            S.Box(new BoxOpts
+            {
+                W = w + 0.5, H = 0.55, D = d + 0.5, R = 0.22, Puff = 0.1, Seg = 4,
+                Style = PlushStyle.Make(trim, FabKind.Knit, PatKind.None, null, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.Make("#a7a9b8", FabKind.Felt, PatKind.None, null, SeamKind.None) } },
+                M = PlushMath.TRS(x, TownLayout.CURB + H + 0.2, z, rot),
+            });
+            int signIdx = rng.Int(0, 31);
+            AwningAndSign(S, x, z, rot, w, d, gh, rng, signIdx);
             if (rng.Chance(0.6))
             {
-                rng.Range(-w / 4, w / 4);
-                rng.Range(-d / 4, 0);
+                double[] grey = PlushMath.LinearFromHex("#9a9eb0");
+                double ux = rng.Range(-w / 4, w / 4), uz = rng.Range(-d / 4, 0);
+                S.Box(new BoxOpts
+                {
+                    W = 2.2, H = 1.4, D = 1.6, R = 0.25, Puff = 0.1, Seg = 2,
+                    Style = PlushStyle.Make("#b8bccb", FabKind.Vinyl, PatKind.Stripes, new double[] { 0.25, grey[0], grey[1], grey[2] }, SeamKind.Crease),
+                    M = PlushMath.Mul(PlushMath.TRS(x, TownLayout.CURB + H + 0.4, z, rot), PlushMath.TRS(ux, 0.7, uz)),
+                });
             }
             Footprint(x, z, w + 0.3, d + 0.3, rot, H + 1);
         }
 
         // buildTower: a base, one or two sections of floors (each with a trim band), an awning and a sign, and a crown
-        void BuildTower(double x, double z, double w, double d, double rot, SeededRandom rng, int floors)
+        void BuildTower(TownChunk C, double x, double z, double w, double d, double rot, SeededRandom rng, int floors)
         {
+            DualBuilder S = C.Solid;
             double gh = 4.2, fh = 3.4;
-            rng.Pick(Walls());                                             // the first section's colour
-            rng.Pick(Walls());                                             // the second section's colour
-            rng.Pick(new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff" }); // the base's colour
-            double y = CURB + gh;
+            string wallC = rng.Pick(Walls());                                 // the first section's colour
+            string wall2 = rng.Pick(Walls());                                 // the second section's colour
+            string baseC = rng.Pick(new[] { "#fff3dc", "#3d5a80", "#2a2d43", "#ffffff" }); // the base's colour
+            S.Box(new BoxOpts
+            {
+                W = w + 0.4, H = gh, D = d + 0.4, R = 0.4, Puff = 0.15, Seg = 5,
+                Style = PlushStyle.Make(baseC, FabKind.Weave, PatKind.Windows, new double[] { 4.6, gh, 0.76, 0.62 }, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.SkipFace() } },
+                M = PlushMath.TRS(x, TownLayout.CURB + gh / 2, z, rot),
+            });
+            double y = TownLayout.CURB + gh;
             int sections = floors > 6 ? 2 : 1;
             double cw = w, cd = d;
             int fl = floors - 1;
@@ -474,56 +563,223 @@ namespace WackyTown.Town
                 int n = s == sections - 1 ? fl : (int)Math.Ceiling(fl * 0.6);
                 fl -= n;
                 double h = n * fh;
+                string sectionC = s == 0 ? wallC : wall2;
                 bool quilt = rng.Chance(0.2);
-                if (!quilt)
+                PlushStyle st;
+                if (quilt)
                 {
-                    rng.Pick(WallFabs());
-                    rng.Range(0.45, 0.62);
-                    rng.Range(0.5, 0.62);
+                    st = PlushStyle.Make(sectionC, FabKind.Fleece, PatKind.Quilt, new double[] { 2.2, 0, 0, 0 }, SeamKind.Stitched);
                 }
+                else
+                {
+                    int fab = FabByName(rng.Pick(WallFabs()));
+                    double windowW = rng.Range(0.45, 0.62), windowH = rng.Range(0.5, 0.62);
+                    st = PlushStyle.Make(sectionC, fab, PatKind.Windows, new double[] { 3.0, fh, windowW, windowH }, SeamKind.Stitched);
+                }
+                S.Box(new BoxOpts
+                {
+                    W = cw, H = h, D = cd, R = 0.55, Puff = 0.3, Seg = 5, Style = st,
+                    Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.Make("#a7a9b8", FabKind.Felt, PatKind.None, null, SeamKind.Stitched) } },
+                    M = PlushMath.TRS(x, y + h / 2, z, rot),
+                });
                 y += h;
-                rng.Pick(Trims());                                         // the trim band above the section
+                S.Box(new BoxOpts
+                {
+                    W = cw + 0.6, H = 0.6, D = cd + 0.6, R = 0.25, Puff = 0.12, Seg = 5,
+                    Style = PlushStyle.Make(rng.Pick(Trims()), FabKind.Knit, PatKind.None, null, SeamKind.Stitched),
+                    M = PlushMath.TRS(x, y + 0.1, z, rot),
+                });
                 cw -= rng.Range(2, 4);
                 cd -= rng.Range(2, 4);
             }
-            rng.Int(0, 31);                                                // the sign's index
-            AwningAndSign(rng);
-            rng.Chance(0.5);                                               // the crown: a water tank or an antenna
+            int signIdx = rng.Int(0, 31);
+            AwningAndSign(S, x, z, rot, w, d, gh, rng, signIdx);
+            // the crown: a water tank or an antenna with a pompom
+            double[] top = PlushMath.TRS(x, y + 0.4, z, rot);
+            if (rng.Chance(0.5))
+            {
+                foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                {
+                    S.Cyl(new CylOpts
+                    {
+                        R = 0.12, H = 2, RR = 0.04, N = 6,
+                        Style = PlushStyle.Make("#6d4c41", FabKind.Cord, PatKind.None, null, SeamKind.None),
+                        M = PlushMath.Mul(top, PlushMath.TRS(a * 1.1, 1, b * 1.1)),
+                    });
+                }
+                S.Cyl(new CylOpts
+                {
+                    R = 1.7, H = 2.4, RR = 0.4, N = 14,
+                    Style = PlushStyle.Make("#c98b5e", FabKind.Cord, PatKind.None, null, SeamKind.Crease),
+                    M = PlushMath.Mul(top, PlushMath.TRS(0, 3.1, 0)),
+                });
+                S.Sphere(new SphereOpts
+                {
+                    R = 1.8, Sy = 0.55, W = 12, H = 6, TopOnly = true,
+                    Style = PlushStyle.Make("#8e5a3c", FabKind.Knit, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.Mul(top, PlushMath.TRS(0, 4.25, 0)),
+                });
+            }
+            else
+            {
+                S.Cyl(new CylOpts
+                {
+                    R = 0.14, H = 6, RR = 0.05, N = 6,
+                    Style = PlushStyle.Make("#d0d3de", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.Mul(top, PlushMath.TRS(0, 3, 0)),
+                });
+                S.Sphere(new SphereOpts
+                {
+                    R = 0.55, W = 10, H = 7, Style = PlushStyle.Make("#e84a5f", FabKind.Terry, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.Mul(top, PlushMath.TRS(0, 6.2, 0)),
+                });
+            }
             Footprint(x, z, w + 0.4, d + 0.4, rot, y + 2);
         }
 
         // buildCivic: the police, fire and school buildings, with a sign and two trees at the front. The sign, the flags and the
         // lamp are geometry.
-        void BuildCivic(double x, double z, double w, double d, SeededRandom rng)
+        void BuildCivic(TownChunk C, double x, double z, double w, double d, string kind, SeededRandom rng)
         {
+            DualBuilder S = C.Solid;
             const double H = 9;
+            string name = kind == "police" ? "POLICE" : kind == "fire" ? "FIRE STATION" : "SCHOOL";
+            string colour = kind == "police" ? "#3d5a80" : kind == "fire" ? "#d64545" : "#f2c14e";
+            S.Box(new BoxOpts
+            {
+                W = w, H = H, D = d, R = 0.5, Puff = 0.25, Seg = 5,
+                Style = PlushStyle.Make(colour, FabKind.Felt, PatKind.Windows, new double[] { 3.6, 4.2, 0.55, 0.5 }, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.Make("#a7a9b8", FabKind.Felt, PatKind.None, null, SeamKind.Stitched) } },
+                M = PlushMath.TRS(x, TownLayout.CURB + H / 2, z, 0),
+            });
+            S.Box(new BoxOpts
+            {
+                W = w + 0.6, H = 0.7, D = d + 0.6, R = 0.3, Puff = 0.12, Seg = 5,
+                Style = PlushStyle.Make("#fff3dc", FabKind.Knit, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(x, TownLayout.CURB + H + 0.15, z, 0),
+            });
+            int idx = Array.IndexOf(ShopNames(), name);
+            double sw = Math.Min(w - 4, 14);
+            S.Box(new BoxOpts
+            {
+                W = sw, H = 2.0, D = 0.4, R = 0.2, Puff = 0.08, Seg = 2,
+                Style = PlushStyle.Make("#2a2d43", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "pz", PlushStyle.Make("#2a2d43", FabKind.Felt, PatKind.Sign, new double[] { idx, 0, 0, 0 }, SeamKind.None) } },
+                M = PlushMath.TRS(x, TownLayout.CURB + H - 1.4, z + d / 2 + 0.2, 0),
+            });
+            if (name == "FIRE STATION")
+            {
+                double[] chrome = PlushMath.LinearFromHex("#cfd3dc");
+                foreach (int ox in new[] { -5, 0, 5 })
+                {
+                    S.Box(new BoxOpts
+                    {
+                        W = 4, H = 4.2, D = 0.3, R = 0.15, Puff = 0.05, Seg = 2,
+                        Style = PlushStyle.Make("#f0f0f0", FabKind.Weave, PatKind.Stripes, new double[] { 0.35, chrome[0], chrome[1], chrome[2] }, SeamKind.Stitched),
+                        M = PlushMath.TRS(x + ox, TownLayout.CURB + 2.1, z + d / 2 + 0.1, 0, 0, Math.PI / 2),
+                    });
+                }
+            }
+            if (name == "SCHOOL")
+            {
+                S.Box(new BoxOpts
+                {
+                    W = 3, H = 4, D = 3, R = 0.3, Puff = 0.12, Seg = 2,
+                    Style = PlushStyle.Make("#e84a5f", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                    M = PlushMath.TRS(x, TownLayout.CURB + H + 2.4, z, 0),
+                });
+                S.Roof(new RoofOpts
+                {
+                    W = 3.6, D = 3.6, H = 2, T = 0.35, Over = 0.3,
+                    Style = PlushStyle.Make("#3d5a80", FabKind.Felt, PatKind.Shingles, new double[] { 0.6, 0.4, 0.2, 0 }, SeamKind.Crease),
+                    Gable = PlushStyle.Make("#e84a5f", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                    NoRidge = true,
+                    M = PlushMath.TRS(x, TownLayout.CURB + H + 4.4, z, 0),
+                });
+            }
+            if (name == "POLICE")
+            {
+                // a lighthouse-style blue lamp on the roof
+                S.Cyl(new CylOpts
+                {
+                    R = 0.9, H = 1.6, RR = 0.3, N = 12,
+                    Style = PlushStyle.Make("#4a7fe0", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.TRS(x, TownLayout.CURB + H + 1.3, z, 0),
+                });
+            }
             Footprint(x, z, w, d, 0, H + 1);
-            foreach (int sx in new[] { -1, 1 }) Tree(x + sx * (w / 2 - 1), z + d / 2 + 3.2, rng, "pom");
+            foreach (int sx in new[] { -1, 1 }) Tree(S, x + sx * (w / 2 - 1), z + d / 2 + 3.2, rng, "pom");
         }
 
         // buildMiniPark: a little lawn with three trees and a bench
-        void BuildMiniPark(Plot p, SeededRandom rng)
+        void BuildMiniPark(TownChunk C, Plot p, SeededRandom rng)
         {
             double cx = p.CenterX, cz = p.CenterZ;
+            C.Ground.Box(new BoxOpts
+            {
+                W = p.X1 - p.X0 - 1, H = 0.18, D = p.Z1 - p.Z0 - 1, R = 0.08, Puff = 0.08, Seg = 8,
+                Style = PlushStyle.Make("#79c26c", FabKind.Terry, PatKind.None, null, SeamKind.Stitched, 1.2),
+                M = PlushMath.TRS(cx, TownLayout.CURB + 0.03, cz),
+            });
             for (int k = 0; k < 3; k++)
             {
                 double tx = cx + rng.Range(-5, 5);
                 double tz = cz + rng.Range(-5, 5);
-                Tree(tx, tz, rng, null);
+                Tree(C.Solid, tx, tz, rng, null);
             }
             Props.Add(new TownProp("bench", cx, cz + 3, 0));
         }
 
         // buildPlaza: the Big Button fountain, with four trees and benches at its corners and planters round it
-        void BuildPlaza(double cx, double cz, SeededRandom rng)
+        void BuildPlaza(TownChunk C, double cx, double cz, double lx0, double lz0, double lx1, double lz1, SeededRandom rng)
         {
+            C.Ground.Box(new BoxOpts
+            {
+                W = lx1 - lx0 + 0.2, H = 0.12, D = lz1 - lz0 + 0.2, R = 0.05, Puff = 0.03, Seg = 10,
+                Style = PlushStyle.Make("#e9b8a0", FabKind.Felt, PatKind.Cobble, new double[] { 1.3, 0, 0, 0 }, SeamKind.Stitched),
+                M = PlushMath.TRS(cx, TownLayout.CURB + 0.01, cz),
+            });
+            DualBuilder S = C.Solid;
+            // the Big Button fountain: its basin, its bowl, four rims, and two bars across the bowl
+            S.Cyl(new CylOpts
+            {
+                R = 7.5, H = 1.0, RR = 0.45, N = 28,
+                Style = PlushStyle.Make("#8fd6e8", FabKind.Fleece, PatKind.None, null, SeamKind.Stitched),
+                Cap = PlushStyle.Make("#7cc8e0", FabKind.Vinyl, PatKind.Water, null, SeamKind.None),
+                M = PlushMath.TRS(cx, TownLayout.CURB + 0.5, cz),
+            });
+            S.Cyl(new CylOpts
+            {
+                R = 4.2, H = 1.0, RR = 0.4, N = 24,
+                Style = PlushStyle.Make("#e84a5f", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                Cap = PlushStyle.Make("#e84a5f", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                M = PlushMath.TRS(cx, TownLayout.CURB + 1.5, cz),
+            });
+            foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+            {
+                S.Cyl(new CylOpts
+                {
+                    R = 0.55, H = 0.1, RR = 0.03, N = 10,
+                    Style = PlushStyle.Make("#7a1f2d", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.TRS(cx + a * 1.3, TownLayout.CURB + 2.02, cz + b * 1.3),
+                });
+            }
+            foreach (int s in new[] { 1, -1 })
+            {
+                S.Box(new BoxOpts
+                {
+                    W = 3.7, H = 0.22, D = 0.3, R = 0.1, Puff = 0, Seg = 2,
+                    Style = PlushStyle.Make("#fff3dc", FabKind.Knit, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.TRS(cx, TownLayout.CURB + 2.12, cz, s * Math.PI / 4),
+                });
+            }
             AddCircle(cx, cz, 7.6, 2.2, "fountain");
             Ao.Add(new TownAo { Box = false, Cx = cx, Cz = cz, R = 8 });
-            Anim.Add(new TownAnim { Type = "fountain", X = cx, Z = cz, Y = CURB + 2.2 });
+            Anim.Add(new TownAnim { Type = "fountain", X = cx, Z = cz, Y = TownLayout.CURB + 2.2 });
             Landmarks.Add(new TownLandmark { Name = "Big Button Fountain", X = cx, Z = cz });
             foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
             {
-                Tree(cx + a * 15, cz + b * 15, rng, "pom");
+                Tree(S, cx + a * 15, cz + b * 15, rng, "pom");
                 Props.Add(new TownProp("bench", cx + a * 11, cz + b * 11, Math.Atan2(-a, -b)));
             }
             for (int k = 0; k < 8; k++)
@@ -534,20 +790,119 @@ namespace WackyTown.Town
         }
 
         // buildHall: Fluffington Hall, a big civic building with a clock tower. Its steps are a solid, and two trees stand at its sides.
-        void BuildHall(double cx, double cz, SeededRandom rng)
+        void BuildHall(TownChunk C, double cx, double cz, SeededRandom rng)
         {
+            DualBuilder S = C.Solid;
             const double w = 30, d = 18, H = 11, th = 13;
             double z = cz - 4;
+            S.Box(new BoxOpts
+            {
+                W = w, H = H, D = d, R = 0.6, Puff = 0.3, Seg = 5,
+                Style = PlushStyle.Make("#fff1d6", FabKind.Felt, PatKind.Windows, new double[] { 3.4, 5.2, 0.42, 0.55 }, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.Make("#c9b9a6", FabKind.Felt, PatKind.None, null, SeamKind.Stitched) } },
+                M = PlushMath.TRS(cx, TownLayout.CURB + H / 2, z),
+            });
+            // columns and steps
+            for (int k = 0; k < 6; k++)
+            {
+                S.Cyl(new CylOpts
+                {
+                    R = 0.75, H = H - 1, RR = 0.25, N = 12,
+                    Style = PlushStyle.Make("#fffaf0", FabKind.Cord, PatKind.None, null, SeamKind.Crease),
+                    M = PlushMath.TRS(cx - 11 + k * 4.4, TownLayout.CURB + (H - 1) / 2 + 0.5, z + d / 2 + 2.4),
+                });
+            }
+            S.Box(new BoxOpts
+            {
+                W = 26, H = 0.9, D = 4.6, R = 0.3, Puff = 0.12, Seg = 4,
+                Style = PlushStyle.Make("#e8dccb", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(cx, TownLayout.CURB + 0.45, z + d / 2 + 2.4),
+            });
+            S.Box(new BoxOpts
+            {
+                W = 27, H = 1, D = 5.4, R = 0.3, Puff = 0.12, Seg = 4,
+                Style = PlushStyle.Make("#f2c14e", FabKind.Knit, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(cx, TownLayout.CURB + H + 0.1, z + d / 2 + 2.4),
+            });
+            S.Roof(new RoofOpts
+            {
+                W = 27, D = 5.4, H = 2.6, T = 0.4, Over = 0.1,
+                Style = PlushStyle.Make("#3d5a80", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                Gable = PlushStyle.Make("#fff1d6", FabKind.Felt, PatKind.None, null, SeamKind.None),
+                NoRidge = true,
+                M = PlushMath.TRS(cx, TownLayout.CURB + H + 0.6, z + d / 2 + 2.4, 0),
+            });
+            int idx = Array.IndexOf(ShopNames(), "FLUFFINGTON HALL");
+            S.Box(new BoxOpts
+            {
+                W = 14, H = 1.8, D = 0.4, R = 0.2, Puff = 0.06, Seg = 2,
+                Style = PlushStyle.Make("#6a4c93", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "pz", PlushStyle.Make("#6a4c93", FabKind.Felt, PatKind.Sign, new double[] { idx, 0, 0, 0 }, SeamKind.None) } },
+                M = PlushMath.TRS(cx, TownLayout.CURB + H - 1.8, z + d / 2 + 0.25),
+            });
+            // the clock tower, with four working clocks and a dome
+            double tx = cx, tz = z - 1;
+            S.Box(new BoxOpts
+            {
+                W = 7, H = th, D = 7, R = 0.45, Puff = 0.2, Seg = 4,
+                Style = PlushStyle.Make("#e8735a", FabKind.Felt, PatKind.Bricks, new double[] { 1.1, 0.55, 0.2, 0 }, SeamKind.Stitched),
+                M = PlushMath.TRS(tx, TownLayout.CURB + H + th / 2, tz),
+            });
+            PlushStyle clock = PlushStyle.Make("#6a4c93", FabKind.Felt, PatKind.Clock, null, SeamKind.Stitched);
+            S.Box(new BoxOpts
+            {
+                W = 8, H = 6.5, D = 8, R = 0.5, Puff = 0.15, Seg = 3, Style = clock,
+                Faces = new Dictionary<string, PlushStyle> { { "py", PlushStyle.Make("#6a4c93", FabKind.Felt, PatKind.None, null, SeamKind.Stitched) } },
+                M = PlushMath.TRS(tx, TownLayout.CURB + H + th + 3.2, tz),
+            });
+            S.Sphere(new SphereOpts
+            {
+                R = 4.6, Sy = 0.9, W = 16, H = 8, TopOnly = true, Gores = 8,
+                Style = PlushStyle.Make("#2a9d8f", FabKind.Fleece, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(tx, TownLayout.CURB + H + th + 6.4, tz),
+            });
+            S.Sphere(new SphereOpts
+            {
+                R = 0.8, W = 10, H = 7, Style = PlushStyle.Make("#f2c14e", FabKind.Terry, PatKind.None, null, SeamKind.None),
+                M = PlushMath.TRS(tx, TownLayout.CURB + H + th + 11, tz),
+            });
             Footprint(cx, z, w, d, 0, H + th + 8);
             AddBox(cx - 13, z + d / 2, cx + 13, z + d / 2 + 4.8, 2, "steps");
             Ao.Add(new TownAo { Box = true, X0 = cx - 13, Z0 = z + d / 2, X1 = cx + 13, Z1 = z + d / 2 + 4.8, H = 3 });
             Landmarks.Add(new TownLandmark { Name = "Town Hall", X = cx, Z = z });
-            foreach (int sx in new[] { -1, 1 }) Tree(cx + sx * 18, cz + 14, rng, "pom");
+            foreach (int sx in new[] { -1, 1 }) Tree(S, cx + sx * 18, cz + 14, rng, "pom");
         }
 
         // buildWaterTower: four legs and a tank, with four poles at the corners of the legs
-        void BuildWaterTower(double x, double z)
+        void BuildWaterTower(TownChunk C, double x, double z)
         {
+            DualBuilder S = C.Solid;
+            foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+            {
+                S.Cyl(new CylOpts
+                {
+                    R = 0.4, H = 14, RR = 0.12, N = 8,
+                    Style = PlushStyle.Make("#c98b5e", FabKind.Cord, PatKind.None, null, SeamKind.Crease),
+                    M = PlushMath.TRS(x + a * 3.2, TownLayout.CURB + 7, z + b * 3.2),
+                });
+            }
+            S.Cyl(new CylOpts
+            {
+                R = 5.4, H = 6.5, RR = 1.2, N = 24, SeamAround = true,
+                Style = PlushStyle.Make("#7fc8f0", FabKind.Knit, PatKind.None, null, SeamKind.Stitched, 1.4),
+                M = PlushMath.TRS(x, TownLayout.CURB + 17, z),
+            });
+            S.Sphere(new SphereOpts
+            {
+                R = 5.6, Sy = 0.55, W = 20, H = 7, TopOnly = true, Gores = 8,
+                Style = PlushStyle.Make("#e84a5f", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(x, TownLayout.CURB + 20.2, z),
+            });
+            S.Sphere(new SphereOpts
+            {
+                R = 0.7, W = 10, H = 7, Style = PlushStyle.Make("#f2c14e", FabKind.Terry, PatKind.None, null, SeamKind.None),
+                M = PlushMath.TRS(x, TownLayout.CURB + 23.5, z),
+            });
             foreach (var (a, b) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
             {
                 AddCircle(x + a * 3.2, z + b * 3.2, 0.5, 14, "pole");
@@ -557,15 +912,59 @@ namespace WackyTown.Town
         }
 
         // buildFair: the ferris wheel, three striped tents and six cones in the fairground. The wheel turns (buildAnimated).
-        void BuildFair(double cx, double cz, SeededRandom rng)
+        void BuildFair(TownChunk C, double cx, double cz, double lx0, double lz0, double lx1, double lz1, SeededRandom rng)
         {
+            C.Ground.Box(new BoxOpts
+            {
+                W = lx1 - lx0, H = 0.14, D = lz1 - lz0, R = 0.06, Puff = 0.05, Seg = 10,
+                Style = PlushStyle.Make("#f4d6a0", FabKind.Burlap, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(cx, TownLayout.CURB + 0.01, cz),
+            });
+            DualBuilder S = C.Solid;
+            // the ferris wheel's frame (the wheel itself turns; see buildAnimated)
             double wx = cx + 6, wz = cz + 4, hub = 17;
+            foreach (int sz in new[] { -1, 1 })
+            {
+                foreach (int sx in new[] { -1, 1 })
+                {
+                    S.Cyl(new CylOpts
+                    {
+                        R = 0.45, H = hub + 1.5, RR = 0.15, N = 8,
+                        Style = PlushStyle.Make("#f2f2f2", FabKind.Cord, PatKind.None, null, SeamKind.Crease),
+                        M = PlushMath.TRS(wx + sx * 4.5, TownLayout.CURB + hub / 2, wz + sz * 2.6, 0, 0, sx * 0.26),
+                    });
+                }
+            }
+            S.Cyl(new CylOpts
+            {
+                R = 0.9, H = 6.4, RR = 0.3, N = 12,
+                Style = PlushStyle.Make("#f2c14e", FabKind.Vinyl, PatKind.None, null, SeamKind.None),
+                M = PlushMath.TRS(wx, TownLayout.CURB + hub, wz, 0, Math.PI / 2),
+            });
             AddBox(wx - 6, wz - 3.4, wx + 6, wz + 3.4, 30, "fair");
             Ao.Add(new TownAo { Box = true, X0 = wx - 6, Z0 = wz - 3, X1 = wx + 6, Z1 = wz + 3, H = 6 });
-            Anim.Add(new TownAnim { Type = "wheel", X = wx, Y = CURB + hub, Z = wz, R = 13 });
+            Anim.Add(new TownAnim { Type = "wheel", X = wx, Y = TownLayout.CURB + hub, Z = wz, R = 13 });
             Landmarks.Add(new TownLandmark { Name = "Ferris Wheel", X = wx, Z = wz });
-            foreach (var (tx, tz) in new[] { (cx - 12, cz - 10), (cx - 12, cz + 8), (cx + 10, cz - 12) })
+            // three striped tents: a cylinder of canvas, a striped dome, and a pompom on the top
+            foreach (var (tx, tz, tentC) in new[] { (cx - 12, cz - 10, "#e84a5f"), (cx - 12, cz + 8, "#2a9d8f"), (cx + 10, cz - 12, "#6a4c93") })
             {
+                S.Cyl(new CylOpts
+                {
+                    R = 4, H = 3, RR = 0.4, N = 16, SeamAround = true, NoCap = true,
+                    Style = PlushStyle.Make("#fff3dc", FabKind.Weave, PatKind.None, null, SeamKind.Stitched),
+                    M = PlushMath.TRS(tx, TownLayout.CURB + 1.5, tz),
+                });
+                S.Sphere(new SphereOpts
+                {
+                    R = 4.6, Sy = 0.75, W = 16, H = 6, TopOnly = true, Gores = 8,
+                    Style = PlushStyle.Make(tentC, FabKind.Weave, PatKind.None, null, SeamKind.Stitched),
+                    M = PlushMath.TRS(tx, TownLayout.CURB + 3, tz),
+                });
+                S.Sphere(new SphereOpts
+                {
+                    R = 0.45, W = 8, H = 5, Style = PlushStyle.Make("#f2c14e", FabKind.Terry, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.TRS(tx, TownLayout.CURB + 6.6, tz),
+                });
                 AddCircle(tx, tz, 4.1, 6, "tent");
                 Ao.Add(new TownAo { Box = false, Cx = tx, Cz = tz, R = 4.5 });
             }
@@ -583,19 +982,78 @@ namespace WackyTown.Town
         // pond and the jump hill (features, in the layout), the ducks, the gazebo's poles, the trees, the benches and the flowers.
         void BuildParkPiece(TownCell c, SeededRandom rng)
         {
-            if (c.Bi != 6 || c.Bj != 2) return; // the rest is placed once
+            double x0 = TownLayout.LX(c.Bi), z0 = TownLayout.LX(c.Bj), x1 = TownLayout.LX(c.Bi + 1), z1 = TownLayout.LX(c.Bj + 1);
             double pkX0 = TownLayout.LX(6) + HR, pkZ0 = TownLayout.LX(2) + HR, pkX1 = TownLayout.LX(8) - HR, pkZ1 = TownLayout.LX(4) - HR;
             double pcx = (pkX0 + pkX1) / 2, pcz = (pkZ0 + pkZ1) / 2;
-            double pr = 15, px = pcx + 24, pz = pcz + 24;       // the pond
-            Anim.Add(new TownAnim { Type = "ducks", X = px, Z = pz, R = pr * 0.6, Y = CURB + 0.25 });
-            double hx = pcx - 26, hz = pcz - 24, hr = 13;        // the jump hill
-            double gx = pcx + 26, gz = pcz - 26;                 // the gazebo
+            // this cell's quarter of the park, clipped to the park bounds: every park block lays its own lawn
+            double qx0 = Math.Max(x0, pkX0), qz0 = Math.Max(z0, pkZ0), qx1 = Math.Min(x1, pkX1), qz1 = Math.Min(z1, pkZ1);
+            Chunks.Get((qx0 + qx1) / 2, (qz0 + qz1) / 2).Ground.Box(new BoxOpts
+            {
+                W = qx1 - qx0, H = 0.5, D = qz1 - qz0, R = 0.24, Puff = 0.06, Seg = 12,
+                Style = PlushStyle.Make("#78c46a", FabKind.Terry, PatKind.None, null, SeamKind.None, 1.3),
+                M = PlushMath.TRS((qx0 + qx1) / 2, TownLayout.CURB - 0.25, (qz0 + qz1) / 2),
+            });
+            if (c.Bi != 6 || c.Bj != 2) return; // the rest is placed once
+            TownChunk Cc = Chunks.Get(pcx, pcz);
+            DualBuilder S = Cc.Solid;
+            // felt paths: a cross through the middle, and a ring round the pond
+            PlushStyle path = PlushStyle.Make("#f0d9a8", FabKind.Felt, PatKind.None, null, SeamKind.Stitched);
+            Cc.Ground.Box(new BoxOpts
+            {
+                W = pkX1 - pkX0 - 2, H = 0.12, D = 7, R = 0.05, Puff = 0.04, Seg = 10, Style = path,
+                M = PlushMath.TRS(pcx, TownLayout.CURB + 0.02, pcz),
+            });
+            Cc.Ground.Box(new BoxOpts
+            {
+                W = 7, H = 0.12, D = pkZ1 - pkZ0 - 2, R = 0.05, Puff = 0.04, Seg = 10, Style = path,
+                M = PlushMath.TRS(pcx, TownLayout.CURB + 0.021, pcz),
+            });
+            // the pond (shallow: you can splash through it)
+            double pr = 15, px = pcx + 24, pz = pcz + 24;
+            Cc.Ground.Cyl(new CylOpts
+            {
+                R = pr + 1.2, H = 0.5, RR = 0.25, N = 32,
+                Style = PlushStyle.Make("#d9c8a8", FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                Cap = PlushStyle.Make("#4fa3d8", FabKind.Satin, PatKind.Water, null, SeamKind.None),
+                M = PlushMath.TRS(px, TownLayout.CURB - 0.05, pz),
+            });
+            Anim.Add(new TownAnim { Type = "ducks", X = px, Z = pz, R = pr * 0.6, Y = TownLayout.CURB + 0.25 });
+            // the jump hill
+            double hx = pcx - 26, hz = pcz - 24, hr = 13, hh = 3.6;
+            S.Sphere(new SphereOpts
+            {
+                R = hr, Sy = hh / hr, W = 24, H = 8, TopOnly = true,
+                Style = PlushStyle.Make("#86cc6e", FabKind.Terry, PatKind.Quilt, new double[] { 3, 0, 0, 0 }, SeamKind.None),
+                M = PlushMath.TRS(hx, TownLayout.CURB - 0.02, hz),
+            });
+            // the gazebo: six posts round its base, and a striped roof
+            double gx = pcx + 26, gz = pcz - 26;
+            double[] cream = PlushMath.LinearFromHex("#fff3dc");
             for (int k = 0; k < 6; k++)
             {
                 double a = (k / 6.0) * Math.PI * 2;
+                S.Cyl(new CylOpts
+                {
+                    R = 0.3, H = 3.6, RR = 0.1, N = 8,
+                    Style = PlushStyle.Make("#fff3dc", FabKind.Cord, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.TRS(gx + Math.Cos(a) * 4, TownLayout.CURB + 2, gz + Math.Sin(a) * 4),
+                });
                 AddCircle(gx + Math.Cos(a) * 4, gz + Math.Sin(a) * 4, 0.35, 4, "pole");
             }
+            S.Cyl(new CylOpts
+            {
+                R = 5, H = 0.6, RR = 0.25, N = 18,
+                Style = PlushStyle.Make("#c98b5e", FabKind.Cord, PatKind.None, null, SeamKind.Stitched),
+                M = PlushMath.TRS(gx, TownLayout.CURB + 0.3, gz),
+            });
+            S.Sphere(new SphereOpts
+            {
+                R = 5.6, Sy = 0.6, W = 18, H = 6, TopOnly = true, Gores = 6,
+                Style = PlushStyle.Make("#e84a5f", FabKind.Weave, PatKind.Stripes, new double[] { 0.9, cream[0], cream[1], cream[2] }, SeamKind.Stitched),
+                M = PlushMath.TRS(gx, TownLayout.CURB + 3.8, gz),
+            });
             Landmarks.Add(new TownLandmark { Name = "Park", X = pcx, Z = pcz });
+            // the trees, placed where they are not in the way of the pond, the hill or the gazebo
             for (int k = 0; k < 34; k++)
             {
                 double x = rng.Range(pkX0 + 4, pkX1 - 4), z = rng.Range(pkZ0 + 4, pkZ1 - 4);
@@ -603,7 +1061,7 @@ namespace WackyTown.Town
                 if (Math.Pow(x - px, 2) + Math.Pow(z - pz, 2) < Math.Pow(pr + 4, 2)
                     || Math.Pow(x - hx, 2) + Math.Pow(z - hz, 2) < Math.Pow(hr + 3, 2)
                     || Math.Pow(x - gx, 2) + Math.Pow(z - gz, 2) < 64) continue;
-                Tree(x, z, rng, null);
+                Tree(S, x, z, rng, null);
             }
             Props.Add(new TownProp("bench", pcx + 6, pcz - 14, Math.PI / 2));
             Props.Add(new TownProp("bench", pcx - 6, pcz + 14, -Math.PI / 2));
@@ -614,6 +1072,13 @@ namespace WackyTown.Town
                 double x = rng.Range(pkX0 + 6, pkX1 - 6), z = rng.Range(pkZ0 + 6, pkZ1 - 6);
                 Props.Add(new TownProp("flower", x, z, 0));
             }
+            // the park's outer sidewalk ring
+            PlushStyle walk = PlushStyle.Make("#ddd3c6", FabKind.Felt, PatKind.None, null, SeamKind.Stitched, 1.3);
+            double ringW = TownLayout.WALK;
+            Cc.Ground.Box(new BoxOpts { W = pkX1 - pkX0, H = 0.1, D = ringW, R = 0.04, Puff = 0.02, Seg = 12, Style = walk, M = PlushMath.TRS(pcx, TownLayout.CURB + 0.01, pkZ0 + ringW / 2) });
+            Cc.Ground.Box(new BoxOpts { W = pkX1 - pkX0, H = 0.1, D = ringW, R = 0.04, Puff = 0.02, Seg = 12, Style = walk, M = PlushMath.TRS(pcx, TownLayout.CURB + 0.01, pkZ1 - ringW / 2) });
+            Cc.Ground.Box(new BoxOpts { W = ringW, H = 0.1, D = pkZ1 - pkZ0, R = 0.04, Puff = 0.02, Seg = 12, Style = walk, M = PlushMath.TRS(pkX0 + ringW / 2, TownLayout.CURB + 0.011, pcz) });
+            Cc.Ground.Box(new BoxOpts { W = ringW, H = 0.1, D = pkZ1 - pkZ0, R = 0.04, Puff = 0.02, Seg = 12, Style = walk, M = PlushMath.TRS(pkX1 - ringW / 2, TownLayout.CURB + 0.011, pcz) });
         }
 
         // ---------------------------------------------------------------- the river, the verge and the lights
@@ -876,18 +1341,74 @@ namespace WackyTown.Town
         }
 
         // wallStyle: the wall's fabric and whether it is bricks or windows (two numbers)
-        void WallStyle(SeededRandom rng)
+        PlushStyle WallStyle(SeededRandom rng, string colour, double bay, double fh, double wf, double hf)
         {
-            rng.Pick(WallFabs());
-            rng.Chance(0.18);
+            int fab = FabByName(rng.Pick(WallFabs()));
+            bool bricks = rng.Chance(0.18);
+            return PlushStyle.Make(colour, bricks ? FabKind.Felt : fab, PatKind.Windows, new double[] { bay, fh, wf, hf }, SeamKind.Stitched);
+        }
+
+        // WALL_FABS by name, for the fabric of a wall
+        static int FabByName(string name)
+        {
+            switch (name)
+            {
+                case "FLEECE": return FabKind.Fleece;
+                case "WEAVE": return FabKind.Weave;
+                case "KNIT": return FabKind.Knit;
+                case "TWILL": return FabKind.Twill;
+                case "CORD": return FabKind.Cord;
+                default: return FabKind.Felt;
+            }
+        }
+
+        // SHOP_NAMES (fabric.js): the signs' names. A sign's pattern is its index in this list.
+        static string[] ShopNames()
+        {
+            return new[]
+            {
+                "BUTTON BAKERY", "YARN BARN", "SEW & SEW", "FLUFF CAFE", "PINS PIZZA", "THIMBLE TOYS", "BOBBIN BOOKS", "STITCH DINER",
+                "COTTON CANDY", "FELT GOOD GYM", "KNIT WITS", "PURL PETS", "ZIPPER MOTORS", "PATCH PHARMACY", "TASSEL TACOS", "PLUSH BANK",
+                "HEMLINE HATS", "DARN GOOD DONUTS", "SPOOL SHOES", "NEEDLE NEWS", "QUILT & CO", "POMPOM PARLOR", "TWEED TAILOR", "LINT LAUNDRY",
+                "FRINGE FLOWERS", "BOBBLE BURGERS", "VELVET VIDEO", "CROCHET CORNER", "LACE LIBRARY", "GINGHAM GROCER", "SNUGGLE SUITES", "MITTEN MARKET",
+                "FLUFFINGTON HALL", "POLICE", "FIRE STATION", "SCHOOL", "MUSEUM", "POST OFFICE", "TOWN BANK", "CINEMA",
+                "CHECKPOINT", "FINISH", "START",
+            };
         }
 
         // awningAndSign: a striped awning with a row of pompoms, and a sign. Both are geometry; they draw their colours.
-        void AwningAndSign(SeededRandom rng)
+        void AwningAndSign(DualBuilder S, double x, double z, double rot, double w, double d, double h0, SeededRandom rng, int signIdx)
         {
-            rng.Pick(new[] { "#e84a5f", "#2a9d8f", "#3d5a80", "#f2a541", "#6a4c93", "#43aa8b" });
-            rng.Pick(SignColours());
-            rng.Pick(SignColours());
+            double[] baseM = PlushMath.TRS(x, TownLayout.CURB, z, rot);
+            string awningC = rng.Pick(new[] { "#e84a5f", "#2a9d8f", "#3d5a80", "#f2a541", "#6a4c93", "#43aa8b" });
+            double aw = Math.Min(w - 2, 11);
+            double[] cream = PlushMath.LinearFromHex("#fff3dc");
+            S.Box(new BoxOpts
+            {
+                W = aw, H = 0.32, D = 2.4, R = 0.14, Puff = 0.12, Seg = 2,
+                Style = PlushStyle.Make(awningC, FabKind.Weave, PatKind.Stripes, new double[] { 0.55, cream[0], cream[1], cream[2] }, SeamKind.Crease),
+                M = PlushMath.Mul(baseM, PlushMath.TRS(0, h0 - 0.15, d / 2 + 1.05, 0, 0.33)),
+            });
+            // the scalloped valance: a row of felt pompoms
+            for (int k = 0; k < Math.Floor(aw / 1.1); k++)
+            {
+                S.Sphere(new SphereOpts
+                {
+                    R = 0.24, W = 5, H = 3,
+                    Style = PlushStyle.Make(awningC, FabKind.Felt, PatKind.None, null, SeamKind.None),
+                    M = PlushMath.Mul(baseM, PlushMath.TRS(-aw / 2 + 0.55 + k * 1.1, h0 - 0.65, d / 2 + 2.25)),
+                });
+            }
+            double signW = Math.Min(w - 3, 9);
+            string signC = rng.Pick(SignColours());
+            string signFaceC = rng.Pick(SignColours());
+            S.Box(new BoxOpts
+            {
+                W = signW, H = 1.4, D = 0.36, R = 0.15, Puff = 0.06, Seg = 2,
+                Style = PlushStyle.Make(signC, FabKind.Felt, PatKind.None, null, SeamKind.Stitched),
+                Faces = new Dictionary<string, PlushStyle> { { "pz", PlushStyle.Make(signFaceC, FabKind.Felt, PatKind.Sign, new double[] { signIdx, 0, 0, 0 }, SeamKind.None) } },
+                M = PlushMath.Mul(baseM, PlushMath.TRS(0, h0 + 0.95, d / 2 + 0.2)),
+            });
         }
 
         // tree: a pine (kind 'pine') or a pompom tree (kind 'pom'). With no kind given, one number chooses. The trunk's circle

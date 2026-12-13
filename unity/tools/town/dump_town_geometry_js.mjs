@@ -108,6 +108,10 @@ try {
     for (const b of parts) all.append(b);
     const names = ['g0', 's0', 's1', 'g1'];
     const cells = parts.map((b, i) => `${names[i]} ${digest(b)}`);
+    // DUMP_CHUNK=<key> prints every vertex of that chunk to stderr, for finding the first value that differs from TrackCheck
+    if (process.env.DUMP_CHUNK === String(k)) {
+      for (let i = 0; i < parts.length; i++) for (let v = 0; v < parts[i].vcount; v++) console.error(`${names[i]} ${vertexLine(parts[i], v).trimEnd()}`);
+    }
     out.push(`chunk ${k} ext ${f(all.halfExtent())} ${cells.join(' | ')}`);
   }
   out.push(`chunks ${keys.length}`);

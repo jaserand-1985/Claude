@@ -39,6 +39,15 @@ public static class TownGeometryCheck
             foreach (PlushBuilder b in parts) all.Append(b);
             var cells = new List<string>();
             for (int i = 0; i < parts.Length; i++) cells.Add(names[i] + " " + Digest(parts[i]));
+            // DUMP_CHUNK=<key> prints every vertex of that chunk to stderr, for finding the first value that differs from the JS dump
+            if (Environment.GetEnvironmentVariable("DUMP_CHUNK") == c.Key.ToString())
+            {
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    PlushMesh dm = PlushMesh.From(parts[i]);
+                    for (int v = 0; v < dm.VertexCount; v++) Console.Error.WriteLine(names[i] + " " + VertexLine(dm, v));
+                }
+            }
             output.WriteLine("chunk " + c.Key + " ext " + F(all.HalfExtent()) + " " + string.Join(" | ", cells));
         }
         output.WriteLine("chunks " + chunks.Count);
