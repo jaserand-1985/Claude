@@ -114,7 +114,8 @@ namespace WackyTown.Game
         List<TownCheckpoint> stuntGates; // the track's gates, the finish last: made once the race exists
         TownCheckpoint stuntStart;  // the track's start gate
         bool stuntBegun;            // the race's marks have begun (UpdateStunt)
-        readonly Dictionary<string, Mesh> carMeshes = new Dictionary<string, Mesh>(); // one plush model per kind of car
+        readonly Dictionary<string, CarParts> carMeshes = new Dictionary<string, CarParts>(); // the plush parts of each kind of car, by colour
+        Mesh wheelPlain, wheelMirrored;                                                       // the wheels, made by EnsureWheels
 
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
         readonly List<WheelView> wheels = new List<WheelView>();
@@ -658,10 +659,10 @@ namespace WackyTown.Game
         // The garage's car, where it stands, in the colour the player chose; it is drawn as the game's cars are.
         public void DrawPreview(string type, string colour, double x, double z, double heading)
         {
-            Mesh mesh = CarMesh(type, colour);
-            if (mesh == null || plush == null) return;
+            CarParts parts = CarPartsOf(type, colour);
+            if (parts == null || plush == null) return;
             double[] m = PlushMath.TRS(x, GroundAt(x, z), z, heading);
-            Graphics.DrawMesh(mesh, TownFrame.ToMatrix(m), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+            DrawCar(parts, m, m, 0, 0);
         }
 
         public void SetChase(bool on)
@@ -721,33 +722,68 @@ namespace WackyTown.Game
             if (menus && menuFocus != null) focus = menuFocus;
         }
 
+        // The plush parts of a kind of car: its body, without its wheels, and the measures its wheels go by. The wheels are drawn
+        // apart, so they can turn (DrawCar).
+        sealed class CarParts
+        {
+            public Mesh Body;
+            public double WheelX, WheelZ, Wr;
+        }
+
         void DrawCars()
         {
             foreach (Car car in game.Cars)
             {
                 if (car.WreckT > 0) continue;
-                Mesh mesh = CarMesh(car.Type, car == game.Player && ColourOf != null ? ColourOf(car.Type) : null);
-                if (mesh == null) continue;
-                double[] m = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, car.Pitch, car.Roll);
-                Graphics.DrawMesh(mesh, TownFrame.ToMatrix(m), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+                CarParts parts = CarPartsOf(car.Type, car == game.Player && ColourOf != null ? ColourOf(car.Type) : null);
+                if (parts == null) continue;
+                double[] body = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, car.Pitch, car.Roll);
+                double[] group = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading);
+                DrawCar(parts, body, group, car.Spin, car.SteerVis);
             }
         }
 
-        // The plush model of a kind of car, from the game's own geometry (CarModels), built once and in the town's frame. A kind with no
-        // model yet has no mesh, so its cars are not drawn.
-        Mesh CarMesh(string type, string colour)
+        // Draws a car: its body, which pitches and rolls with it, and its four wheels. The wheels hang from the car's group, which turns
+        // with the heading only (vehicles.js), so they stay level. Each rolls by spin, and the front pair also turns by steer.
+        void DrawCar(CarParts parts, double[] body, double[] group, double spin, double steer)
+        {
+            Graphics.DrawMesh(parts.Body, TownFrame.ToMatrix(body), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+            EnsureWheels();
+            Matrix4x4 at = TownFrame.ToMatrix(group);
+            foreach (int sx in new[] { 1, -1 })
+            {
+                foreach (int sz in new[] { 1, -1 })
+                {
+                    double[] wheel = PlushMath.TRS(sx * parts.WheelX, parts.Wr, sz * parts.WheelZ, sz > 0 ? steer : 0, spin, 0);
+                    Graphics.DrawMesh(sx > 0 ? wheelPlain : wheelMirrored, at * TownFrame.ToMatrix(wheel), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+                }
+            }
+        }
+
+        // The two wheel meshes, made once: the wheel as vehicles.js draws it, and the left-hand one, which vehicles.js mirrors (scale.x = -1)
+        // so its hub button faces outward. The mirror is made in the game's frame, and the town's frame then turns it as it turns every mesh.
+        void EnsureWheels()
+        {
+            if (wheelPlain != null) return;
+            wheelPlain = TownFrame.ToMesh(CarModels.Wheel(), "Car wheel");
+            wheelMirrored = PlushCar.ToMesh(PlushMesh.From(CarModels.Wheel()).InUnityFrame(true).MirrorZ(false), "Car wheel mirrored");
+        }
+
+        // The plush parts of a kind of car, from the game's own geometry (CarModels), built once and in the town's frame. A kind with no
+        // model yet has none, so its cars are not drawn.
+        CarParts CarPartsOf(string type, string colour)
         {
             string key = type + "|" + (colour ?? "");
-            Mesh mesh;
-            if (carMeshes.TryGetValue(key, out mesh)) return mesh;
-            mesh = null;
+            CarParts parts;
+            if (carMeshes.TryGetValue(key, out parts)) return parts;
+            parts = null;
             if (CarModels.IsPorted(type))
             {
-                CarModels.Built built = CarModels.Build(type, colour ?? CarModels.DefaultColour(type), true, true);
-                mesh = TownFrame.ToMesh(built.Body, "Car " + type);
+                CarModels.Built built = CarModels.Build(type, colour ?? CarModels.DefaultColour(type), true, false);
+                parts = new CarParts { Body = TownFrame.ToMesh(built.Body, "Car " + type), WheelX = built.WheelX, WheelZ = built.WheelZ, Wr = built.Wr };
             }
-            carMeshes[key] = mesh;
-            return mesh;
+            carMeshes[key] = parts;
+            return parts;
         }
 
         // main.js update(): the physics runs in up to eight steps of at most 1/120 s, and each step collides the cars with the props
@@ -967,7 +1003,9 @@ namespace WackyTown.Game
             Discard(plush);
             Discard(tinted);
             Discard(countryside);
-            foreach (Mesh mesh in carMeshes.Values) Discard(mesh);
+            foreach (CarParts parts in carMeshes.Values) if (parts != null) Discard(parts.Body);
+            Discard(wheelPlain);
+            Discard(wheelMirrored);
             if (follow != null) Discard(follow.gameObject);
             if (hud != null) hud.Release();
             if (traffic != null) traffic.Release();
