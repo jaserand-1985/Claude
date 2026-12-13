@@ -11,6 +11,29 @@ namespace WackyTown.Town
         public int Key;
         public readonly DualBuilder Ground = new DualBuilder();
         public readonly DualBuilder Solid = new DualBuilder(TownLayout.CURB);
+
+        // The four parts sewn into one builder, as town.js's build sews them: ground LOD0, solid LOD0, solid LOD1 (the shadow
+        // casters) and ground LOD1. The index runs are in the TownSewn it returns.
+        public TownSewn Sew()
+        {
+            var all = new PlushBuilder();
+            all.Append(Ground.Lod0);
+            all.Append(Solid.Lod0);
+            int s0 = all.Idx.Count;
+            all.Append(Solid.Lod1);
+            int s1 = all.Idx.Count;
+            all.Append(Ground.Lod1);
+            return new TownSewn { All = all, S0 = s0, S1 = s1, End = all.Idx.Count };
+        }
+    }
+
+    // A chunk sewn into one builder. Its index runs are LOD0 [0, S0), LOD1 [S0, End) and the shadow casters [S0, S1), which
+    // is the solid LOD1. A chunk with nothing in it has End 0 and gets no mesh.
+    public sealed class TownSewn
+    {
+        public PlushBuilder All;
+        public int S0, S1, End;
+        public bool CastsShadow { get { return S1 > S0; } }
     }
 
     // town.js's get(x, z): the chunk that holds a point, made the first time anything asks for it. The chunks are kept in the

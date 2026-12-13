@@ -6,8 +6,10 @@
 //   diff geo_js.txt geo_cs.txt
 // Use `all` for every stage. Each chunk is one line: its key, the largest half-extent of its four parts together, then for each
 // part (ground LOD0, solid LOD0, solid LOD1, ground LOD1, in the order Town.build joins them) its vertex count, triangle count and
-// a FNV-1a hash of its vertex and triangle lines. The hashes cover every vertex value, in order, to six decimals. The countryside
-// (town.js's farGeo) is in no chunk: after the chunks it is one line, "countryside", with its vertex count, triangle count and hash.
+// a FNV-1a hash of its vertex and triangle lines. The hashes cover every vertex value, in order, to six decimals. After the four
+// parts, each chunk line gives the chunk sewn into one mesh: its digest, then the index counts at the end of the LOD0 run, the
+// shadow run and the whole. The countryside (town.js's farGeo) is in no chunk: after the chunks it is one line, "countryside",
+// with its vertex count, triangle count and hash.
 //
 // town.js, the plush builders and the fabric are copied to a temporary folder with three.js from the vendored build, so nothing in
 // the repo changes. town.js does not export its chunk size (CHUNK), so the chunk map below copies Town.build's get().
@@ -119,15 +121,18 @@ try {
   for (const k of keys) {
     const c = byKey.get(k);
     const parts = [c.ground.lod0, c.solid.lod0, c.solid.lod1, c.ground.lod1];
+    // sewn as town.js's build sews them, noting the index counts at the end of the LOD0 run, the shadow run and the whole
     const all = new PlushBuilder();
-    for (const b of parts) all.append(b);
+    all.append(parts[0]); all.append(parts[1]); const s0 = all.idx.length;
+    all.append(parts[2]); const s1 = all.idx.length;
+    all.append(parts[3]); const end = all.idx.length;
     const names = ['g0', 's0', 's1', 'g1'];
     const cells = parts.map((b, i) => `${names[i]} ${digest(b)}`);
     // DUMP_CHUNK=<key> prints every vertex of that chunk to stderr, for finding the first value that differs from TrackCheck
     if (process.env.DUMP_CHUNK === String(k)) {
       for (let i = 0; i < parts.length; i++) for (let v = 0; v < parts[i].vcount; v++) console.error(`${names[i]} ${vertexLine(parts[i], v).trimEnd()}`);
     }
-    out.push(`chunk ${k} ext ${f(all.halfExtent())} ${cells.join(' | ')}`);
+    out.push(`chunk ${k} ext ${f(all.halfExtent())} ${cells.join(' | ')} | mesh ${digest(all)} ${s0} ${s1} ${end}`);
   }
   out.push(`chunks ${keys.length}`);
   if (stages.includes('countryside')) out.push(`countryside ${digest(countrysideBuilder())}`);

@@ -8,7 +8,9 @@ using WackyTown.Town;
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownBuilder.RunStage, TownChunks.cs) for the stages
 // named, in the order town.js's build runs them: roads, cells, river, outskirts, countryside, signals, ramps; or all of them.
 // The lines are the ones tools/town/dump_town_geometry_js.mjs prints from town.js, so compare the two with diff. It needs no data
-// files. The countryside touches no chunk, so it is one more line, after the chunks: "countryside" and its digest.
+// files. Each chunk line ends with the chunk sewn into one mesh (TownSewn.cs): its digest, then the index counts at the end of
+// its LOD0 run, its shadow run and the whole. The countryside touches no chunk, so it is one more line, after the chunks:
+// "countryside" and its digest.
 public static class TownGeometryCheck
 {
     static string[] AllStages()
@@ -36,8 +38,8 @@ public static class TownGeometryCheck
         {
             // The four parts in the order Town.build joins them: ground LOD0, solid LOD0, solid LOD1, ground LOD1.
             PlushBuilder[] parts = { c.Ground.Lod0, c.Solid.Lod0, c.Solid.Lod1, c.Ground.Lod1 };
-            var all = new PlushBuilder();
-            foreach (PlushBuilder b in parts) all.Append(b);
+            TownSewn sewn = c.Sew();
+            PlushBuilder all = sewn.All;
             var cells = new List<string>();
             for (int i = 0; i < parts.Length; i++) cells.Add(names[i] + " " + Digest(parts[i]));
             // DUMP_CHUNK=<key> prints every vertex of that chunk to stderr, for finding the first value that differs from the JS dump
@@ -49,7 +51,9 @@ public static class TownGeometryCheck
                     for (int v = 0; v < dm.VertexCount; v++) Console.Error.WriteLine(names[i] + " " + VertexLine(dm, v));
                 }
             }
-            output.WriteLine("chunk " + c.Key + " ext " + F(all.HalfExtent()) + " " + string.Join(" | ", cells));
+            // then the chunk sewn into one mesh: its digest, and the index counts at the end of the LOD0 run, the shadow run and the whole
+            output.WriteLine("chunk " + c.Key + " ext " + F(all.HalfExtent()) + " " + string.Join(" | ", cells)
+                + " | mesh " + Digest(all) + " " + sewn.S0 + " " + sewn.S1 + " " + sewn.End);
         }
         output.WriteLine("chunks " + chunks.Count);
         if (stages.Contains("countryside")) output.WriteLine("countryside " + Digest(town.Countryside));
