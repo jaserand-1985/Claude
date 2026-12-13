@@ -9,6 +9,9 @@ namespace WackyTown.Town
     {
         public double X, Y, Z, R;
         public PlushBuilder Near, Far, Gondola;
+
+        // Which of the two shapes shows (the visible flags of town.js's wheel and wheelFar): the near one at first.
+        public bool NearShown = true, FarShown;
     }
 
     // buildAnimated's wheels and their moving parts, as town.js's update moves them.

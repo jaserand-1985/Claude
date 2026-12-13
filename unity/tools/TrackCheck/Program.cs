@@ -81,6 +81,13 @@ if (args.Length == 2 && args[0] == "--town-ao")
     return TownAoCheck.Run(args[1], Console.Out);
 }
 
+// --town-lod prints the town's level-of-detail decisions along a walk of cameras (TownLodCheck.cs), for diff against
+// tools/town/dump_lod_js.mjs. It needs no data files.
+if (args.Length == 1 && args[0] == "--town-lod")
+{
+    return TownLodCheck.Run(Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

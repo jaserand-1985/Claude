@@ -28,6 +28,46 @@ namespace WackyTown.Town
             all.Append(Ground.Lod1);
             return new TownSewn { All = all, S0 = s0, S1 = s1, End = all.Idx.Count };
         }
+
+        // town.js's chunk box (c.box): the bounds of the chunk's sewn geometry, grown to take in every instanced copy's position,
+        // then grown by 4 m on each side. town.js takes the geometry's bounds from its 16-bit packed positions, which lie within
+        // 2 mm of these, so a distance can differ from town.js only when it falls within 2 mm of a threshold. A chunk with nothing
+        // in it has the empty box that three.js's Box3 starts with: min at +infinity, max at -infinity.
+        public double[] Bounds()
+        {
+            var box = new double[]
+            {
+                double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity,
+                double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity,
+            };
+            TownSewn sewn = Sew();
+            if (sewn.End == 0) return box;
+            PlushMesh m = PlushMesh.From(sewn.All);
+            for (int v = 0; v < m.VertexCount; v++)
+            {
+                for (int a = 0; a < 3; a++)
+                {
+                    double p = m.Pos[v * 3 + a];
+                    if (p < box[a]) box[a] = p;
+                    if (p > box[a + 3]) box[a + 3] = p;
+                }
+            }
+            foreach (TownPiece piece in Pieces)
+            {
+                for (int a = 0; a < 3; a++)
+                {
+                    double p = piece.M[12 + a];
+                    if (p < box[a]) box[a] = p;
+                    if (p > box[a + 3]) box[a + 3] = p;
+                }
+            }
+            for (int a = 0; a < 3; a++)
+            {
+                box[a] -= 4;
+                box[a + 3] += 4;
+            }
+            return box;
+        }
     }
 
     // A chunk sewn into one builder. Its index runs are LOD0 [0, S0), LOD1 [S0, End) and the shadow casters [S0, S1), which
