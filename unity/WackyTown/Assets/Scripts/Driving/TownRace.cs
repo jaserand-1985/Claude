@@ -48,7 +48,7 @@ namespace WackyTown.Driving
 
     // modes.js RaceMode: a Checkpoint Race (you against three rivals) or Beat the Clock (you alone) on a town course. The rivals are driven
     // with the nav fields to their next checkpoint, and rubber-banded so that the race stays close. The gates, the balloons and the arrow are
-    // the view's, and they read this state. The sounds go to the game's ITownSound. Not ported yet: the HUD's and the minimap's marks.
+    // the view's, and they read this state. The sounds go to the game's ITownSound, and the minimap's marks come from MapMarks().
     public sealed class TownRace
     {
         public const double CheckpointRadius = 10.5; // CP_R
@@ -369,7 +369,7 @@ namespace WackyTown.Driving
         }
 
         // The rivals' car colours (CARS in vehicles.js), which the minimap draws them in. CarModels.DefaultColour has the same colours.
-        static string RivalColour(string type)
+        public static string RivalColour(string type)
         {
             switch (type)
             {

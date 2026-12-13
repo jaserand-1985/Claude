@@ -26,6 +26,8 @@ namespace WackyTown.Game
         readonly Minimap map;
         readonly GameObject root;
         readonly RawImage picture;
+        Texture2D townTexture;   // the town's picture, made once; it is kept, since UseTown shows it again
+        Texture2D shown;         // the texture on the picture now (a stunt track's is made when its race begins, and freed when it ends)
         readonly RectTransform marks;
         readonly List<DotPair> dots = new List<DotPair>();
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();   // the textures and sprites this view made, freed with it
@@ -71,13 +73,13 @@ namespace WackyTown.Game
             var pictureGo = new GameObject("Picture", typeof(RectTransform));
             pictureGo.transform.SetParent(root.transform, false);
             picture = pictureGo.AddComponent<RawImage>();
-            picture.texture = BaseTexture();
+            townTexture = shown = BaseTexture(map.Current);
+            picture.texture = shown;
             picture.raycastTarget = false;
             RectTransform pictureRect = picture.rectTransform;
             pictureRect.anchorMin = pictureRect.anchorMax = new Vector2(0.5f, 0.5f);
             pictureRect.anchoredPosition = new Vector2(0f, -0.22f * r);
-            float side = (float)(map.Size * 1.25 * Minimap.Zoom);
-            pictureRect.sizeDelta = new Vector2(side, side);
+            SizePicture(map.Current);
 
             // the marks go over the picture, and the arrow and the rim over the marks
             var marksGo = new GameObject("Marks", typeof(RectTransform));
@@ -108,7 +110,8 @@ namespace WackyTown.Game
 
             // the car's pixel stays under the arrow: the picture's pivot is that pixel, and it turns by minus the heading turn
             RectTransform pictureRect = picture.rectTransform;
-            pictureRect.pivot = new Vector2((float)(-f.DrawX / map.Size), (float)(1 - (-f.DrawY) / map.Size));
+            MinimapPicture pic = map.Current;
+            pictureRect.pivot = new Vector2((float)(-f.DrawX / pic.W), (float)(1 - (-f.DrawY) / pic.H));
             pictureRect.localRotation = Quaternion.Euler(0f, 0f, (float)(-f.Rot * Mathf.Rad2Deg));
 
             int used = 0;
@@ -160,11 +163,45 @@ namespace WackyTown.Game
             rect.anchoredPosition = at;
         }
 
-        // The base picture, painted once from the layout: the texture's rows come bottom first, as Unity reads them.
-        Texture2D BaseTexture()
+        // minimap.js's setBase and useTown: the picture is a stunt track's, or the town's again.
+        public void SetBase(MinimapPicture picture)
         {
-            byte[] bytes = MinimapRaster.Paint(map.Base, map.Size);
-            var tex = new Texture2D(map.Size, map.Size, TextureFormat.RGBA32, false);
+            map.SetBase(picture);
+            ShowPicture(picture);
+        }
+
+        public void UseTown()
+        {
+            map.UseTown();
+            ShowPicture(map.Current);
+        }
+
+        // Puts a picture's texture on the minimap and sizes it. The texture it had before is freed, unless it is the town's.
+        void ShowPicture(MinimapPicture p)
+        {
+            Texture2D previous = shown;
+            shown = p == map.TownPicture ? townTexture : BaseTexture(p);
+            picture.texture = shown;
+            SizePicture(p);
+            if (previous != null && previous != townTexture)
+            {
+                made.Remove(previous);
+                UnityEngine.Object.Destroy(previous);
+            }
+        }
+
+        // The picture is its base picture's size, times 1.25 and the zoom, as minimap.js draws it.
+        void SizePicture(MinimapPicture p)
+        {
+            RectTransform pictureRect = picture.rectTransform;
+            pictureRect.sizeDelta = new Vector2((float)(p.W * 1.25 * Minimap.Zoom), (float)(p.H * 1.25 * Minimap.Zoom));
+        }
+
+        // The base picture, painted once from its shapes: the texture's rows come bottom first, as Unity reads them.
+        Texture2D BaseTexture(MinimapPicture p)
+        {
+            byte[] bytes = MinimapRaster.Paint(p.Shapes, p.W, p.H);
+            var tex = new Texture2D(p.W, p.H, TextureFormat.RGBA32, false);
             tex.LoadRawTextureData(bytes);
             tex.wrapMode = TextureWrapMode.Clamp;
             tex.filterMode = FilterMode.Bilinear;

@@ -11,7 +11,13 @@ namespace WackyTown.Town
     {
         public static byte[] Paint(IList<BaseShape> shapes, int size)
         {
-            var pix = new float[size * size * 4];
+            return Paint(shapes, size, size);
+        }
+
+        // A picture of w by h pixels, as a stunt track's is (the town's is square).
+        public static byte[] Paint(IList<BaseShape> shapes, int w, int h)
+        {
+            var pix = new float[w * h * 4];
             foreach (BaseShape s in shapes)
             {
                 float r, g, b, a;
@@ -19,14 +25,14 @@ namespace WackyTown.Town
                 double half = s.LineWidth / 2;
                 double x0, y0, x1, y1;
                 Box(s, half, out x0, out y0, out x1, out y1);
-                int i0 = Math.Max(0, (int)Math.Floor(x0)), i1 = Math.Min(size - 1, (int)Math.Ceiling(x1));
-                int j0 = Math.Max(0, (int)Math.Floor(y0)), j1 = Math.Min(size - 1, (int)Math.Ceiling(y1));
+                int i0 = Math.Max(0, (int)Math.Floor(x0)), i1 = Math.Min(w - 1, (int)Math.Ceiling(x1));
+                int j0 = Math.Max(0, (int)Math.Floor(y0)), j1 = Math.Min(h - 1, (int)Math.Ceiling(y1));
                 for (int j = j0; j <= j1; j++)
                 {
                     for (int i = i0; i <= i1; i++)
                     {
                         if (!Inside(s, i + 0.5, j + 0.5, half)) continue;
-                        int k = (j * size + i) * 4;
+                        int k = (j * w + i) * 4;
                         float inv = 1 - a;
                         pix[k] = r * a + pix[k] * inv;
                         pix[k + 1] = g * a + pix[k + 1] * inv;
@@ -36,13 +42,13 @@ namespace WackyTown.Town
                 }
             }
 
-            var bytes = new byte[size * size * 4];
-            for (int j = 0; j < size; j++)
+            var bytes = new byte[w * h * 4];
+            for (int j = 0; j < h; j++)
             {
-                for (int i = 0; i < size; i++)
+                for (int i = 0; i < w; i++)
                 {
-                    int src = (j * size + i) * 4;
-                    int dst = ((size - 1 - j) * size + i) * 4;
+                    int src = (j * w + i) * 4;
+                    int dst = ((h - 1 - j) * w + i) * 4;
                     for (int c = 0; c < 4; c++)
                     {
                         float v = Math.Max(0f, Math.Min(1f, pix[src + c]));

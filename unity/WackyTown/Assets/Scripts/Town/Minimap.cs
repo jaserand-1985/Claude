@@ -121,6 +121,24 @@ namespace WackyTown.Town
         }
     }
 
+    // A base picture to drive over, with the offsets that place the world in it, as minimap.js's canvas and its ox and oz. The town's is one,
+    // and a stunt track's (StuntMinimap) is another. Its shapes are drawn in order.
+    public sealed class MinimapPicture
+    {
+        public readonly IList<BaseShape> Shapes;
+        public readonly int W, H;   // its size in pixels
+        public readonly double Ox, Oz;
+
+        public MinimapPicture(IList<BaseShape> shapes, int w, int h, double ox, double oz)
+        {
+            Shapes = shapes;
+            W = w;
+            H = h;
+            Ox = ox;
+            Oz = oz;
+        }
+    }
+
     // minimap.js's Minimap: the town's base picture, made once from the layout, and the frame drawn for each car and its marks. Nothing
     // here touches Unity. The view turns the base into a texture, and places each frame's marks on the screen.
     public sealed class Minimap
@@ -129,14 +147,22 @@ namespace WackyTown.Town
         public const double Zoom = 1;                    // minimap.js's zoom, which never changes
         public const double Off = TownLayout.EDGE + 20;  // the picture starts this far before the town's origin, as minimap.js's off
 
-        public readonly int Size;                        // the base picture is Size by Size pixels
+        public readonly int Size;                        // the town's base picture is Size by Size pixels
         public readonly List<BaseShape> Base = new List<BaseShape>();
+        public readonly MinimapPicture TownPicture;      // the town's picture, which UseTown puts back
+        public MinimapPicture Current { get; private set; } // the picture drawn now: the town's, or a stunt track's (SetBase)
 
         public Minimap(TownLayout town, IList<TownLandmark> landmarks)
         {
             Size = (int)Math.Ceiling((Off * 2) * K);
             BuildBase(town, landmarks);
+            TownPicture = new MinimapPicture(Base, Size, Size, Off, Off);
+            Current = TownPicture;
         }
+
+        // minimap.js's setBase: another picture to drive over, with its own offsets. UseTown puts the town's back, as useTown does.
+        public void SetBase(MinimapPicture picture) { Current = picture; }
+        public void UseTown() { Current = TownPicture; }
 
         // minimap.js's px(x): a town coordinate in base picture pixels
         public static double PX(double v)
@@ -256,8 +282,8 @@ namespace WackyTown.Town
             f.D = cs * scale;
             f.E = R;
             f.F = cy;
-            f.DrawX = -(x + Off) * K;
-            f.DrawY = -(z + Off) * K;
+            f.DrawX = -(x + Current.Ox) * K;
+            f.DrawY = -(z + Current.Oz) * K;
             f.Background = "#7cbf6c";
 
             foreach (MinimapMark m in marks)

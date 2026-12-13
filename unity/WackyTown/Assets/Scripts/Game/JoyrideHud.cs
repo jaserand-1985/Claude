@@ -335,10 +335,21 @@ namespace WackyTown.Game
             map = new MinimapView(root.transform, layout, landmarks);
         }
 
-        // The town's map is off on a stunt track (its own map is not ported yet), and on again for the town.
+        // The map is on for the town and for a stunt race (with its own picture, from SetMapBase), and off where no race or town is shown.
         public void SetMapShown(bool on)
         {
             if (map != null) map.SetShown(on);
+        }
+
+        // minimap.js's setBase: the minimap draws another picture (a stunt track's) with its own offsets, until UseTownMap puts the town's back.
+        public void SetMapBase(MinimapPicture picture)
+        {
+            if (map != null) map.SetBase(picture);
+        }
+
+        public void UseTownMap()
+        {
+            if (map != null) map.UseTown();
         }
 
         // minimap.js draw: the car's picture and its marks (the golden buttons not found, and the cops), as main.js passes them.

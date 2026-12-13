@@ -328,6 +328,8 @@ namespace WackyTown.Game
                 stuntGates = race.GatePoses();
                 stuntStart = race.StartGatePose();
                 raceMarks.Begin(RaceMarks.OfStunt(race, stuntGates, stuntStart), race.Time, cam.x, -cam.z);
+                hud.SetMapBase(StuntMinimap.Picture(race.Track)); // modes.js: the minimap draws the track's own picture (setBase)
+                hud.SetMapShown(true);
             }
             focus = stunt.PlayerView.transform;
             float step = paused ? 0f : dt;
@@ -341,6 +343,7 @@ namespace WackyTown.Game
                 hud.ShowRace(race.Hud(), player.Speed);
                 hud.Damage(player);
                 hud.Ability(player);
+                hud.Map(player, StuntMapMarks(race), race.Time);
             }
             raceMarks.Frame(RaceMarks.OfStunt(race, stuntGates, stuntStart), step, race.Time, cam.x, -cam.z);
         }
@@ -401,6 +404,33 @@ namespace WackyTown.Game
                 else if (e.T == "rip") townSound.Rip(near);
                 else if (e.T == "splash") townSound.Splash();
             }
+        }
+
+        // modes.js RaceMode.mapMarks for a stunt race, as TownRace.MapMarks does for the town's: the next checkpoint and the one after it
+        // while the player is still racing, and every rival in its car's colour.
+        List<MapMark> StuntMapMarks(StuntRace race)
+        {
+            var marks = new List<MapMark>();
+            RaceRacer me = race.Racers[0];
+            if (!me.Done && stuntGates != null)
+            {
+                if (me.Cp < stuntGates.Count)
+                {
+                    TownCheckpoint c = stuntGates[me.Cp];
+                    marks.Add(new MapMark { X = c.X, Z = c.Z, Kind = "cp" });
+                }
+                if (me.Cp + 1 < stuntGates.Count)
+                {
+                    TownCheckpoint n = stuntGates[me.Cp + 1];
+                    marks.Add(new MapMark { X = n.X, Z = n.Z, Kind = "cp2" });
+                }
+            }
+            foreach (RaceRacer r in race.Racers)
+            {
+                if (r.Me) continue;
+                marks.Add(new MapMark { X = r.Car.Pos.X, Z = r.Car.Pos.Z, Kind = "rival", Colour = TownRace.RivalColour(r.Car.Type) });
+            }
+            return marks;
         }
 
         // The banners and the popups of a stunt race's events, as modes.js shows them: the countdown, the start, the checkpoints, the finish,
@@ -478,7 +508,11 @@ namespace WackyTown.Game
             stunt = null;
             stuntGates = null;
             stuntBegun = false;
-            if (hud != null) hud.SetMapShown(true);
+            if (hud != null)
+            {
+                hud.UseTownMap(); // modes.js's cleanup: the town's picture again
+                hud.SetMapShown(true);
+            }
         }
 
         // The pause menu's Unstick my car (FrontEnd, then the drive resumes): a stunt track's car goes back to its last checkpoint, and the
@@ -1053,7 +1087,7 @@ namespace WackyTown.Game
         }
 
         // Releases the meshes and materials, and clears the contact shadows so the other plush shows none.
-        // ITownView: the joyride's banners, popups and toasts go to the HUD. The map marks are not ported yet.
+        // ITownView: the joyride's banners, popups and toasts go to the HUD.
         public void Big(string text, string tone)
         {
             if (hud != null) hud.Big(text, tone);
