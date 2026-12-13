@@ -73,6 +73,13 @@ if (args.Length == 1 && args[0] == "--species")
     return SpeciesCheck.Run(Console.Out);
 }
 
+// --props prints the town's breakable props, their cars and their particles (PropsCheck.cs), for diff against
+// tools/town/dump_props_js.mjs (props.js). It needs no data files, so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--props")
+{
+    return PropsCheck.Run(Console.Out);
+}
+
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownGeometryCheck.cs) for diff against
 // tools/town/dump_town_geometry_js.mjs. It needs no data files, so it is handled before they are read.
 if (args.Length >= 1 && args[0] == "--town-geometry")
