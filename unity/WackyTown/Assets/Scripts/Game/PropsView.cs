@@ -9,16 +9,15 @@ using Particle = WackyTown.Town.Particle;
 namespace WackyTown.Game
 {
     // The breakable props of props.js drawn in Unity: the lamp posts, hydrants, mailboxes, benches and the rest, one model a kind,
-    // drawn instanced, and the particles of the smashed ones (the stuffing puffs and the felt scraps). Props and Particles simulate
-    // them; this draws them for the camera, in the game's frame mirrored into Unity's (TownFrame). The sparkles (props.js's stars)
-    // wait for the octahedron model, which modes.js needs first.
+    // drawn instanced, and the particles (the stuffing puffs, the felt scraps and the stars). Props and Particles simulate them;
+    // this draws them for the camera, in the game's frame mirrored into Unity's (TownFrame).
     public sealed class PropsView
     {
         // tiers.js's high tier draws the props within 160 m of the camera (propR)
         const double DrawRange = 160;
 
-        // props.js: each kind has room for 420 props, and the particles for 320 puffs and 220 scraps (the instance buffers' sizes)
-        const int KindCap = 420, PuffCap = 320, ChipCap = 220;
+        // props.js: each kind has room for 420 props, and the particles for 320 puffs, 220 scraps and 80 stars (the instance buffers' sizes)
+        const int KindCap = 420, PuffCap = 320, ChipCap = 220, StarCap = 80;
 
         const string ColourName = "_PlushInstanceColour";
 
@@ -33,9 +32,9 @@ namespace WackyTown.Game
         readonly int[] counts;                  // how many of each kind are drawn this frame
         readonly Matrix4x4[][] kindMatrices;    // each kind's copies this frame, at most KindCap
         readonly Vector4[] whites = new Vector4[KindCap]; // a prop's instance colour: white, so the fabric shows its own colours
-        readonly Mesh puff, chip;
-        readonly Matrix4x4[] puffMatrices = new Matrix4x4[PuffCap], chipMatrices = new Matrix4x4[ChipCap];
-        readonly Vector4[] puffColours = new Vector4[PuffCap], chipColours = new Vector4[ChipCap];
+        readonly Mesh puff, chip, star;
+        readonly Matrix4x4[] puffMatrices = new Matrix4x4[PuffCap], chipMatrices = new Matrix4x4[ChipCap], starMatrices = new Matrix4x4[StarCap];
+        readonly Vector4[] puffColours = new Vector4[PuffCap], chipColours = new Vector4[ChipCap], starColours = new Vector4[StarCap];
         readonly Dictionary<string, Vector4> colourCache = new Dictionary<string, Vector4>();
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         readonly double[] pose = new double[16]; // one matrix at a time, sixteen elements, column by column (as PlushMath.TRS gives it)
@@ -83,6 +82,10 @@ namespace WackyTown.Game
                 Style = PlushStyle.Make("#ffffff", FabKind.Felt, PatKind.None, null, SeamKind.StitchOnly, 1, 1),
             });
             chip = TownFrame.ToMesh(chipBuilder, "Prop scrap");
+            // FX_MODELS.star, an octahedron of radius 0.5 in vinyl with the lamp pattern
+            var starBuilder = new PlushBuilder();
+            starBuilder.Geometry(PlushBuilder.Octahedron(0.5), PlushStyle.Make("#ffffff", FabKind.Vinyl, PatKind.Lamp, new[] { 0.8, 0.5, 0, 0 }, SeamKind.None, 1, 1), null);
+            star = TownFrame.ToMesh(starBuilder, "Prop sparkle");
         }
 
         // Moves the props and the particles on by dt seconds (main.js caps the step at 0.1 s), then draws them for the camera.
@@ -130,10 +133,10 @@ namespace WackyTown.Game
             counts[k]++;
         }
 
-        // The puffs and the scraps, newest first, as props.js's FX draws them: a full buffer draws no more of its kind.
+        // The puffs, the scraps and the stars, newest first, as props.js's FX draws them: a full buffer draws no more of its kind.
         void DrawParticles()
         {
-            int puffs = 0, chips = 0;
+            int puffs = 0, chips = 0, stars = 0;
             for (int i = particles.Parts.Count - 1; i >= 0; i--)
             {
                 Particle p = particles.Parts[i];
@@ -151,9 +154,17 @@ namespace WackyTown.Game
                     chipColours[chips] = ColourOf(p.Colour);
                     chips++;
                 }
+                else if (p.Kind == "star" && stars < StarCap)
+                {
+                    ParticlePose(p, pose);
+                    starMatrices[stars] = TownFrame.ToMatrix(pose);
+                    starColours[stars] = ColourOf(p.Colour);
+                    stars++;
+                }
             }
             Flush(puff, puffMatrices, puffColours, puffs, true, false);
             Flush(chip, chipMatrices, chipColours, chips, false, false);
+            Flush(star, starMatrices, starColours, stars, false, false);
         }
 
         // One instanced draw of the first count copies, with their instance colours.
@@ -227,6 +238,7 @@ namespace WackyTown.Game
             foreach (Mesh mesh in meshes) Discard(mesh);
             Discard(puff);
             Discard(chip);
+            Discard(star);
         }
 
         static void Discard(Mesh mesh)

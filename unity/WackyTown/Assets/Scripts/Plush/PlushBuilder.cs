@@ -685,6 +685,88 @@ namespace WackyTown.Plush
             return g;
         }
 
+        // three.js OctahedronGeometry(radius, 0): eight flat faces on a sphere of that radius, in three's vertex and face order. Each
+        // face's normal is its own, as computeVertexNormals makes it. The uvs are PolyhedronGeometry's: azimuth and inclination, with
+        // its fixes for the seam (a face that straddles it) and for the two poles (each takes the azimuth of its face's centre).
+        public static IndexedGeometry Octahedron(double radius)
+        {
+            double[][] corners =
+            {
+                new double[] { 1, 0, 0 }, new double[] { -1, 0, 0 }, new double[] { 0, 1, 0 },
+                new double[] { 0, -1, 0 }, new double[] { 0, 0, 1 }, new double[] { 0, 0, -1 },
+            };
+            int[][] faces =
+            {
+                new[] { 0, 2, 4 }, new[] { 0, 4, 3 }, new[] { 0, 3, 5 }, new[] { 0, 5, 2 },
+                new[] { 1, 2, 5 }, new[] { 1, 5, 3 }, new[] { 1, 3, 4 }, new[] { 1, 4, 2 },
+            };
+            var g = new IndexedGeometry
+            {
+                Pos = new double[faces.Length * 9], Nrm = new double[faces.Length * 9],
+                Uv = new double[faces.Length * 6], Indices = new int[faces.Length * 3],
+            };
+            for (int f = 0; f < faces.Length; f++)
+            {
+                double[][] p = new double[3][];
+                for (int k = 0; k < 3; k++)
+                {
+                    // three.js emits each face from its second corner, as (b, c, a)
+                    double[] c = corners[faces[f][(k + 1) % 3]];
+                    p[k] = new[] { c[0] * radius, c[1] * radius, c[2] * radius };
+                }
+                // computeVertexNormals on unindexed faces: the normal is (C - B) x (A - B)
+                double cbx = p[2][0] - p[1][0], cby = p[2][1] - p[1][1], cbz = p[2][2] - p[1][2];
+                double abx = p[0][0] - p[1][0], aby = p[0][1] - p[1][1], abz = p[0][2] - p[1][2];
+                double nx = cby * abz - cbz * aby, ny = cbz * abx - cbx * abz, nz = cbx * aby - cby * abx;
+                double nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = f * 3 + k;
+                    g.Pos[v * 3] = p[k][0]; g.Pos[v * 3 + 1] = p[k][1]; g.Pos[v * 3 + 2] = p[k][2];
+                    g.Nrm[v * 3] = nx / nl; g.Nrm[v * 3 + 1] = ny / nl; g.Nrm[v * 3 + 2] = nz / nl;
+                    g.Indices[v] = v;
+                }
+            }
+            // generateUVs: each vertex's azimuth and inclination, with v turned round
+            for (int v = 0; v < faces.Length * 3; v++)
+            {
+                double x = g.Pos[v * 3], y = g.Pos[v * 3 + 1], z = g.Pos[v * 3 + 2];
+                g.Uv[v * 2] = OctaAzimuth(x, z) / 2 / Math.PI + 0.5;
+                g.Uv[v * 2 + 1] = 1 - (OctaInclination(x, y, z) / Math.PI + 0.5);
+            }
+            // correctUVs: a vertex at the seam's far side goes round by one, and a pole takes its face's azimuth
+            for (int f = 0; f < faces.Length; f++)
+            {
+                double cx = 0, cz = 0;
+                for (int k = 0; k < 3; k++) { cx += g.Pos[(f * 3 + k) * 3]; cz += g.Pos[(f * 3 + k) * 3 + 2]; }
+                double azi = OctaAzimuth(cx / 3, cz / 3);
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = f * 3 + k;
+                    if (azi < 0 && g.Uv[v * 2] == 1) g.Uv[v * 2] = g.Uv[v * 2] - 1;
+                    if (g.Pos[v * 3] == 0 && g.Pos[v * 3 + 2] == 0) g.Uv[v * 2] = azi / 2 / Math.PI + 0.5;
+                }
+            }
+            // correctSeam: a face that straddles the seam has its small u's taken round by one
+            for (int f = 0; f < faces.Length; f++)
+            {
+                int i0 = f * 6, i1 = f * 6 + 2, i2 = f * 6 + 4;
+                double x0 = g.Uv[i0], x1 = g.Uv[i1], x2 = g.Uv[i2];
+                double max = Math.Max(x0, Math.Max(x1, x2)), min = Math.Min(x0, Math.Min(x1, x2));
+                if (max > 0.9 && min < 0.1)
+                {
+                    if (x0 < 0.2) g.Uv[i0] += 1;
+                    if (x1 < 0.2) g.Uv[i1] += 1;
+                    if (x2 < 0.2) g.Uv[i2] += 1;
+                }
+            }
+            return g;
+        }
+
+        // three.js's azimuth (atan2(z, -x)) and inclination (atan2(-y, the length of x and z)) of a point
+        static double OctaAzimuth(double x, double z) { return Math.Atan2(z, -x); }
+        static double OctaInclination(double x, double y, double z) { return Math.Atan2(-y, Math.Sqrt(x * x + z * z)); }
+
         // three.js CylinderGeometry(radiusTop, radiusBottom, height, radialSegments, heightSegments, openEnded), the whole turn.
         // A cone is one with a zero top radius, as ConeGeometry is. The torso runs from the top row (v = 0) down to the bottom
         // (v = 1), its normals tilted by the taper. Each cap is a fan: a centre vertex for every segment, then the rim, so the

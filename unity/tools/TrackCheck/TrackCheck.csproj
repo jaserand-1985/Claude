@@ -26,6 +26,7 @@
     <Compile Include="..\..\WackyTown\Assets\Scripts\Plush\*.cs" Link="Port\Plush\%(Filename)%(Extension)" />
     <Compile Include="CarCheck.cs" />
     <Compile Include="CameraCheck.cs" />
+    <Compile Include="OctahedronCheck.cs" />
     <Compile Include="ChevronCheck.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\SeededRandom.cs" Link="Port\Track\SeededRandom.cs" />
     <Compile Include="..\..\WackyTown\Assets\Scripts\Track\StuntPalette.cs" Link="Port\Track\StuntPalette.cs" />
