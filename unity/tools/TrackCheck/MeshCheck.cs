@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using WackyTown.Plush;
 using WackyTown.Tracks;
 
 // Builds the road geometry (RoadMesh.cs) for every stunt track and prints its size and bounds, then checks that it is
@@ -51,5 +52,39 @@ public static class MeshCheck
             };
             o.WriteLine(string.Join("\t", cols));
         }
+    }
+
+    // Counts the road's vertices by colour for every stunt track (RoadMesh.Colours). dump_roadcolours_js.mjs counts the same
+    // vertices in the three.js build, and the two outputs should be identical. A vertex takes the first colour it matches, in
+    // the order road, shoulder, side, rail, pipe, as the JS does. "other" should be 0 on every track.
+    public static void Colours(TrackFile file, TextWriter o)
+    {
+        foreach (TrackData data in file.tracks)
+        {
+            TrackPath tr = TrackBuilder.Build(data, 15);
+            StuntPalette pal = StuntPalette.For(data.id);
+            RoadMesh m = RoadMesh.Build(tr, pal);
+            double[][] want =
+            {
+                PlushMath.LinearFromHex("#5e5b66"),
+                PlushMath.LinearFromHex("#fff3dc"),
+                PlushMath.LinearFromHex(pal.Side),
+                PlushMath.LinearFromHex(pal.Rail),
+                PlushMath.LinearFromHex(pal.Pipe),
+            };
+            int[] hits = new int[want.Length + 1];
+            for (int v = 0; v < m.VertexCount; v++)
+            {
+                int k = 0;
+                while (k < want.Length && !SameColour(m.Colours[v * 3], m.Colours[v * 3 + 1], m.Colours[v * 3 + 2], want[k])) k++;
+                hits[k]++;
+            }
+            o.WriteLine(data.id + " road=" + hits[0] + " shoulder=" + hits[1] + " side=" + hits[2] + " rail=" + hits[3] + " pipe=" + hits[4] + " other=" + hits[5]);
+        }
+    }
+
+    static bool SameColour(double r, double g, double b, double[] rgb)
+    {
+        return Math.Abs(r - rgb[0]) < 1e-9 && Math.Abs(g - rgb[1]) < 1e-9 && Math.Abs(b - rgb[2]) < 1e-9;
     }
 }

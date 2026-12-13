@@ -40,7 +40,8 @@ if (args.Length == 2 && args[0] == "--pillars-fixed")
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size
-bool flagged = drive || pose || mesh;
+bool roadColours = args.Length > 0 && args[0] == "--road-colours"; // --road-colours counts the road's vertices by colour (MeshCheck.Colours)
+bool flagged = drive || pose || mesh || roadColours;
 string dataDir = args.Length > (flagged ? 1 : 0) ? args[flagged ? 1 : 0] : "../../WackyTown/Assets/StreamingAssets/Data";
 var options = new JsonSerializerOptions { IncludeFields = true, PropertyNameCaseInsensitive = true };
 TrackFile file = JsonSerializer.Deserialize<TrackFile>(File.ReadAllText(Path.Combine(dataDir, "stunt_tracks.json")), options);
@@ -61,6 +62,12 @@ if (pose)
 if (mesh)
 {
     MeshCheck.Run(file, Console.Out);
+    return 0;
+}
+
+if (roadColours)
+{
+    MeshCheck.Colours(file, Console.Out);
     return 0;
 }
 
