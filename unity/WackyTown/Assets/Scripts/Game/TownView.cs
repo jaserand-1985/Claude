@@ -296,6 +296,7 @@ namespace WackyTown.Game
             DrawCars();
             if (hud != null) hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
             if (hud != null) hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
+            if (hud != null) hud.Damage(game.Player);
         }
 
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its

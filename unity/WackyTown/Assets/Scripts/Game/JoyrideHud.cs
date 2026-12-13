@@ -34,7 +34,9 @@ namespace WackyTown.Game
         readonly List<PopupLine> popups = new List<PopupLine>();
         readonly List<MinimapMark> mapMarks = new List<MinimapMark>();
         MinimapView map;
-        float bigLeft, toastLeft;
+        float bigLeft, toastLeft, blink;
+        bool dmgLow;
+        readonly UnityEngine.UI.Image dmgBack, dmgFill;
 
         public JoyrideHud()
         {
@@ -68,6 +70,19 @@ namespace WackyTown.Game
             bustFill.rectTransform.anchoredPosition = new Vector2(48, -320);
             bustBack.gameObject.SetActive(false);
             bustFill.gameObject.SetActive(false);
+
+            // the damage bar: a pill over the bottom centre, with the stuffing left as its fill (ui.js damageHud and #dmgBar)
+            dmgBack = MakeBar(top, "Damage back", new Color(0.165f, 0.176f, 0.263f, 0.35f), new Vector2(200f, 34f));
+            dmgBack.rectTransform.anchorMin = dmgBack.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+            dmgBack.rectTransform.pivot = new Vector2(0.5f, 0f);
+            dmgBack.rectTransform.anchoredPosition = new Vector2(0f, 190f);
+            dmgFill = MakeBar(dmgBack.transform, "Damage fill", new Color(0.561f, 0.839f, 0.706f, 1f), Vector2.zero);
+            dmgFill.rectTransform.anchorMin = new Vector2(0f, 0f);
+            dmgFill.rectTransform.anchorMax = new Vector2(1f, 1f);
+            TMPro.TextMeshProUGUI label = MakeText(dmgBack.transform, "Damage label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                                                   Vector2.zero, new Vector2(200f, 34f), 22, TMPro.TextAlignmentOptions.Center);
+            label.text = "Stuffing";
+            dmgBack.gameObject.SetActive(false);
         }
 
         // ui.js big(text, kind): the banner in the middle. The bad tone is red, and the others are the joyride's yellow.
@@ -121,6 +136,23 @@ namespace WackyTown.Game
             bustFill.rectTransform.sizeDelta = new Vector2((float)(BustWidth * System.Math.Min(1, bust)), 16f);
         }
 
+        // ui.js damageHud: how much stuffing is left, shown once the car has taken a knock, until it fluffs back up. The bar is green,
+        // yellow at 60% or less, and red (blinking, in Tick) at 30% or less.
+        public void Damage(Car car)
+        {
+            double d = car != null ? car.Dmg : 0;
+            bool show = d > 0.02 && !(car != null && car.WreckT > 0);
+            dmgBack.gameObject.SetActive(show);
+            if (!show) return;
+            int left = (int)System.Math.Floor((1 - d) * 100 + 0.5);
+            dmgFill.rectTransform.anchorMax = new Vector2(left / 100f, 1f);
+            dmgLow = left <= 30;
+            if (!dmgLow)
+            {
+                dmgFill.color = left <= 60 ? new Color(0.949f, 0.757f, 0.306f, 1f) : new Color(0.561f, 0.839f, 0.706f, 1f);
+            }
+        }
+
         // Adds the minimap in the corner, over the town's layout and its landmarks.
         public void AddMap(TownLayout layout, IList<TownLandmark> landmarks)
         {
@@ -142,6 +174,8 @@ namespace WackyTown.Game
         // Counts the banner, the toast and the popups down, and clears them when their time is up.
         public void Tick(float dt)
         {
+            blink += dt;
+            if (dmgLow) dmgFill.color = new Color(0.910f, 0.290f, 0.373f, blink % 0.6f < 0.3f ? 1f : 0.35f);
             if (bigLeft > 0)
             {
                 bigLeft -= dt;
