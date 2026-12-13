@@ -8,14 +8,15 @@ using WackyTown.Town;
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownBuilder.RunStage, TownChunks.cs) for the stages
 // named, in the order town.js's build runs them: roads, cells, river, outskirts, countryside, signals, ramps; or all of them.
 // The lines are the ones tools/town/dump_town_geometry_js.mjs prints from town.js, so compare the two with diff. It needs no data
-// files. Each chunk line ends with the chunk sewn into one mesh (TownSewn.cs): its digest, then the index counts at the end of
-// its LOD0 run, its shadow run and the whole. The countryside touches no chunk, so it is one more line, after the chunks:
-// "countryside" and its digest.
+// files. Each chunk line ends with the chunk sewn into one mesh (TownSewn.cs): its digest, then the index counts at the end of its
+// LOD0 run, its shadow run and the whole. Then comes the chunk's instanced copies (TownPieces.cs): their number and a digest. The
+// countryside touches no chunk, so it is one more line, after the chunks. The models stage prints the instanced models
+// (TownModels.cs), one line each, at the end.
 public static class TownGeometryCheck
 {
     static string[] AllStages()
     {
-        return new[] { "roads", "cells", "river", "outskirts", "countryside", "signals", "ramps" };
+        return new[] { "roads", "cells", "river", "outskirts", "countryside", "signals", "ramps", "models" };
     }
 
     public static int Run(string[] requested, TextWriter output)
@@ -29,7 +30,10 @@ public static class TownGeometryCheck
 
         var layout = new TownLayout();
         var town = new TownBuilder(layout, 7);
-        foreach (string stage in stages) town.RunStage(stage);
+        foreach (string stage in stages)
+        {
+            if (stage != "models") town.RunStage(stage);   // the models are not part of the town's build
+        }
 
         var chunks = new List<TownChunk>(town.Chunks.All);
         chunks.Sort((a, b) => a.Key.CompareTo(b.Key));
@@ -51,12 +55,22 @@ public static class TownGeometryCheck
                     for (int v = 0; v < dm.VertexCount; v++) Console.Error.WriteLine(names[i] + " " + VertexLine(dm, v));
                 }
             }
-            // then the chunk sewn into one mesh: its digest, and the index counts at the end of the LOD0 run, the shadow run and the whole
+            // DUMP_PIECES=<key> prints every instanced copy of that chunk to stderr, for finding the first copy that differs from the JS dump
+            if (Environment.GetEnvironmentVariable("DUMP_PIECES") == c.Key.ToString())
+            {
+                foreach (TownPiece p in c.Pieces) Console.Error.WriteLine(PieceLine(p));
+            }
+            // the chunk sewn into one mesh, then its instanced copies
             output.WriteLine("chunk " + c.Key + " ext " + F(all.HalfExtent()) + " " + string.Join(" | ", cells)
-                + " | mesh " + Digest(all) + " " + sewn.S0 + " " + sewn.S1 + " " + sewn.End);
+                + " | mesh " + Digest(all) + " " + sewn.S0 + " " + sewn.S1 + " " + sewn.End
+                + " | pieces " + PieceDigest(c.Pieces));
         }
         output.WriteLine("chunks " + chunks.Count);
         if (stages.Contains("countryside")) output.WriteLine("countryside " + Digest(town.Countryside));
+        if (stages.Contains("models"))
+        {
+            foreach (TownModel model in TownModels.Build()) output.WriteLine("model " + model.Name + " " + Digest(model.Geometry));
+        }
         return 0;
     }
 
@@ -69,6 +83,23 @@ public static class TownGeometryCheck
         for (int t = 0; t < m.TriangleCount; t++)
             h = Fnv(h, "t " + I(m.Idx[t * 3]) + " " + I(m.Idx[t * 3 + 1]) + " " + I(m.Idx[t * 3 + 2]) + "\n");
         return m.VertexCount + " " + m.TriangleCount + " " + h.ToString("x8", CultureInfo.InvariantCulture);
+    }
+
+    // The number of instanced copies, then a FNV-1a hash of every copy's line, in order.
+    static string PieceDigest(List<TownPiece> pieces)
+    {
+        uint h = 2166136261;
+        foreach (TownPiece p in pieces) h = Fnv(h, PieceLine(p) + "\n");
+        return pieces.Count + " " + h.ToString("x8", CultureInfo.InvariantCulture);
+    }
+
+    // One copy as a line: "p", its model, its sixteen matrix elements, then its colour or "-".
+    static string PieceLine(TownPiece p)
+    {
+        var parts = new List<string> { "p", p.Model };
+        foreach (double x in p.M) parts.Add(F(x));
+        parts.Add(p.C == null ? "-" : F(p.C[0]) + " " + F(p.C[1]) + " " + F(p.C[2]));
+        return string.Join(" ", parts);
     }
 
     static uint Fnv(uint h, string s)
@@ -99,11 +130,26 @@ public static class TownGeometryCheck
         return string.Join(" ", parts);
     }
 
-    // Numbers under half a micro-unit are written as zero, as in tools/plush and tools/town.
+    // Numbers under half a micro-unit are written as zero, as in tools/plush and tools/town. Any other number is rounded to six
+    // decimals as JavaScript's toFixed rounds it: from its exact value, a tie going up in magnitude. ("F6" rounds a tie to even,
+    // which differs for the few values that are exact ties, such as -259.4140625, one of a chunk's copies' positions.)
     static string F(double v)
     {
-        if (Math.Abs(v) < 5e-7) v = 0;
-        return v.ToString("F6", CultureInfo.InvariantCulture);
+        if (Math.Abs(v) < 5e-7) return "0.000000";
+        // "F80" writes every digit of a double of this size exactly, so the seventh decimal decides the rounding alone
+        string exact = Math.Abs(v).ToString("F80", CultureInfo.InvariantCulture);
+        int dot = exact.IndexOf('.');
+        char[] digits = (exact.Substring(0, dot) + exact.Substring(dot + 1, 6)).ToCharArray();
+        if (exact[dot + 7] >= '5')
+        {
+            int i = digits.Length - 1;
+            while (i >= 0 && digits[i] == '9') digits[i--] = '0';
+            if (i >= 0) digits[i]++;
+            else digits = ("1" + new string(digits)).ToCharArray();
+        }
+        string s = new string(digits);
+        string text = s.Substring(0, s.Length - 6) + "." + s.Substring(s.Length - 6);
+        return v < 0 ? "-" + text : text;
     }
 
     static string I(double v)

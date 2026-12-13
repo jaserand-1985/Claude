@@ -23,7 +23,7 @@ const repo = resolve(here, '..', '..', '..');
 const gameJs = join(repo, 'wacky-town-rampage', 'www', 'js');
 const vendoredThree = join(repo, 'wacky-town-rampage', 'www', 'lib', 'three.module.min.js');
 
-const stageNames = ['roads', 'cells', 'river', 'outskirts', 'countryside', 'signals', 'ramps'];
+const stageNames = ['roads', 'cells', 'river', 'outskirts', 'countryside', 'signals', 'ramps', 'models'];
 const requested = process.argv.slice(2);
 const stages = requested.includes('all') ? stageNames : requested;
 for (const s of stages) {
@@ -53,7 +53,7 @@ try {
   const chunks = await import(pathToFileURL(join(work, 'plushchunks.js')).href);
   const { Town, N, EDGE, CURB } = town;
   const { PlushBuilder } = plush;
-  const { DualBuilder } = chunks;
+  const { DualBuilder, buildModels } = chunks;
   const CHUNK = 120;   // town.js's CHUNK (not exported)
 
   // the chunk getter of town.js's build (its get), over the chunk map it is given
@@ -116,6 +116,15 @@ try {
     return `${b.vcount} ${b.idx.length / 3} ${(h >>> 0).toString(16).padStart(8, '0')}`;
   };
 
+  // a copy of a chunk's instanced pieces as a line: its model, its sixteen matrix elements, then its colour or "-"
+  const pieceLine = (p) => ['p', p.model, ...Array.from(p.m, f), p.c ? p.c.map(f).join(' ') : '-'].join(' ') + '\n';
+  // the number of a chunk's copies, then a FNV-1a hash of every copy's line
+  const pieceDigest = (list) => {
+    let h = 2166136261 | 0;
+    for (const p of list) h = fnv(h, pieceLine(p));
+    return `${list.length} ${(h >>> 0).toString(16).padStart(8, '0')}`;
+  };
+
   const out = [];
   const keys = [...byKey.keys()].sort((a, b) => a - b);
   for (const k of keys) {
@@ -132,10 +141,21 @@ try {
     if (process.env.DUMP_CHUNK === String(k)) {
       for (let i = 0; i < parts.length; i++) for (let v = 0; v < parts[i].vcount; v++) console.error(`${names[i]} ${vertexLine(parts[i], v).trimEnd()}`);
     }
-    out.push(`chunk ${k} ext ${f(all.halfExtent())} ${cells.join(' | ')} | mesh ${digest(all)} ${s0} ${s1} ${end}`);
+    // DUMP_PIECES=<key> prints every instanced copy of that chunk to stderr, for finding the first copy that differs from TrackCheck
+    if (process.env.DUMP_PIECES === String(k)) for (const p of c.pieces) console.error(pieceLine(p).trimEnd());
+    out.push(`chunk ${k} ext ${f(all.halfExtent())} ${cells.join(' | ')} | mesh ${digest(all)} ${s0} ${s1} ${end} | pieces ${pieceDigest(c.pieces)}`);
   }
   out.push(`chunks ${keys.length}`);
   if (stages.includes('countryside')) out.push(`countryside ${digest(countrysideBuilder())}`);
+  if (stages.includes('models')) {
+    // the models' builders, captured as buildModels makes them: its names are in the order it makes them
+    const built = [];
+    const build = PlushBuilder.prototype.build;
+    PlushBuilder.prototype.build = function (...args) { built.push(this); return build.apply(this, args); };
+    const geos = buildModels();
+    PlushBuilder.prototype.build = build;
+    Object.keys(geos).forEach((name, i) => out.push(`model ${name} ${digest(built[i])}`));
+  }
   console.log(out.join('\n'));
 } finally {
   await rm(work, { recursive: true, force: true });

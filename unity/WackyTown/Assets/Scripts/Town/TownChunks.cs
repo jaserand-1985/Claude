@@ -12,6 +12,9 @@ namespace WackyTown.Town
         public readonly DualBuilder Ground = new DualBuilder();
         public readonly DualBuilder Solid = new DualBuilder(TownLayout.CURB);
 
+        // The instanced copies that stand in this chunk (town.js's chunk.pieces), in the order they were placed.
+        public readonly List<TownPiece> Pieces = new List<TownPiece>();
+
         // The four parts sewn into one builder, as town.js's build sews them: ground LOD0, solid LOD0, solid LOD1 (the shadow
         // casters) and ground LOD1. The index runs are in the TownSewn it returns.
         public TownSewn Sew()
@@ -43,6 +46,7 @@ namespace WackyTown.Town
         public const double Size = 120;   // CHUNK in town.js
 
         readonly Dictionary<int, TownChunk> byKey = new Dictionary<int, TownChunk>();
+        readonly Dictionary<DualBuilder, TownChunk> owners = new Dictionary<DualBuilder, TownChunk>();
         readonly List<TownChunk> all = new List<TownChunk>();
 
         public IReadOnlyList<TownChunk> All { get { return all; } }
@@ -58,8 +62,16 @@ namespace WackyTown.Town
                 c = new TownChunk { Key = k };
                 byKey.Add(k, c);
                 all.Add(c);
+                owners.Add(c.Ground, c);
+                owners.Add(c.Solid, c);
             }
             return c;
+        }
+
+        // The chunk a builder of the town was made in: town.js's S.chunk.
+        public TownChunk OwnerOf(DualBuilder b)
+        {
+            return owners[b];
         }
     }
 }

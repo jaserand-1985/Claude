@@ -1285,7 +1285,9 @@ namespace WackyTown.Town
             {
                 if (n.Deg < 3) continue;
                 double px = n.X + HR + 1.4, pz = n.Z + HR + 1.4;
-                PlushBuilder far = Chunks.Get(n.X, n.Z).Solid.Lod1;
+                TownChunk C = Chunks.Get(n.X, n.Z);
+                PlushBuilder far = C.Solid.Lod1;
+                TownPieces.Signal(C.Pieces, px, pz, n.Phase);   // the near copy, instanced; its far detail is sewn below
                 far.Cyl(new CylOpts { R = 0.18, H = 4.6, RR = 0.06, N = 8, Style = pole, M = PlushMath.TRS(px, TownLayout.CURB + 2.3, pz) });
                 far.Box(new BoxOpts { W = 1, H = 2.4, D = 1, R = 0.25, Puff = 0.08, Seg = 2, Style = head, M = PlushMath.TRS(px, TownLayout.CURB + 5.4, pz) });
                 // the bulbs: east-west traffic looks at the +x and -x faces, north-south at +z and -z
@@ -1466,13 +1468,15 @@ namespace WackyTown.Town
         // copies and the apples are instanced pieces, not ported yet; their numbers are still drawn, in town.js's order.
         void Tree(DualBuilder S, double x, double z, SeededRandom rng, string kind)
         {
+            TownChunk C = Chunks.OwnerOf(S);   // town.js's S.chunk, which keeps the instanced copies
             if (kind == null) kind = rng.Chance(0.25) ? "pine" : "pom";
             if (kind == "pine")
             {
                 double ph = rng.Range(6, 8.5);
                 string pineColour = rng.Pick(new[] { "#3f8f5a", "#4c9a63", "#2f7d55" });
                 double[] yaws = { rng.Range(0, 6), rng.Range(0, 6), rng.Range(0, 6) };
-                if (S != null) Pine(S.Lod1, x, z, pineColour, yaws);
+                Pine(S.Lod1, x, z, pineColour, yaws);
+                TownPieces.Pine(C.Pieces, x, z, pineColour, yaws);
                 AddCircle(x, z, 0.6, ph, "tree");
                 Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = 2.2 });
                 return;
@@ -1486,24 +1490,27 @@ namespace WackyTown.Town
                 double tx = x + rng.Range(-1.2, 1.2);
                 top = new double[] { tx, z + rng.Range(-1.2, 1.2) };
             }
+            // the felt apples or blossoms, when the tree has any: they are instanced, not sewn
+            var apples = new List<TownApple>();
             if (rng.Chance(0.3))
             {
                 for (int k = 0; k < 4; k++)
                 {
-                    rng.Range(0, 6.28);
-                    rng.Range(-0.3, 0.9);
-                    rng.Pick(new[] { "#e84a5f", "#ffd166", "#f7a1c4" });
+                    double a = rng.Range(0, 6.28), e = rng.Range(-0.3, 0.9);
+                    string c = rng.Pick(new[] { "#e84a5f", "#ffd166", "#f7a1c4" });
+                    apples.Add(new TownApple
+                    {
+                        X = x + Math.Cos(a) * Math.Cos(e) * R,
+                        Y = TownLayout.CURB + h + R * 0.6 + Math.Sin(e) * R,
+                        Z = z + Math.Sin(a) * Math.Cos(e) * R,
+                        Colour = c,
+                    });
                 }
             }
-            if (S != null) Pompom(S.Lod1, x, z, h, colour, R, top);
+            Pompom(S.Lod1, x, z, h, colour, R, top);
+            TownPieces.Pom(C.Pieces, x, z, h, colour, R, top, apples);
             AddCircle(x, z, 0.7, h + R, "tree");
             Ao.Add(new TownAo { Box = false, Cx = x, Cz = z, R = R * 0.9 });
-        }
-
-        // The tree as placed without geometry, for the callers whose geometry is not ported yet.
-        void Tree(double x, double z, SeededRandom rng, string kind)
-        {
-            Tree(null, x, z, rng, kind);
         }
 
         // plushchunks.js's trunk style
