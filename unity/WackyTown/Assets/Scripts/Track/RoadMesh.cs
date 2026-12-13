@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WackyTown.Plush;
 
 namespace WackyTown.Tracks
 {
@@ -7,6 +8,10 @@ namespace WackyTown.Tracks
     // the rail cushions where the road is railed, and the piping where it is open. The speed pads and the gap warnings
     // are flat chevrons, from Chevrons(). The reel pillars and the finish cushion are in RoadDecor.cs. The textures are not
     // ported yet.
+    //
+    // Each vertex carries the colour of its part (Colours), as the three.js materials do: the road itself, the cream
+    // shoulders and underside, and the track's own side, rail and piping colours from StuntPalette. The chevrons have no
+    // colours of their own, and TrackView gives them flat ones.
     //
     // Everything is in the three.js coordinates: right-handed, metres, z along the game world. The Unity view mirrors
     // z when it draws this (see TrackView.cs). Triangles are oriented to face their vertex normals, so the caller does
@@ -18,6 +23,7 @@ namespace WackyTown.Tracks
 
         public readonly List<double> Positions = new List<double>(); // x, y, z per vertex
         public readonly List<double> Normals = new List<double>();   // x, y, z per vertex, unit length
+        public readonly List<double> Colours = new List<double>();   // r, g, b per vertex, linear (zeros for the chevrons)
         public readonly List<int> Triangles = new List<int>();       // three vertex indices per triangle
 
         public int VertexCount => Positions.Count / 3;
@@ -25,6 +31,8 @@ namespace WackyTown.Tracks
         public int SkippedChevrons; // chevrons with no sample to sit on (the game would give NaN there); none on the stunt tracks
 
         readonly TrackPath tr;
+        double[] paint = new double[3];  // the colour of the vertices being added now
+        double[] colRoad, colShoulder, colSide, colRail, colPipe;
 
         struct Vtx
         {
@@ -35,11 +43,21 @@ namespace WackyTown.Tracks
             }
         }
 
-        RoadMesh(TrackPath tr) { this.tr = tr; }
-
-        public static RoadMesh Build(TrackPath tr)
+        // pal is null for the chevrons, which are painted by TrackView.
+        RoadMesh(TrackPath tr, StuntPalette pal)
         {
-            var m = new RoadMesh(tr);
+            this.tr = tr;
+            if (pal == null) return;
+            colRoad = PlushMath.LinearFromHex("#5e5b66");      // stuntpark.js: road
+            colShoulder = PlushMath.LinearFromHex("#fff3dc");  // stuntpark.js: shoulder and under
+            colSide = PlushMath.LinearFromHex(pal.Side);
+            colRail = PlushMath.LinearFromHex(pal.Rail);
+            colPipe = PlushMath.LinearFromHex(pal.Pipe);
+        }
+
+        public static RoadMesh Build(TrackPath tr, StuntPalette pal)
+        {
+            var m = new RoadMesh(tr, pal);
             int n = tr.Count;
             for (int i = 0; i < n;)
             {
@@ -60,7 +78,7 @@ namespace WackyTown.Tracks
         // its first sample, up the kicker. Each chevron is 20 triangles, in the order the game builds them.
         public static RoadMesh Chevrons(TrackPath tr, bool pads)
         {
-            var m = new RoadMesh(tr);
+            var m = new RoadMesh(tr, null);
             int n = tr.Count;
             if (pads)
             {
@@ -166,6 +184,7 @@ namespace WackyTown.Tracks
         {
             Positions.Add(v.X); Positions.Add(v.Y); Positions.Add(v.Z);
             Normals.Add(v.Nx); Normals.Add(v.Ny); Normals.Add(v.Nz);
+            Colours.Add(paint[0]); Colours.Add(paint[1]); Colours.Add(paint[2]);
         }
 
         // A strip along samples i..j: profile(k) gives the points across it, in order; the strip joins consecutive
@@ -189,14 +208,17 @@ namespace WackyTown.Tracks
                 }
         }
 
-        // The slab: the road, a cream shoulder each side, blue sides and a quilted underside.
+        // The slab, in buildRoad's order: the road, a cream shoulder each side, the track's side colour each side, and the
+        // cream quilted underside.
         void Slab(int i, int j)
         {
+            paint = colRoad;
             Sweep(i, j, k =>
             {
                 double hw = tr.Hw[k];
                 return new[] { Pt(k, hw, 0, 0, 1), Pt(k, -hw, 0, 0, 1) };
             });
+            paint = colShoulder;
             Sweep(i, j, k =>
             {
                 double hw = tr.Hw[k];
@@ -207,6 +229,7 @@ namespace WackyTown.Tracks
                 double hw = tr.Hw[k];
                 return new[] { Pt(k, -hw, 0, 0, 1), Pt(k, -hw - Shoulder, 0, 0, 1) };
             });
+            paint = colSide;
             Sweep(i, j, k =>
             {
                 double w = tr.Hw[k] + Shoulder;
@@ -217,6 +240,7 @@ namespace WackyTown.Tracks
                 double w = tr.Hw[k] + Shoulder;
                 return new[] { Pt(k, w, -Thickness, 1, 0), Pt(k, w, 0, 1, 0) };
             });
+            paint = colShoulder;
             Sweep(i, j, k =>
             {
                 double w = tr.Hw[k] + Shoulder;
@@ -235,6 +259,7 @@ namespace WackyTown.Tracks
                 while (e < j && ((tr.Flags[e + 1] & TrackFlags.Rail) != 0) == railed) e++;
                 if (e > a)
                 {
+                    paint = railed ? colRail : colPipe;
                     foreach (int sd in new[] { -1, 1 })
                     {
                         if (railed) Ring(a, e, sd, 0.4, 0.3, 0.5, 8);

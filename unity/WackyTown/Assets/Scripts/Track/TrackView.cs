@@ -6,21 +6,21 @@ using WackyTown.Plush;
 
 namespace WackyTown.Tracks
 {
-    // Draws one stunt track in Unity: the road, its speed pads and gap warnings, the cotton-reel pillars under it, and the
-    // finish cushion at its end.
+    // Draws one stunt track in Unity: the road with its coloured sides, shoulders, rails and piping, the speed pads and gap
+    // warnings, the cotton-reel pillars under the road, and the finish cushion at its end.
     //
     // The game's coordinates are right-handed and Unity's are left-handed, so z is mirrored here: positions and normals
     // get z negated, and each triangle's order is reversed so that its front face still points out. The picture then
     // matches the three.js game, left for left and right for right. The car and the camera must use ToUnity as well.
     //
-    // The road is this object's own mesh. The other parts are child objects, so each one can have its own material: the
-    // speed pads (yellow) and the gap warnings (red) are flat colours, and the pillars and the cushion use the plush
-    // vertex-colour material.
+    // The road is this object's own mesh, drawn with the plush vertex-colour material, so each part keeps its colour. The
+    // other parts are child objects: the speed pads (yellow) and gap warnings (red) have flat colours, and the pillars and
+    // the cushion use their vertex colours.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class TrackView : MonoBehaviour
     {
         public string trackId = "loom";
-        public Material roadMaterial; // optional; a plain grey URP material is made when this is empty
+        public Material roadMaterial; // optional; the plush vertex-colour material is made when this is empty
 
         // A game point or direction (right-handed) in Unity's left-handed world.
         public static Vector3 ToUnity(double x, double y, double z) =>
@@ -43,16 +43,17 @@ namespace WackyTown.Tracks
             }
 
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
-            GetComponent<MeshFilter>().sharedMesh = ToMesh(RoadMesh.Build(path), "Road " + trackId);
+            StuntPalette pal = StuntPalette.For(trackId);
+            GetComponent<MeshFilter>().sharedMesh = ToMesh(RoadMesh.Build(path, pal), "Road " + trackId);
             GetComponent<MeshRenderer>().sharedMaterial = roadMaterial != null
                 ? roadMaterial
-                : MakeColourMaterial("Road", new Color(0.37f, 0.36f, 0.40f));
+                : PlushCar.CreateMaterial();
 
             AddChevronMesh("Speed pads", RoadMesh.Chevrons(path, true), new Color(1f, 0.824f, 0.247f));      // #ffd23f
             AddChevronMesh("Gap warnings", RoadMesh.Chevrons(path, false), new Color(0.910f, 0.290f, 0.373f)); // #e84a5f
 
             // the cotton-reel pillars and the finish cushion, in this track's palette
-            RoadDecor decor = RoadDecor.Build(path, data, StuntPalette.For(trackId));
+            RoadDecor decor = RoadDecor.Build(path, data, pal);
             AddPlushMesh("Reel pillars", decor.ReelBuilder);
             AddPlushMesh("Finish cushion", decor.CushionBuilder);
         }
@@ -91,16 +92,21 @@ namespace WackyTown.Tracks
             child.GetComponent<MeshRenderer>().sharedMaterial = PlushCar.CreateMaterial();
         }
 
-        // A Unity mesh from a RoadMesh: z mirrored, and each triangle's order reversed so that its front face points out.
+        // A Unity mesh from a RoadMesh: z mirrored, each triangle's order reversed so that its front face points out, and the
+        // vertex colours of its parts when it has them.
         static Mesh ToMesh(RoadMesh road, string name)
         {
             int count = road.VertexCount;
             var vertices = new Vector3[count];
             var normals = new Vector3[count];
+            bool coloured = road.Colours.Count == count * 3;
+            var colours = coloured ? new Color[count] : null;
             for (int v = 0; v < count; v++)
             {
                 vertices[v] = ToUnity(road.Positions[v * 3], road.Positions[v * 3 + 1], road.Positions[v * 3 + 2]);
                 normals[v] = ToUnity(road.Normals[v * 3], road.Normals[v * 3 + 1], road.Normals[v * 3 + 2]);
+                if (coloured)
+                    colours[v] = new Color((float)road.Colours[v * 3], (float)road.Colours[v * 3 + 1], (float)road.Colours[v * 3 + 2], 1f);
             }
 
             int tcount = road.TriangleCount;
@@ -117,6 +123,7 @@ namespace WackyTown.Tracks
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
             mesh.vertices = vertices;
             mesh.normals = normals;
+            if (coloured) mesh.colors = colours;
             mesh.triangles = triangles;
             mesh.RecalculateBounds();
             return mesh;

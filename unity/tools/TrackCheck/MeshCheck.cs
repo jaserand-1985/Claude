@@ -15,7 +15,7 @@ public static class MeshCheck
         foreach (TrackData data in file.tracks)
         {
             TrackPath tr = TrackBuilder.Build(data, 15);
-            RoadMesh m = RoadMesh.Build(tr);
+            RoadMesh m = RoadMesh.Build(tr, StuntPalette.For(data.id));
             double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
             double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
             int bad = 0;
