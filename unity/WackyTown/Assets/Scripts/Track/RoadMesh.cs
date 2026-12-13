@@ -6,12 +6,12 @@ namespace WackyTown.Tracks
 {
     // The road as geometry, ported from buildRoad in stuntpark.js: the slab with its shoulders, sides and underside,
     // the rail cushions where the road is railed, and the piping where it is open. The speed pads and the gap warnings
-    // are flat chevrons, from Chevrons(). The reel pillars and the finish cushion are in RoadDecor.cs. The textures are not
-    // ported yet.
+    // are flat chevrons, from Chevrons(). The reel pillars and the finish cushion are in RoadDecor.cs.
     //
     // Each vertex carries the colour of its part (Colours), as the three.js materials do: the road itself, the cream
-    // shoulders and underside, and the track's own side, rail and piping colours from StuntPalette. The chevrons have no
-    // colours of their own, and TrackView gives them flat ones.
+    // shoulders and underside, and the track's own side, rail and piping colours from StuntPalette. It also carries the
+    // panel data the plush fabric shader reads (St, Pan, Fab, Pat), set the way buildRoad's sweeps and styles set them. The
+    // chevrons have no colour or fabric of their own, and TrackView gives them flat colours.
     //
     // Everything is in the three.js coordinates: right-handed, metres, z along the game world. The Unity view mirrors
     // z when it draws this (see TrackView.cs). Triangles are oriented to face their vertex normals, so the caller does
@@ -24,6 +24,10 @@ namespace WackyTown.Tracks
         public readonly List<double> Positions = new List<double>(); // x, y, z per vertex
         public readonly List<double> Normals = new List<double>();   // x, y, z per vertex, unit length
         public readonly List<double> Colours = new List<double>();   // r, g, b per vertex, linear (zeros for the chevrons)
+        public readonly List<double> St = new List<double>();        // s, t per vertex: the panel coordinates (m)
+        public readonly List<double> Pan = new List<double>();       // the panel's width and height per vertex (m)
+        public readonly List<double> Fab = new List<double>();       // fabric, pattern, scale times 16 (rounded) and seam
+        public readonly List<double> Pat = new List<double>();       // the pattern's four parameters
         public readonly List<int> Triangles = new List<int>();       // three vertex indices per triangle
 
         public int VertexCount => Positions.Count / 3;
@@ -31,15 +35,46 @@ namespace WackyTown.Tracks
         public int SkippedChevrons; // chevrons with no sample to sit on (the game would give NaN there); none on the stunt tracks
 
         readonly TrackPath tr;
-        double[] paint = new double[3];  // the colour of the vertices being added now
-        double[] colRoad, colShoulder, colSide, colRail, colPipe;
+        readonly Part chevron;     // the speed pads and the gap warnings: flat colours, vinyl
+        Part road, shoulder, side, under, rail, pipe;
+        Part part;                 // the part whose vertices are being added now
+
+        // A part of the road: its colour, and the fabric, pattern, seam and scale that buildRoad's style gives it.
+        sealed class Part
+        {
+            public readonly double[] Colour;
+            public readonly int Fabric, Pattern, Seam;
+            public readonly double Scale;
+            public readonly double[] Pp;
+
+            public Part(double[] colour, int fabric, int pattern, int seam, double scale = 1, double[] pp = null)
+            {
+                Colour = colour;
+                Fabric = fabric;
+                Pattern = pattern;
+                Seam = seam;
+                Scale = scale;
+                Pp = pp ?? new double[] { 0, 0, 0, 0 };
+            }
+        }
 
         struct Vtx
         {
             public double X, Y, Z, Nx, Ny, Nz;
+            public double T;  // the t of the panel coordinates at this point
+            public double Ph; // the panel's height at this point, or NaN when the sweep's own height applies
+
             public Vtx(double x, double y, double z, double nx, double ny, double nz)
             {
                 X = x; Y = y; Z = z; Nx = nx; Ny = ny; Nz = nz;
+                T = 0;
+                Ph = double.NaN;
+            }
+
+            // the same point with its t, and its panel height (NaN for the sweep's own height)
+            public Vtx At(double t, double ph = double.NaN)
+            {
+                return new Vtx(X, Y, Z, Nx, Ny, Nz) { T = t, Ph = ph };
             }
         }
 
@@ -47,12 +82,23 @@ namespace WackyTown.Tracks
         RoadMesh(TrackPath tr, StuntPalette pal)
         {
             this.tr = tr;
+            chevron = new Part(new double[3], FabKind.Vinyl, PatKind.None, SeamKind.None);
+            part = chevron;
             if (pal == null) return;
-            colRoad = PlushMath.LinearFromHex("#5e5b66");      // stuntpark.js: road
-            colShoulder = PlushMath.LinearFromHex("#fff3dc");  // stuntpark.js: shoulder and under
-            colSide = PlushMath.LinearFromHex(pal.Side);
-            colRail = PlushMath.LinearFromHex(pal.Rail);
-            colPipe = PlushMath.LinearFromHex(pal.Pipe);
+
+            // the styles of buildRoad in stuntpark.js, with the palette's colours
+            double[] colRoad = PlushMath.LinearFromHex("#5e5b66");      // road
+            double[] colShoulder = PlushMath.LinearFromHex("#fff3dc");  // shoulder and under
+            double[] colSide = PlushMath.LinearFromHex(pal.Side);
+            double[] colRail = PlushMath.LinearFromHex(pal.Rail);
+            double[] colPipe = PlushMath.LinearFromHex(pal.Pipe);
+            double[] rail2 = PlushMath.LinearFromHex(pal.Rail2);
+            road = new Part(colRoad, FabKind.Cord, PatKind.Road, SeamKind.None, 1.4, new double[] { 0, 0, 1, 0 });
+            shoulder = new Part(colShoulder, FabKind.Felt, PatKind.None, SeamKind.Stitched);
+            side = new Part(colSide, FabKind.Felt, PatKind.None, SeamKind.Stitched);
+            under = new Part(colShoulder, FabKind.Fleece, PatKind.Quilt, SeamKind.Stitched, 1, new double[] { 2.2, 0, 0, 0 });
+            rail = new Part(colRail, FabKind.Fleece, PatKind.Stripes, SeamKind.Stitched, 1, new double[] { 1.4, rail2[0], rail2[1], rail2[2] });
+            pipe = new Part(colPipe, FabKind.Knit, PatKind.None, SeamKind.None);
         }
 
         public static RoadMesh Build(TrackPath tr, StuntPalette pal)
@@ -144,9 +190,9 @@ namespace WackyTown.Tracks
         void Tri(Vtx a, Vtx b, Vtx c)
         {
             int v = VertexCount;
-            AddVertex(a);
-            AddVertex(b);
-            AddVertex(c);
+            AddVertex(a, 0, 0, 0);
+            AddVertex(b, 0, 0, 0);
+            AddVertex(c, 0, 0, 0);
             Triangles.Add(v);
             Triangles.Add(v + 1);
             Triangles.Add(v + 2);
@@ -180,23 +226,33 @@ namespace WackyTown.Tracks
                 tr.B[o + 2] * b + tr.N[o + 2] * u);
         }
 
-        void AddVertex(Vtx v)
+        // One vertex, with its colour and panel data from the part being added. s is the panel's s coordinate along the strip,
+        // pw and ph the panel's width and height.
+        void AddVertex(Vtx v, double s, double pw, double ph)
         {
             Positions.Add(v.X); Positions.Add(v.Y); Positions.Add(v.Z);
             Normals.Add(v.Nx); Normals.Add(v.Ny); Normals.Add(v.Nz);
-            Colours.Add(paint[0]); Colours.Add(paint[1]); Colours.Add(paint[2]);
+            Colours.Add(part.Colour[0]); Colours.Add(part.Colour[1]); Colours.Add(part.Colour[2]);
+            St.Add(s); St.Add(v.T);
+            Pan.Add(pw); Pan.Add(ph);
+            Fab.Add(part.Fabric); Fab.Add(part.Pattern); Fab.Add(Math.Floor(part.Scale * 16 + 0.5)); Fab.Add(part.Seam);
+            for (int k = 0; k < 4; k++) Pat.Add(part.Pp[k]);
         }
 
-        // A strip along samples i..j: profile(k) gives the points across it, in order; the strip joins consecutive
-        // points and consecutive samples.
-        void Sweep(int i, int j, Func<int, Vtx[]> profile)
+        // A strip along samples i..j, for one part: profile(k) gives the points across it, in order, and the strip joins
+        // consecutive points and consecutive samples. As sweep() in stuntpark.js, s runs along the strip from the first sample i
+        // (or from the start of the track, when globalS), the panel is panelL wide, and it is as high as each point says, or
+        // panelT when the point gives no height.
+        void Sweep(Part p, int i, int j, Func<int, Vtx[]> profile, double panelL, double panelT, bool globalS = false)
         {
+            part = p;
             int start = VertexCount, cnt = 0, rows = 0;
             for (int k = i; k <= j; k++)
             {
                 Vtx[] pts = profile(k);
                 cnt = pts.Length;
-                foreach (Vtx p in pts) AddVertex(p);
+                double s = globalS ? k * TrackPath.Ds : (k - i) * TrackPath.Ds;
+                foreach (Vtx v in pts) AddVertex(v, s, panelL, double.IsNaN(v.Ph) ? panelT : v.Ph);
                 rows++;
             }
             for (int r = 0; r < rows - 1; r++)
@@ -212,40 +268,37 @@ namespace WackyTown.Tracks
         // cream quilted underside.
         void Slab(int i, int j)
         {
-            paint = colRoad;
-            Sweep(i, j, k =>
+            double len = (j - i) * TrackPath.Ds; // L in buildRoad: the run's length
+            Sweep(road, i, j, k =>
             {
                 double hw = tr.Hw[k];
-                return new[] { Pt(k, hw, 0, 0, 1), Pt(k, -hw, 0, 0, 1) };
-            });
-            paint = colShoulder;
-            Sweep(i, j, k =>
+                return new[] { Pt(k, hw, 0, 0, 1).At(0, 2 * hw), Pt(k, -hw, 0, 0, 1).At(2 * hw, 2 * hw) };
+            }, tr.Length, 0, true);
+            Sweep(shoulder, i, j, k =>
             {
                 double hw = tr.Hw[k];
-                return new[] { Pt(k, hw + Shoulder, 0, 0, 1), Pt(k, hw, 0, 0, 1) };
-            });
-            Sweep(i, j, k =>
+                return new[] { Pt(k, hw + Shoulder, 0, 0, 1).At(0), Pt(k, hw, 0, 0, 1).At(Shoulder) };
+            }, len, Shoulder);
+            Sweep(shoulder, i, j, k =>
             {
                 double hw = tr.Hw[k];
-                return new[] { Pt(k, -hw, 0, 0, 1), Pt(k, -hw - Shoulder, 0, 0, 1) };
-            });
-            paint = colSide;
-            Sweep(i, j, k =>
+                return new[] { Pt(k, -hw, 0, 0, 1).At(0), Pt(k, -hw - Shoulder, 0, 0, 1).At(Shoulder) };
+            }, len, Shoulder);
+            Sweep(side, i, j, k =>
             {
                 double w = tr.Hw[k] + Shoulder;
-                return new[] { Pt(k, -w, 0, -1, 0), Pt(k, -w, -Thickness, -1, 0) };
-            });
-            Sweep(i, j, k =>
+                return new[] { Pt(k, -w, 0, -1, 0).At(Thickness), Pt(k, -w, -Thickness, -1, 0).At(0) };
+            }, len, Thickness);
+            Sweep(side, i, j, k =>
             {
                 double w = tr.Hw[k] + Shoulder;
-                return new[] { Pt(k, w, -Thickness, 1, 0), Pt(k, w, 0, 1, 0) };
-            });
-            paint = colShoulder;
-            Sweep(i, j, k =>
+                return new[] { Pt(k, w, -Thickness, 1, 0).At(0), Pt(k, w, 0, 1, 0).At(Thickness) };
+            }, len, Thickness);
+            Sweep(under, i, j, k =>
             {
                 double w = tr.Hw[k] + Shoulder;
-                return new[] { Pt(k, -w, -Thickness, 0, -1), Pt(k, w, -Thickness, 0, -1) };
-            });
+                return new[] { Pt(k, -w, -Thickness, 0, -1).At(0), Pt(k, w, -Thickness, 0, -1).At(2 * w) };
+            }, len, 2 * tr.Hw[i] + 2 * Shoulder);
         }
 
         // The edges: cushion rails where the road is railed, knitted piping where it is open. Runs of equal flags are
@@ -259,11 +312,10 @@ namespace WackyTown.Tracks
                 while (e < j && ((tr.Flags[e + 1] & TrackFlags.Rail) != 0) == railed) e++;
                 if (e > a)
                 {
-                    paint = railed ? colRail : colPipe;
                     foreach (int sd in new[] { -1, 1 })
                     {
-                        if (railed) Ring(a, e, sd, 0.4, 0.3, 0.5, 8);
-                        else Ring(a, e, sd, Shoulder, 0.18, 0.18, 6);
+                        if (railed) Ring(a, e, rail, sd, 0.4, 0.3, 0.5, 8);
+                        else Ring(a, e, pipe, sd, Shoulder, 0.18, 0.18, 6);
                     }
                 }
                 a = e == a ? a + 1 : e;
@@ -271,9 +323,10 @@ namespace WackyTown.Tracks
         }
 
         // A padded tube along one edge (sd: -1 right, +1 left), centred `outward` past the edge and rx across, ry tall.
-        void Ring(int i, int j, int sd, double outward, double rx, double ry, int segs)
+        void Ring(int i, int j, Part p, int sd, double outward, double rx, double ry, int segs)
         {
-            Sweep(i, j, k =>
+            double circ = Math.PI * (rx + ry);
+            Sweep(p, i, j, k =>
             {
                 double hw = tr.Hw[k];
                 var pts = new Vtx[segs + 1];
@@ -282,10 +335,11 @@ namespace WackyTown.Tracks
                     double a = (q / (double)segs) * Math.PI * 2 + Math.PI; // the seam underneath
                     double sx = -Math.Sin(a), cy = Math.Cos(a);
                     double len = Math.Sqrt((sx / rx) * (sx / rx) + (cy / ry) * (cy / ry));
-                    pts[q] = Pt(k, sd * (hw + outward) + sx * rx, ry + 0.02 + cy * ry, sx / rx / len, cy / ry / len);
+                    pts[q] = Pt(k, sd * (hw + outward) + sx * rx, ry + 0.02 + cy * ry, sx / rx / len, cy / ry / len)
+                        .At((q / (double)segs) * circ);
                 }
                 return pts;
-            });
+            }, 0, circ);
         }
 
         // Flip any triangle whose winding disagrees with its vertex normals. The result is the same whichever order

@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using WackyTown.Game;
 using WackyTown.Plush;
+using WackyTown.Tracks;
 
 namespace WackyTown.Tests
 {
@@ -12,6 +14,30 @@ namespace WackyTown.Tests
     public class PlushMeshDataTests
     {
         static readonly string[] Models = { "jumper", "zippy", "police", "sedan", "van", "bus", "sundae", "hotdog" };
+
+        // The road's own panel data (RoadMesh), which TrackView passes to the same UV channels.
+        [Test]
+        public void TheRoadCarriesItsPanelData()
+        {
+            TrackFile file = TrackLibrary.LoadTracks();
+            TrackData data = Array.Find(file.tracks, t => t.id == "loom");
+            TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
+            RoadMesh road = RoadMesh.Build(path, StuntPalette.For("loom"));
+
+            int n = road.VertexCount;
+            Assert.AreEqual(2 * n, road.St.Count, "road panel coordinates");
+            Assert.AreEqual(2 * n, road.Pan.Count, "road panel sizes");
+            Assert.AreEqual(4 * n, road.Fab.Count, "road fabrics");
+            Assert.AreEqual(4 * n, road.Pat.Count, "road patterns");
+
+            // the first vertex is the road's own slab at the first sample: cord (2), the road pattern (8), scale 1.4 (22 sixteenths),
+            // no seam, and the road's pattern parameters (a dashed centre line)
+            Assert.AreEqual(2, road.Fab[0], "road fabric");
+            Assert.AreEqual(8, road.Fab[1], "road pattern");
+            Assert.AreEqual(22, road.Fab[2], "road scale");
+            Assert.AreEqual(0, road.Fab[3], "road seam");
+            Assert.AreEqual(1, road.Pat[2], "road centre line");
+        }
 
         [Test]
         public void EveryPortedModelCarriesItsPanelData()

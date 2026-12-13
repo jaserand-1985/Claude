@@ -13,7 +13,7 @@ namespace WackyTown.Tracks
     // get z negated, and each triangle's order is reversed so that its front face still points out. The picture then
     // matches the three.js game, left for left and right for right. The car and the camera must use ToUnity as well.
     //
-    // The road is this object's own mesh, drawn with the plush vertex-colour material, so each part keeps its colour. The
+    // The road is this object's own mesh, drawn with the plush fabric material from the panel data RoadMesh carries. The
     // other parts are child objects: the speed pads (yellow) and gap warnings (red) have flat colours, and the pillars and
     // the cushion are drawn with the plush fabric material.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
@@ -45,10 +45,9 @@ namespace WackyTown.Tracks
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
             StuntPalette pal = StuntPalette.For(trackId);
             GetComponent<MeshFilter>().sharedMesh = ToMesh(RoadMesh.Build(path, pal), "Road " + trackId);
-            // the road has no panel data yet, so it keeps the vertex-colour material
             GetComponent<MeshRenderer>().sharedMaterial = roadMaterial != null
                 ? roadMaterial
-                : PlushCar.CreateVertexColourMaterial();
+                : PlushCar.CreateMaterial();
 
             AddChevronMesh("Speed pads", RoadMesh.Chevrons(path, true), new Color(1f, 0.824f, 0.247f));      // #ffd23f
             AddChevronMesh("Gap warnings", RoadMesh.Chevrons(path, false), new Color(0.910f, 0.290f, 0.373f)); // #e84a5f
@@ -93,8 +92,8 @@ namespace WackyTown.Tracks
             child.GetComponent<MeshRenderer>().sharedMaterial = PlushCar.CreateMaterial();
         }
 
-        // A Unity mesh from a RoadMesh: z mirrored, each triangle's order reversed so that its front face points out, and the
-        // vertex colours of its parts when it has them.
+        // A Unity mesh from a RoadMesh: z mirrored, each triangle's order reversed so that its front face points out, the
+        // vertex colours of its parts when it has them, and their panel data for the fabric shader.
         static Mesh ToMesh(RoadMesh road, string name)
         {
             int count = road.VertexCount;
@@ -125,6 +124,7 @@ namespace WackyTown.Tracks
             mesh.vertices = vertices;
             mesh.normals = normals;
             if (coloured) mesh.colors = colours;
+            PlushCar.SetPanelData(mesh, road.St.ToArray(), road.Pan.ToArray(), road.Fab.ToArray(), road.Pat.ToArray());
             mesh.triangles = triangles;
             mesh.RecalculateBounds();
             return mesh;

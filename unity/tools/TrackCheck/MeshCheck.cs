@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using WackyTown.Plush;
 using WackyTown.Tracks;
 
@@ -86,5 +88,55 @@ public static class MeshCheck
     static bool SameColour(double r, double g, double b, double[] rgb)
     {
         return Math.Abs(r - rgb[0]) < 1e-9 && Math.Abs(g - rgb[1]) < 1e-9 && Math.Abs(b - rgb[2]) < 1e-9;
+    }
+
+    // The road's panel data for the fabric shader (RoadMesh.St, Pan, Fab and Pat), for every stunt track in the order of their
+    // ids. A line per track gives its vertex count and the sums of the positions and of each panel value, which
+    // dump_roadattrs_js.mjs gives from the three.js build. With a track id, that track's vertices are written one a line
+    // instead (position, then st, pan, fab and pat), so the two can be compared vertex by vertex.
+    public static void Attributes(TrackFile file, TextWriter o, string vertexTrack)
+    {
+        var tracks = new List<TrackData>(file.tracks);
+        tracks.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
+        foreach (TrackData data in tracks)
+        {
+            if (vertexTrack != null && data.id != vertexTrack) continue;
+            TrackPath tr = TrackBuilder.Build(data, 15);
+            RoadMesh m = RoadMesh.Build(tr, StuntPalette.For(data.id));
+
+            if (vertexTrack != null)
+            {
+                for (int v = 0; v < m.VertexCount; v++)
+                {
+                    var line = new StringBuilder();
+                    for (int k = 0; k < 3; k++) line.Append(Num(m.Positions[v * 3 + k])).Append(' ');
+                    for (int k = 0; k < 2; k++) line.Append(Num(m.St[v * 2 + k])).Append(' ');
+                    for (int k = 0; k < 2; k++) line.Append(Num(m.Pan[v * 2 + k])).Append(' ');
+                    for (int k = 0; k < 4; k++) line.Append(Num(m.Fab[v * 4 + k])).Append(' ');
+                    for (int k = 0; k < 4; k++) line.Append(Num(m.Pat[v * 4 + k])).Append(' ');
+                    o.WriteLine(line.ToString().TrimEnd());
+                }
+                return;
+            }
+
+            double[] sums = new double[15]; // position x, y, z; st s, t; pan w, h; fab 4; pat 4
+            for (int v = 0; v < m.VertexCount; v++)
+            {
+                int at = 0;
+                for (int k = 0; k < 3; k++) sums[at++] += m.Positions[v * 3 + k];
+                for (int k = 0; k < 2; k++) sums[at++] += m.St[v * 2 + k];
+                for (int k = 0; k < 2; k++) sums[at++] += m.Pan[v * 2 + k];
+                for (int k = 0; k < 4; k++) sums[at++] += m.Fab[v * 4 + k];
+                for (int k = 0; k < 4; k++) sums[at++] += m.Pat[v * 4 + k];
+            }
+            var summary = new StringBuilder(data.id + " " + m.VertexCount);
+            foreach (double s in sums) summary.Append(' ').Append(Num(s));
+            o.WriteLine(summary.ToString());
+        }
+    }
+
+    static string Num(double x)
+    {
+        return x.ToString("G10", CultureInfo.InvariantCulture);
     }
 }
