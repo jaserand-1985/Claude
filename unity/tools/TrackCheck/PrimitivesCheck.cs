@@ -222,7 +222,7 @@ public static class PrimitivesCheck
 
     // One builder's geometry: a header, a line a vertex (index, position, normal, linear colour, panel coordinates, fabric,
     // pattern parameters, tint) and a line a triangle. Numbers are written the way JavaScript's toFixed(6) writes them.
-    static void Write(TextWriter o, string name, PlushBuilder b)
+    internal static void Write(TextWriter o, string name, PlushBuilder b)
     {
         PlushMesh m = PlushMesh.From(b);
         o.WriteLine("scene " + name + " vertices " + m.VertexCount + " triangles " + m.TriangleCount);

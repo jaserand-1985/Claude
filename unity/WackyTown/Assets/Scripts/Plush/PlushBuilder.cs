@@ -677,6 +677,88 @@ namespace WackyTown.Plush
             g.Indices = idx.ToArray();
             return g;
         }
+
+        // three.js CylinderGeometry(radiusTop, radiusBottom, height, radialSegments, heightSegments, openEnded), the whole turn.
+        // A cone is one with a zero top radius, as ConeGeometry is. The torso runs from the top row (v = 0) down to the bottom
+        // (v = 1), its normals tilted by the taper. Each cap is a fan: a centre vertex for every segment, then the rim, so the
+        // cap's uvs are its own. The sines and cosines are V8's (JsMath), so the rim matches the three.js one.
+        public static IndexedGeometry Cylinder(double radiusTop, double radiusBottom, double height, int radialSegments, int heightSegments, bool openEnded)
+        {
+            int rs = radialSegments, hs = heightSegments;
+            double halfHeight = height / 2;
+            var pos = new List<double>();
+            var nrm = new List<double>();
+            var uv = new List<double>();
+            var idx = new List<int>();
+            var rows = new List<int[]>();
+            int index = 0;
+            double slope = (radiusBottom - radiusTop) / height;
+            for (int y = 0; y <= hs; y++)
+            {
+                double v = (double)y / hs;
+                double radius = v * (radiusBottom - radiusTop) + radiusTop;
+                var row = new int[rs + 1];
+                for (int x = 0; x <= rs; x++)
+                {
+                    double u = (double)x / rs;
+                    double theta = u * (Math.PI * 2);
+                    double sin = WackyTown.Driving.JsMath.Sin(theta), cos = WackyTown.Driving.JsMath.Cos(theta);
+                    pos.Add(radius * sin); pos.Add(-v * height + halfHeight); pos.Add(radius * cos);
+                    // Vector3.normalize: each component times 1 / length
+                    double inv = 1.0 / Math.Sqrt(sin * sin + slope * slope + cos * cos);
+                    nrm.Add(sin * inv); nrm.Add(slope * inv); nrm.Add(cos * inv);
+                    uv.Add(u); uv.Add(1 - v);
+                    row[x] = index++;
+                }
+                rows.Add(row);
+            }
+            for (int x = 0; x < rs; x++)
+                for (int y = 0; y < hs; y++)
+                {
+                    int a = rows[y][x], b = rows[y + 1][x], c = rows[y + 1][x + 1], d = rows[y][x + 1];
+                    // three.js leaves out the triangle that would be degenerate where a radius is zero (a cone's tip)
+                    if (radiusTop > 0 || y != 0) { idx.Add(a); idx.Add(b); idx.Add(d); }
+                    if (radiusBottom > 0 || y != hs - 1) { idx.Add(b); idx.Add(c); idx.Add(d); }
+                }
+
+            void Cap(bool top)
+            {
+                int centerStart = index;
+                double radius = top ? radiusTop : radiusBottom;
+                double sign = top ? 1 : -1;
+                for (int x = 1; x <= rs; x++)
+                {
+                    pos.Add(0); pos.Add(halfHeight * sign); pos.Add(0);
+                    nrm.Add(0); nrm.Add(sign); nrm.Add(0);
+                    uv.Add(0.5); uv.Add(0.5);
+                    index++;
+                }
+                int centerEnd = index;
+                for (int x = 0; x <= rs; x++)
+                {
+                    double u = (double)x / rs;
+                    double theta = u * (Math.PI * 2);
+                    double sin = WackyTown.Driving.JsMath.Sin(theta), cos = WackyTown.Driving.JsMath.Cos(theta);
+                    pos.Add(radius * sin); pos.Add(halfHeight * sign); pos.Add(radius * cos);
+                    nrm.Add(0); nrm.Add(sign); nrm.Add(0);
+                    uv.Add(cos * 0.5 + 0.5); uv.Add(sin * 0.5 * sign + 0.5);
+                    index++;
+                }
+                for (int x = 0; x < rs; x++)
+                {
+                    int c = centerStart + x, i = centerEnd + x;
+                    if (top) { idx.Add(i); idx.Add(i + 1); idx.Add(c); }
+                    else { idx.Add(i + 1); idx.Add(i); idx.Add(c); }
+                }
+            }
+
+            if (!openEnded)
+            {
+                if (radiusTop > 0) Cap(true);
+                if (radiusBottom > 0) Cap(false);
+            }
+            return new IndexedGeometry { Pos = pos.ToArray(), Nrm = nrm.ToArray(), Uv = uv.ToArray(), Indices = idx.ToArray() };
+        }
     }
 
     // The finished geometry, as the Unity side and the checks read it. Colours are linear.

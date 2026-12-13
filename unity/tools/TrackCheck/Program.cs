@@ -66,6 +66,13 @@ if (args.Length == 1 && args[0] == "--primitives")
     return PrimitivesCheck.Run(Console.Out);
 }
 
+// --species prints the townsfolk's plush bodies (SpeciesCheck.cs) for diff against tools/plush/dump_species_js.mjs, which prints
+// them from peds.js. It needs no data files, so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--species")
+{
+    return SpeciesCheck.Run(Console.Out);
+}
+
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownGeometryCheck.cs) for diff against
 // tools/town/dump_town_geometry_js.mjs. It needs no data files, so it is handled before they are read.
 if (args.Length >= 1 && args[0] == "--town-geometry")
