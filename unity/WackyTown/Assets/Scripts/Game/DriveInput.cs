@@ -7,9 +7,9 @@ using WackyTown.Driving;
 namespace WackyTown.Game
 {
     // The controls the drive uses, as input.js reads them: the arrow keys or WASD drive, and Space or Shift is the handbrake. Q or N is
-    // the special, which counts once per press (input.js's 'ability' action). A gamepad steers with its left stick and drives with its
-    // triggers and A and B, and it is read only with the new Input System. Works with the new Input System and with the old Input Manager,
-    // whichever the project has switched on.
+    // the special, which counts once per press (input.js's 'ability' action). A gamepad steers with its left stick and drives with A and B,
+    // and with its triggers too when the new Input System is on (the old Input Manager has no triggers). Works with the new Input System
+    // and with the old Input Manager, whichever the project has switched on.
     public static class DriveInput
     {
         public static DriveKeys Read()
@@ -43,6 +43,14 @@ namespace WackyTown.Game
             k.Handbrake = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
             k.Ability = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.N);
             k.Horn = Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.E);
+            // A gamepad through the old Input Manager: the stick is the Horizontal axis (Unity's own dead zone applies first), and the buttons
+            // are numbered as Windows has them: A and B drive, X and the right bumper hand-brake, Y is the horn and the left bumper the special.
+            // The triggers need the new Input System.
+            GamepadMap.Apply(ref k, Input.GetAxisRaw("Horizontal"), 0, 0,
+                             Input.GetKey(KeyCode.JoystickButton0) ? 1 : 0, Input.GetKey(KeyCode.JoystickButton1) ? 1 : 0,
+                             Input.GetKey(KeyCode.JoystickButton2) ? 1 : 0, Input.GetKey(KeyCode.JoystickButton5) ? 1 : 0);
+            if (Input.GetKeyDown(KeyCode.JoystickButton3)) k.Horn = true;
+            if (Input.GetKeyDown(KeyCode.JoystickButton4)) k.Ability = true;
 #endif
             return k;
         }
@@ -66,7 +74,7 @@ namespace WackyTown.Game
             Gamepad pad = Gamepad.current;
             return pad != null && pad.startButton.wasPressedThisFrame;
 #else
-            return false;
+            return Input.GetKeyDown(KeyCode.JoystickButton7);
 #endif
         }
 
