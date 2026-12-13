@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace WackyTown.Tracks
 {
     // The road as geometry, ported from buildRoad in stuntpark.js: the slab with its shoulders, sides and underside,
-    // the rail cushions where the road is railed, and the piping where it is open. Speed pads, gap warnings, the reel
-    // pillars, the finish cushion and the textures are not ported yet.
+    // the rail cushions where the road is railed, and the piping where it is open. The speed pads and the gap warnings
+    // are flat chevrons, from Chevrons(). The reel pillars, the finish cushion and the textures are not ported yet.
     //
     // Everything is in the three.js coordinates: right-handed, metres, z along the game world. The Unity view mirrors
     // z when it draws this (see TrackView.cs). Triangles are oriented to face their vertex normals, so the caller does
@@ -21,6 +21,7 @@ namespace WackyTown.Tracks
 
         public int VertexCount => Positions.Count / 3;
         public int TriangleCount => Triangles.Count / 3;
+        public int SkippedChevrons; // chevrons with no sample to sit on (the game would give NaN there); none on the stunt tracks
 
         readonly TrackPath tr;
 
@@ -53,7 +54,100 @@ namespace WackyTown.Tracks
             return m;
         }
 
-        // A point at sideways offset d (left is +) and height h above the centre line of sample k, with a normal
+        // The speed pads (pads true) or the gap warnings (pads false) as flat chevrons on the road, from the chevron loops in
+        // buildRoad. A pad run gets chevrons 1.5, 5 and 8.5 m past its first sample. A gap gets them 26, 17 and 8 m before
+        // its first sample, up the kicker. Each chevron is 20 triangles, in the order the game builds them.
+        public static RoadMesh Chevrons(TrackPath tr, bool pads)
+        {
+            var m = new RoadMesh(tr);
+            int n = tr.Count;
+            if (pads)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if ((tr.Flags[i] & TrackFlags.Pad) == 0) continue;
+                    if (i > 0 && (tr.Flags[i - 1] & TrackFlags.Pad) != 0) continue;
+                    foreach (double o in new double[] { 1.5, 5, 8.5 }) m.AddChevron(i + o);
+                }
+            }
+            else
+            {
+                for (int i = 1; i < n; i++)
+                {
+                    if ((tr.Flags[i] & TrackFlags.Gap) == 0) continue;
+                    if ((tr.Flags[i - 1] & TrackFlags.Gap) != 0) continue;
+                    foreach (double o in new double[] { 26, 17, 8 }) m.AddChevron(i - o);
+                }
+            }
+            m.OrientTriangles();
+            return m;
+        }
+
+        // One chevron, flat on the road at the sample nearest s. frameMatrix(tr, s, 0, 0.04) in stuntpark.js places it: the
+        // outline of chevronGeo, extruded 0.06 m up from a base 0.04 m above the centre line. The top and bottom use the
+        // outline's fixed triangulation (two convex halves split at the notch), and each side is a quad of two triangles.
+        void AddChevron(double s)
+        {
+            int k = (int)Math.Floor(s + 0.5); // Math.round in JS: halves go up
+            if (k > tr.Count - 1) k = tr.Count - 1;
+            if (k < 0)
+            {
+                SkippedChevrons++;
+                return;
+            }
+
+            double[] sx = { -4.2, 0, 4.2, 4.2, 0, -4.2 };
+            double[] sy = { -0.9, 1.3, -0.9, 0.4, 2.6, 0.4 };
+            const double depth = 0.06;
+            int[] caps = { 1, 2, 3, 1, 3, 4, 4, 5, 0, 0, 1, 4 };
+            for (int t = 0; t < caps.Length; t += 3)
+            {
+                int a = caps[t], b = caps[t + 1], c = caps[t + 2];
+                Tri(FramePoint(k, sx[a], depth, sy[a], 0, 1, 0), FramePoint(k, sx[b], depth, sy[b], 0, 1, 0), FramePoint(k, sx[c], depth, sy[c], 0, 1, 0));
+                Tri(FramePoint(k, sx[a], 0, sy[a], 0, -1, 0), FramePoint(k, sx[b], 0, sy[b], 0, -1, 0), FramePoint(k, sx[c], 0, sy[c], 0, -1, 0));
+            }
+            for (int e = 0; e < 6; e++)
+            {
+                int f = (e + 1) % 6;
+                double dx = sx[f] - sx[e], dy = sy[f] - sy[e];
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                double nx = dy / len, nz = -dx / len; // the outline runs counter-clockwise, so this points out
+                Vtx top0 = FramePoint(k, sx[e], depth, sy[e], nx, 0, nz);
+                Vtx top1 = FramePoint(k, sx[f], depth, sy[f], nx, 0, nz);
+                Vtx bot0 = FramePoint(k, sx[e], 0, sy[e], nx, 0, nz);
+                Vtx bot1 = FramePoint(k, sx[f], 0, sy[f], nx, 0, nz);
+                Tri(top0, top1, bot1);
+                Tri(top0, bot1, bot0);
+            }
+        }
+
+        // One triangle, with its own three vertices.
+        void Tri(Vtx a, Vtx b, Vtx c)
+        {
+            int v = VertexCount;
+            AddVertex(a);
+            AddVertex(b);
+            AddVertex(c);
+            Triangles.Add(v);
+            Triangles.Add(v + 1);
+            Triangles.Add(v + 2);
+        }
+
+        // A point in the frame at sample k: x along B (left), h along N (up) and z along T (along the road), from the centre
+        // line lifted 0.04 m, as frameMatrix does. The normal's parts are across, up and along the road.
+        Vtx FramePoint(int k, double x, double h, double z, double nx, double ny, double nz)
+        {
+            int o = k * 3;
+            return new Vtx(
+                tr.P[o] + tr.N[o] * 0.04 + tr.B[o] * x + tr.N[o] * h + tr.T[o] * z,
+                tr.P[o + 1] + tr.N[o + 1] * 0.04 + tr.B[o + 1] * x + tr.N[o + 1] * h + tr.T[o + 1] * z,
+                tr.P[o + 2] + tr.N[o + 2] * 0.04 + tr.B[o + 2] * x + tr.N[o + 2] * h + tr.T[o + 2] * z,
+                tr.B[o] * nx + tr.N[o] * ny + tr.T[o] * nz,
+                tr.B[o + 1] * nx + tr.N[o + 1] * ny + tr.T[o + 1] * nz,
+                tr.B[o + 2] * nx + tr.N[o + 2] * ny + tr.T[o + 2] * nz);
+        }
+
+        // A point of the road's own profile: sideways offset d (left is +) and height h above the centre line of sample k, with a normal
         // that has b along the left and u up.
         Vtx Pt(int k, double d, double h, double b, double u)
         {

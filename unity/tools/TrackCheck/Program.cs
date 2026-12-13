@@ -19,6 +19,13 @@ if (args.Length == 4 && args[0] == "--camera")
     return CameraCheck.Run(args[1], args[2], args[3], Console.Out);
 }
 
+// --chevrons <data folder> <track id> <out.csv> writes the speed pad and gap warning chevrons for compare_chevrons.mjs
+// (ChevronCheck.cs).
+if (args.Length == 4 && args[0] == "--chevrons")
+{
+    return ChevronCheck.Run(args[1], args[2], args[3], Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size

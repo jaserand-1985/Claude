@@ -4,11 +4,14 @@ using UnityEngine.Rendering;
 
 namespace WackyTown.Tracks
 {
-    // Draws one stunt track's road in Unity.
+    // Draws one stunt track's road in Unity, with its speed pads and gap warnings.
     //
     // The game's coordinates are right-handed and Unity's are left-handed, so z is mirrored here: positions and normals
     // get z negated, and each triangle's order is reversed so that its front face still points out. The picture then
     // matches the three.js game, left for left and right for right. The car and the camera must use ToUnity as well.
+    //
+    // The road is this object's own mesh. The speed pads (yellow) and the gap warnings (red) are child objects, so each
+    // one can have its own colour.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public sealed class TrackView : MonoBehaviour
     {
@@ -36,8 +39,34 @@ namespace WackyTown.Tracks
             }
 
             TrackPath path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
-            RoadMesh road = RoadMesh.Build(path);
+            GetComponent<MeshFilter>().sharedMesh = ToMesh(RoadMesh.Build(path), "Road " + trackId);
+            GetComponent<MeshRenderer>().sharedMaterial = roadMaterial != null
+                ? roadMaterial
+                : MakeColourMaterial("Road", new Color(0.37f, 0.36f, 0.40f));
 
+            AddChevronMesh("Speed pads", RoadMesh.Chevrons(path, true), new Color(1f, 0.824f, 0.247f));      // #ffd23f
+            AddChevronMesh("Gap warnings", RoadMesh.Chevrons(path, false), new Color(0.910f, 0.290f, 0.373f)); // #e84a5f
+        }
+
+        // A child object with one set of chevrons: made the first time, and rebuilt in place after that.
+        void AddChevronMesh(string name, RoadMesh chevrons, Color colour)
+        {
+            Transform child = transform.Find(name);
+            if (child == null)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(transform, false);
+                go.AddComponent<MeshFilter>();
+                go.AddComponent<MeshRenderer>();
+                child = go.transform;
+            }
+            child.GetComponent<MeshFilter>().sharedMesh = ToMesh(chevrons, name + " " + trackId);
+            child.GetComponent<MeshRenderer>().sharedMaterial = MakeColourMaterial(name, colour);
+        }
+
+        // A Unity mesh from a RoadMesh: z mirrored, and each triangle's order reversed so that its front face points out.
+        static Mesh ToMesh(RoadMesh road, string name)
+        {
             int count = road.VertexCount;
             var vertices = new Vector3[count];
             var normals = new Vector3[count];
@@ -58,21 +87,19 @@ namespace WackyTown.Tracks
             }
 
             // more than 65,535 vertices on the bigger tracks, so 32-bit indices are needed
-            var mesh = new Mesh { name = "Road " + trackId, indexFormat = IndexFormat.UInt32 };
+            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
             mesh.vertices = vertices;
             mesh.normals = normals;
             mesh.triangles = triangles;
             mesh.RecalculateBounds();
-
-            GetComponent<MeshFilter>().sharedMesh = mesh;
-            GetComponent<MeshRenderer>().sharedMaterial = roadMaterial != null ? roadMaterial : MakeRoadMaterial();
+            return mesh;
         }
 
-        static Material MakeRoadMaterial()
+        static Material MakeColourMaterial(string name, Color colour)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            var mat = new Material(shader) { name = "Road" };
-            mat.SetColor("_BaseColor", new Color(0.37f, 0.36f, 0.40f));
+            var mat = new Material(shader) { name = name };
+            mat.SetColor("_BaseColor", colour);
             return mat;
         }
     }
