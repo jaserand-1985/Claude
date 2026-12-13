@@ -18,6 +18,14 @@ namespace WackyTown.Driving
             return v > 0 ? 1 : v < 0 ? -1 : 0;
         }
 
+        // util.js's wrapAngle: an angle brought into [-pi, pi). The same arithmetic as the JavaScript, so the results agree.
+        public static double WrapAngle(double a)
+        {
+            a = (a + Math.PI) % (Math.PI * 2);
+            if (a < 0) a += Math.PI * 2;
+            return a - Math.PI;
+        }
+
         public static bool IsFinite(double v)
         {
             return !double.IsNaN(v) && !double.IsInfinity(v);

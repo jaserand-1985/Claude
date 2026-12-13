@@ -73,7 +73,7 @@ namespace WackyTown.Driving
 
     // A car of traffic: its own driving (traffic.js's TCar). It keeps to its lane, queues, stops at red lights, and when shoved it
     // slides and bounces off the town's walls like the player's car (Traffic.Knock).
-    public sealed class TrafficCar : Body
+    public sealed class TrafficCar : Body, IDanger
     {
         public readonly int Kind;
         public readonly TrafficKind KindInfo;
@@ -103,6 +103,11 @@ namespace WackyTown.Driving
             Mass = info.Mass;
             Bounce = info.Bounce;
         }
+
+        // What a townsperson sees of a car (IDanger): where it is, how fast it goes, and its half width.
+        public Vec3 Position { get { return Pos; } }
+        public Vec3 Velocity { get { return Vel; } }
+        public double Radius { get { return R; } }
 
         // The two circles the car is made of, as x, z, x, z (vehicles.js's circles()).
         public double[] Circles()
