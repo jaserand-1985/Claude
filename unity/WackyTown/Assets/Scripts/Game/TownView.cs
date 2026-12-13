@@ -934,7 +934,7 @@ namespace WackyTown.Game
                 if (car.WreckT > 0) continue;
                 CarParts parts = CarPartsOf(car.Type, car == game.Player && ColourOf != null ? ColourOf(car.Type) : null);
                 if (parts == null) continue;
-                double[] body = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, car.Pitch, car.Roll);
+                double[] body = TownCarBody.Matrix(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, BodyPose.TownPitch(car), BodyPose.Roll(car), car.Squash);
                 double[] group = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading);
                 DrawCar(parts, body, group, car.Spin, car.SteerVis);
             }

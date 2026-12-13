@@ -70,9 +70,15 @@ try {
     c.handbrake = t >= 55 && t < 57;
   };
   const straight = (c) => { c.steer = 0; c.throttle = 1; c.brake = 0; c.handbrake = false; };
+  // the body's world matrix as vehicles.js draws it: sync() sets the group and the body, and their product is the body's place (sixteen numbers)
+  const bodyWorld = (c) => {
+    c.sync(DT);
+    c.group.updateMatrix(); c.body.updateMatrix();
+    return new THREE.Matrix4().multiplyMatrices(c.group.matrix, c.body.matrix).elements;
+  };
   const stateLine = (label, s, c) => [label, s, c.pos.x, c.pos.y, c.pos.z, c.heading, c.speed, c.vel.x, c.vel.z,
     c.yawRate, c.vy, c.onGround ? 1 : 0, c.air, c.pitch, c.roll, c.squash, c.squashV, c.rollV, c.pitchV, c.dmg,
-    c.sunk ? 1 : 0, c.surface, c.safe.x, c.safe.z, c.safe.t, c.slip, c.slopeVy, c.steer, c.throttle, c.brake, c.topMul].map(tok).join(' ');
+    c.sunk ? 1 : 0, c.surface, c.safe.x, c.safe.z, c.safe.t, c.slip, c.slopeVy, c.steer, c.throttle, c.brake, c.topMul, ...bodyWorld(c)].map(tok).join(' ');
   // the cars' events, a respawn for a car that sank, and its state every quarter second. name: '' for the jumper, 'B', 'C'.
   const report = (s, c, name) => {
     for (const e of c.events) {

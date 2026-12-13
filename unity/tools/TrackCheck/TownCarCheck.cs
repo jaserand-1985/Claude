@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Globalization;
 using WackyTown.Driving;
+using WackyTown.Plush;
 using WackyTown.Tracks;
 using WackyTown.Town;
 
@@ -107,7 +108,14 @@ public static class TownCarCheck
         return string.Join(" ", label, N(s), N(c.Pos.X), N(c.Pos.Y), N(c.Pos.Z), N(c.Heading), N(c.Speed), N(c.Vel.X), N(c.Vel.Z),
             N(c.YawRate), N(c.Vy), N(c.OnGround ? 1 : 0), N(c.Air), N(c.Pitch), N(c.Roll), N(c.Squash), N(c.SquashV), N(c.RollV),
             N(c.PitchV), N(c.Dmg), N(c.Sunk ? 1 : 0), c.Surface, N(c.SafeX), N(c.SafeZ), N(c.SafeT), N(c.Slip), N(c.SlopeVy),
-            N(c.Steer), N(c.Throttle), N(c.Brake), N(c.TopMul));
+            N(c.Steer), N(c.Throttle), N(c.Brake), N(c.TopMul)) + " " + BodyWords(c);
+    }
+
+    // The body's world matrix, as vehicles.js draws it (its group times its body): sixteen numbers, column by column.
+    static string BodyWords(Car c)
+    {
+        double[] m = TownCarBody.Matrix(c.Pos.X, c.Pos.Y, c.Pos.Z, c.Heading, BodyPose.TownPitch(c), BodyPose.Roll(c), c.Squash);
+        return string.Join(" ", Array.ConvertAll(m, v => N(v)));
     }
 
     // Nine decimals. Adding 0.0 turns a negative zero into zero, which JavaScript's toFixed prints without a sign.

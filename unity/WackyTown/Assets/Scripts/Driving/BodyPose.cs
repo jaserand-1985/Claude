@@ -3,8 +3,8 @@ using System;
 namespace WackyTown.Driving
 {
     // The body's pose from the car's springs, as vehicles.js sync() draws it. The pitch and roll tilt the body, the squash
-    // scales it and drops it, and a battered body rattles. The air pitch is left out: every stunt track counts as the road,
-    // so vehicles.js gives no air pitch there. The numbers are in the game's frame, in radians. TrackCar turns them into
+    // scales it and drops it, and a battered body rattles. The air pitch is not in Pitch: TownPitch adds it on the town's roads,
+    // and a stunt track has none, as every stunt track counts as the road. The numbers are in the game's frame, in radians. TrackCar turns them into
     // Unity's rotation, which reverses the roll's sign because the car is mirrored in x.
     public static class BodyPose
     {
@@ -18,6 +18,14 @@ namespace WackyTown.Driving
         public static double Pitch(Car car)
         {
             return car.Pitch + Rattle(car.Dmg, car.Speed) * Math.Sin(car.WobT * 13);
+        }
+
+        // The town's body pitch: the spring's pitch, the air pitch (a car in the air tips with its fall, as sync() does on the town's roads), and
+        // the rattle. A stunt track gives no air pitch.
+        public static double TownPitch(Car car)
+        {
+            double air = car.OnGround || car.Trk != null ? 0 : Mathx.Clamp(-car.Vy * 0.015, -0.25, 0.25);
+            return car.Pitch + air + Rattle(car.Dmg, car.Speed) * Math.Sin(car.WobT * 13);
         }
 
         // The body's roll (about z), the spring's roll plus the rattle, as sync() sets it.
