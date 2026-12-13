@@ -89,6 +89,8 @@ public static class TownGameCheck
         public void BlastRing(double x, double y, double z) { }
 
         public void ShovePeople(double x, double z, double r, IDanger src) { }
+
+        public void Bump(double s) { }
     }
 
     static string F(double v)

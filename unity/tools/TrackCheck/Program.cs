@@ -21,6 +21,12 @@ if (args.Length == 4 && args[0] == "--camera")
     return CameraCheck.Run(args[1], args[2], args[3], Console.Out);
 }
 
+// --camera-town <out.csv> writes the town's chase camera's frames for compare_camera.mjs (CameraCheck.cs RunTown).
+if (args.Length == 2 && args[0] == "--camera-town")
+{
+    return CameraCheck.RunTown(args[1], Console.Out);
+}
+
 // --chevrons <data folder> <track id> <out.csv> writes the speed pad and gap warning chevrons for compare_chevrons.mjs
 // (ChevronCheck.cs).
 if (args.Length == 4 && args[0] == "--chevrons")

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using WackyTown.Driving;
 using WackyTown.Tracks;
@@ -7,7 +8,8 @@ namespace WackyTown.Game
     // Follows a car from behind and above. A car on a stunt track (a target with a TrackCar on it) is followed by the rules of
     // camera.js (TrackChase): behind the car along the road and turning with it, banked with the road, easing into the air,
     // holding still while a car falls off, zooming with the speed, and shaking on knocks and landings. C cycles the three
-    // modes. Any other target keeps the simple follow below.
+    // modes. The joyride's car on the streets is followed by the town's rules (TownChase, camera.js ChaseCam on the streets)
+    // when PlayerCar gives it. Any other target keeps the simple follow below.
     public sealed class ChaseCamera : MonoBehaviour
     {
         public Transform target;
@@ -21,8 +23,23 @@ namespace WackyTown.Game
         TrackChase chase;
         float baseFov;
 
+        // The town's camera (camera.js ChaseCam) for the joyride: it follows the car that PlayerCar gives, while that car is on the streets.
+        // Held stands it still, as while the game is paused. Bump shakes it, as a knock does.
+        public TownChase Town;
+        public Func<Car> PlayerCar;
+        public bool Held;
+
         void LateUpdate()
         {
+            if (Town != null && PlayerCar != null)
+            {
+                Car car = PlayerCar();
+                if (car != null && car.Trk == null)
+                {
+                    FollowTown(car);
+                    return;
+                }
+            }
             if (target == null) return;
 
             if (trackCar == null) trackCar = target.GetComponent<TrackCar>();
@@ -76,6 +93,26 @@ namespace WackyTown.Game
             transform.position = pos;
             transform.rotation = Quaternion.LookRotation(look - pos, up);
             cam.fieldOfView = (float)chase.Fov;
+        }
+
+        // camera.js update for a car on the town's streets. TownChase works in the game's frame, so z is turned into Unity's here. The base
+        // field of view is camera.js's, which narrows with the aspect ratio (render.js: 64 less 6 per unit past 1.6, kept to 52 to 64).
+        void FollowTown(Car car)
+        {
+            Camera cam = GetComponent<Camera>();
+            double baseFov = Mathf.Clamp(64f - (cam.aspect - 1.6f) * 6f, 52f, 64f);
+            Town.Update(Held ? 0f : Mathf.Min(Time.deltaTime, 0.1f), car, baseFov);
+            Vector3 pos = new Vector3((float)Town.PosX, (float)Town.PosY, (float)-Town.PosZ);
+            Vector3 look = new Vector3((float)Town.LookX, (float)Town.LookY, (float)-Town.LookZ);
+            transform.position = pos;
+            transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
+            cam.fieldOfView = (float)Town.Fov;
+        }
+
+        // main.js chase.bump(s): a knock shakes the town's camera for a moment.
+        public void Bump(double s)
+        {
+            if (Town != null) Town.Bump(s);
         }
     }
 }

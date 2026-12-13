@@ -28,6 +28,7 @@ namespace WackyTown.Game
         // the golden buttons (TownGame). Off, the town is only drawn. The chase camera follows the car when it is set.
         public bool joyride;
         public ChaseCamera chase;
+        TownChase townChase;        // camera.js's rules for the town's camera, which the joyride's car is followed by
 
         // The front end (FrontEnd): the title, the courses, the garage and the pause. Off, the scene starts what it names (joyride or
         // townRace) and no menu is shown. The car the player drives and its colour come from the front end's choices.
@@ -401,6 +402,12 @@ namespace WackyTown.Game
             follow = new GameObject("Joyride follow").transform;
             if (focus == null) focus = follow;
             if (chase != null) chase.target = follow;
+            townChase = new TownChase(CameraBlocked, GroundHeight);
+            if (chase != null)
+            {
+                chase.Town = townChase;
+                chase.PlayerCar = () => game != null ? game.Player : null;
+            }
             raceMarks = new RaceMarks(plush, tinted);
             hud.OnAgain = () => { if (front != null) front.Again(); };
             hud.OnMenu = () => { if (front != null) front.ToTitle(); };
@@ -527,6 +534,7 @@ namespace WackyTown.Game
             Camera cam = viewCamera != null ? viewCamera : Camera.main;
             if (traffic == null || cam == null) return;
             float dt = paused ? 0f : Time.deltaTime;   // the pause menu stands the world still (main.js does not update while paused)
+            if (chase != null) chase.Held = paused;    // and the camera with it
             if (hud != null) hud.Tick(dt);
             bool driving = game != null && game.Driving;
             if (driving) DriveStep(dt);
@@ -545,6 +553,7 @@ namespace WackyTown.Game
         void DriveStep(float dt)
         {
             DriveKeys k = DriveInput.Read();
+            if (!paused && DriveInput.CameraPressed()) Toast(TownChase.ModeName(townChase.Cycle())); // main.js: the C key's mode and toast
             if (k.Ability) game.PressAbility();
             game.Frame(Math.Min(dt, 0.1f), k.Gas, k.Brake, k.Left, k.Right, k.Handbrake);
             Car car = game.Player;
@@ -846,7 +855,7 @@ namespace WackyTown.Game
         }
 
         // Releases the meshes and materials, and clears the contact shadows so the other plush shows none.
-        // ITownView: the joyride's banners, popups and toasts go to the HUD. The map marks, the sparkles and the sounds are not ported yet.
+        // ITownView: the joyride's banners, popups and toasts go to the HUD. The map marks and the sounds are not ported yet.
         public void Big(string text, string tone)
         {
             if (hud != null) hud.Big(text, tone);
@@ -922,10 +931,33 @@ namespace WackyTown.Game
             if (people != null) people.ShovePeople(x, z, r, src);
         }
 
-        // The chase camera follows the player's car, which is the car that the joyride starts with, so the follow point is the target.
+        // main.js reset(car): the town's camera drops in behind the player's car. The follow point is the target for the menus' camera.
         public void ResetChase(Car car)
         {
             if (chase != null && follow != null) chase.target = follow;
+            if (townChase != null) townChase.Reset(car);
+        }
+
+        // main.js bump(s): a knock shakes the chase camera for a moment.
+        public void Bump(double s)
+        {
+            if (chase != null) chase.Bump(s);
+        }
+
+        // camera.js blocked(x, y, z): is (x, y, z) inside something tall? The town's solid boxes and round things, with a margin of 0.6 m.
+        // The game's frame, as the camera works in it.
+        readonly List<TownSolid> cameraSolids = new List<TownSolid>();
+        bool CameraBlocked(double x, double y, double z)
+        {
+            cameraSolids.Clear();
+            solids.Solid.Query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, cameraSolids);
+            return TownChase.IsBlocked(cameraSolids, x, y, z);
+        }
+
+        // camera.js town.groundAt(x, z).h: the ground's height, which the camera does not dip below.
+        double GroundHeight(double x, double z)
+        {
+            return layout.GroundAt(x, z).H;
         }
 
         void OnDestroy()

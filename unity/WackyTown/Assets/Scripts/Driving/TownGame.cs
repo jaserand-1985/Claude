@@ -16,6 +16,7 @@ namespace WackyTown.Driving
         void ShowButtons(IList<JoyButton> buttons, double seconds);
         void HideMarks();
         void ResetChase(Car car);
+        void Bump(double s);                  // the town's chase camera shakes (main.js chase.bump)
         void Stuffing(double x, double y, double z, double count, double size);
         void Stuffing(double x, double y, double z, double count, double size, string colour);
         void Splash(double x, double y, double z, double count, double power);
@@ -31,8 +32,8 @@ namespace WackyTown.Driving
     // with the traffic, the props and each other. The view moves the traffic on after this (with StopFor as the cars it keeps away
     // from), and then the cars' events are taken: hits, landings, wrecks and splashes, and the sinking and wreck timers count down.
     //
-    // Not ported yet, and left out on purpose: the sounds, and the chase camera's shakes and bumps, since the town's chase camera is not
-    // ported yet. The particles of the events go to the view, which draws them with its own random numbers, so the game's stay the same.
+    // Not ported yet: the sounds. The particles of the events go to the view, which draws them with its own random numbers, so the
+    // game's stay the same.
     public sealed class TownGame : IJoyrideGame, ICopsHost, ITownRaceGame
     {
         // the car the player drives (main.js's settings.car): set by the front end before a drive starts; the joyride and the races use it
@@ -343,6 +344,7 @@ namespace WackyTown.Driving
         {
             smashEffect(prop, speed);
             if (mode != null) mode.OnSmash(prop, hit as Car);
+            if (player != null && ReferenceEquals(hit, player)) view.Bump(0.12);
         }
 
         // main.js's 'ability' action (the Q or N key): the player's special goes off if it can, while the game runs and the input is on.
@@ -353,18 +355,23 @@ namespace WackyTown.Driving
             player.UseAbility();
         }
 
-        // main.js abilityFx: what a special does on the streets. A jump puffs its stuffing, and a nitro or a super grip pops up its word for
-        // the player. The Sprinkle Blast shoves everything near it, harder the fuller the special was. The chase camera's bumps are not ported
-        // yet.
+        // main.js abilityFx: what a special does on the streets. A jump puffs its stuffing and bumps the camera, a nitro bumps it and pops up
+        // its word for the player, and a super grip sparkles and pops up its word. The Sprinkle Blast shoves everything near it, harder
+        // the fuller the special was.
         void AbilityFx(Car c, CarEvent e, bool me)
         {
             if (e.Kind == "jump")
             {
                 view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 8, 0.7, "#e8e4dc");
+                if (me) view.Bump(0.15);
             }
             else if (e.Kind == "nitro")
             {
-                if (me) view.Popup("NITRO!", "#ff8a3d");
+                if (me)
+                {
+                    view.Bump(0.2);
+                    view.Popup("NITRO!", "#ff8a3d");
+                }
             }
             else if (e.Kind == "grip")
             {
@@ -379,13 +386,14 @@ namespace WackyTown.Driving
         }
 
         // main.js blast(src, r, power), the Sprinkle Blast: everything within r of the car is shoved away from it, harder the nearer it is.
-        // The cars, the traffic, the props and the townsfolk are shoved here, and the ring of stars is the view's. Not ported yet: the chase
-        // camera's bump.
+        // The cars, the traffic, the props and the townsfolk are shoved here, and the ring of stars is the view's. The player's blast bumps
+        // the chase camera.
         void Blast(Car src, double r, double power)
         {
             double x = src.Pos.X, z = src.Pos.Z;
             view.BlastRing(x, src.Pos.Y + 0.8, z);
             view.Stuffing(x, src.Pos.Y + 1, z, 16, 1.4);
+            if (src == player) view.Bump(0.5);
             for (int i = 0; i < cars.Count; i++)
             {
                 Car c = cars[i];
@@ -531,6 +539,7 @@ namespace WackyTown.Driving
         void Crash(Car a, Car b, double J)
         {
             Dust((a.Pos.X + b.Pos.X) / 2, (a.Pos.Y + b.Pos.Y) / 2 + 1, (a.Pos.Z + b.Pos.Z) / 2, J);
+            if (a == player || b == player) view.Bump(Mathx.Clamp(J / 30, 0, 0.6));
             double share = Share(a.Pos, a.Vel, a.Mass, b.Pos, b.Vel, b.Mass, J);
             TakeCrashKnock(a, b, true, share, J);
             TakeCrashKnock(b, a, true, 1 - share, J);
@@ -598,6 +607,7 @@ namespace WackyTown.Driving
         void Crash(Car c, TrafficCar t, double J)
         {
             Dust((c.Pos.X + t.Pos.X) / 2, (c.Pos.Y + t.Pos.Y) / 2 + 1, (c.Pos.Z + t.Pos.Z) / 2, J);
+            if (c == player) view.Bump(Mathx.Clamp(J / 30, 0, 0.6));
             double share = Share(c.Pos, c.Vel, c.Mass, t.Pos, t.Vel, t.Mass, J);
             TakeCrashKnock(c, null, false, share, J);
         }
@@ -643,11 +653,13 @@ namespace WackyTown.Driving
                     {
                         c.TakeHit(e.S);
                         if (e.S > 6) view.Stuffing(e.X, c.Pos.Y + 1, e.Z, Math.Min(8, Math.Floor(e.S / 3 + 0.5)), 0.6);
+                        if (me) view.Bump(Mathx.Clamp(e.S / 35, 0, 0.5));
                     }
                     else if (e.T == "land")
                     {
                         if (e.S > 15) c.TakeHit(Damage.Min + (e.S - 15) * 1.5);
                         if (e.S > 6) view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 6, 0.6, "#e8e4dc");
+                        if (me) view.Bump(Mathx.Clamp(e.S / 40, 0, 0.4));
                         if (me && mode != null) mode.OnLand(c, e.Air);
                     }
                     else if (e.T == "rip")
@@ -707,7 +719,11 @@ namespace WackyTown.Driving
         {
             view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 34, 1.5);
             view.Wreck(c);
-            if (me) view.Big("Wrecked!", "bad");
+            if (me)
+            {
+                view.Big("Wrecked!", "bad");
+                view.Bump(0.8);
+            }
             Car by = c.LastHitBy != null && time - c.LastHitAt < LastHitWindow ? c.LastHitBy : null;
             bool told = mode != null && mode.OnWreck(c, by);
             if (!me && !told && player != null && by == player)
