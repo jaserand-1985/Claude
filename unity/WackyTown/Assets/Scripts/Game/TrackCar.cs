@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using WackyTown.Driving;
 using WackyTown.Plush;
@@ -26,6 +27,8 @@ namespace WackyTown.Game
         public TrackPath Path { get; private set; }
 
         TrackDriver driver;
+        readonly List<Transform> wheels = new List<Transform>(); // the plush wheels, turned by Place()
+        readonly List<bool> wheelFront = new List<bool>();       // true for the front pair, which steer
         double accumulator;
         double steer; // -1 to 1, where +1 is right; smoothed the way input.js smooths it
         double pendingShake; // the knocks and landings the chase camera has yet to take up (see AddShakes)
@@ -128,6 +131,16 @@ namespace WackyTown.Game
             Vector3 forward = TrackView.ToUnity(pose.Forward.X, pose.Forward.Y, pose.Forward.Z);
             Vector3 up = TrackView.ToUnity(pose.Up.X, pose.Up.Y, pose.Up.Z);
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(forward, up));
+
+            // The wheels roll with the distance covered (Spin) and the front pair turn with the steering (SteerVis), as
+            // vehicles.js does: rotation.set(spin, front ? steer : 0, 0, 'YXZ'). The mirror in x keeps a roll's sign and
+            // reverses a turn's, so the front pair turns by minus SteerVis here.
+            for (int i = 0; i < wheels.Count; i++)
+            {
+                float roll = (float)(Math.IEEERemainder(Vehicle.Spin, 2 * Math.PI) * Mathf.Rad2Deg);
+                float turn = wheelFront[i] ? (float)(-Vehicle.SteerVis * Mathf.Rad2Deg) : 0f;
+                wheels[i].localRotation = Quaternion.Euler(roll, turn, 0f);
+            }
         }
 
         // The plush body and wheels from the game's own geometry (CarModels.cs). The car's frame is the game's, with x
@@ -157,6 +170,8 @@ namespace WackyTown.Game
                     wheel.transform.localPosition = new Vector3((float)(-sx * car.WheelX), (float)car.Wr, (float)(sz * car.WheelZ));
                     wheel.AddComponent<MeshFilter>().sharedMesh = sx > 0 ? mirrored : plain;
                     wheel.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    wheels.Add(wheel.transform);
+                    wheelFront.Add(sz > 0);
                 }
             }
         }
