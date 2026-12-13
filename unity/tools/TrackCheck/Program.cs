@@ -101,6 +101,13 @@ if (args.Length == 1 && args[0] == "--town-game")
     return TownGameCheck.Run(Console.Out);
 }
 
+// --minimap prints the minimap's base picture and its frames (MinimapCheck.cs, Town/Minimap.cs) for diff against
+// tools/town/dump_minimap_js.mjs, which prints the same canvas paints from minimap.js. It needs no data files, so it is handled before they are read.
+if (args.Length == 1 && args[0] == "--minimap")
+{
+    return MinimapCheck.Run(Console.Out);
+}
+
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownGeometryCheck.cs) for diff against
 // tools/town/dump_town_geometry_js.mjs. It needs no data files, so it is handled before they are read.
 if (args.Length >= 1 && args[0] == "--town-geometry")

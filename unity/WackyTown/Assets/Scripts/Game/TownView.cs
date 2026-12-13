@@ -147,6 +147,7 @@ namespace WackyTown.Game
         void StartJoyride()
         {
             hud = new JoyrideHud();
+            hud.AddMap(layout, solids.Landmarks);
             var store = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
             game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, this,
                                 () => (double)UnityEngine.Random.value);
@@ -294,6 +295,7 @@ namespace WackyTown.Game
             game.Finish(Math.Min(dt, 0.1f));
             DrawCars();
             if (hud != null) hud.Show(game.Mode.Hud(), game.Player.Speed, game.Cops);
+            if (hud != null) hud.Map(game.Player, game.Mode.MapMarks(), game.Time);
         }
 
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its

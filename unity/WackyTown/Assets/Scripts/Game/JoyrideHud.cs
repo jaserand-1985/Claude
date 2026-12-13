@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using WackyTown.Driving;
+using WackyTown.Town;
 
 namespace WackyTown.Game
 {
@@ -10,7 +11,8 @@ namespace WackyTown.Game
     // meter under the score, up to four popups on the right that go after 1.5 s, the banner in the middle for 1.8 s, and the toast
     // at the bottom for 3.2 s. The text is TextMeshPro, as the project's UI guidance asks. Nothing on it is interactive.
     //
-    // Not ported yet: the damage bar and the specials' bar (ui.js damageHud and abilityHud), the garage, and the minimap.
+    // The minimap is MinimapView, in the bottom left corner. Not ported yet: the damage bar and the specials' bar (ui.js damageHud and
+    // abilityHud), and the garage.
     public sealed class JoyrideHud
     {
         const float PopupLife = 1.5f;
@@ -30,6 +32,8 @@ namespace WackyTown.Game
         readonly TMPro.TextMeshProUGUI scoreText, speedText, fuzzText, popupText, bigText, toastText;
         readonly UnityEngine.UI.Image bustBack, bustFill;
         readonly List<PopupLine> popups = new List<PopupLine>();
+        readonly List<MinimapMark> mapMarks = new List<MinimapMark>();
+        MinimapView map;
         float bigLeft, toastLeft;
 
         public JoyrideHud()
@@ -117,6 +121,24 @@ namespace WackyTown.Game
             bustFill.rectTransform.sizeDelta = new Vector2((float)(BustWidth * System.Math.Min(1, bust)), 16f);
         }
 
+        // Adds the minimap in the corner, over the town's layout and its landmarks.
+        public void AddMap(TownLayout layout, IList<TownLandmark> landmarks)
+        {
+            map = new MinimapView(root.transform, layout, landmarks);
+        }
+
+        // minimap.js draw: the car's picture and its marks (the golden buttons not found, and the cops), as main.js passes them.
+        public void Map(Car car, List<MapMark> marks, double time)
+        {
+            if (map == null) return;
+            mapMarks.Clear();
+            foreach (MapMark m in marks)
+            {
+                mapMarks.Add(new MinimapMark { X = m.X, Z = m.Z, Kind = m.Kind });
+            }
+            map.Draw(car, mapMarks, time);
+        }
+
         // Counts the banner, the toast and the popups down, and clears them when their time is up.
         public void Tick(float dt)
         {
@@ -146,6 +168,7 @@ namespace WackyTown.Game
         // Takes the HUD off the screen.
         public void Release()
         {
+            if (map != null) map.Release();
             if (root == null) return;
             if (Application.isPlaying) UnityEngine.Object.Destroy(root);
             else UnityEngine.Object.DestroyImmediate(root);
