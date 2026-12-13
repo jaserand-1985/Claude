@@ -9,6 +9,17 @@ Shader "WackyTown/Plush Fabric"
     // The town adds its contact shadows (when TownView sets _TownAoXform) and its instanced pieces and gondolas. Their material
     // has instancing on and the PLUSH_TINT keyword, and each instance's colour is _PlushInstanceColour; the per-vertex tint is
     // UV4. Not ported yet: the shop sign (pattern 10 needs the sign atlas) and the night lights (uNight is 0 here).
+    // The pointer (RaceMarks) is this shader's one see-through use: its material sets the blend, depth and opacity properties below
+    // (PlushCar.CreateSeeThroughMaterial). A plain plush keeps the defaults: no blend (One Zero), depth written and tested as LEqual, opaque.
+    Properties
+    {
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source blend", Float) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination blend", Float) = 0
+        [Enum(Off, 0, On, 1)] _ZWrite ("Depth write", Float) = 1
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("Depth test", Float) = 4
+        _Opacity ("Opacity", Range(0, 1)) = 1
+    }
+
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -18,6 +29,9 @@ Shader "WackyTown/Plush Fabric"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
             Cull Back
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
+            ZTest [_ZTest]
 
             HLSLPROGRAM
             #pragma vertex vert
@@ -31,6 +45,9 @@ Shader "WackyTown/Plush Fabric"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            // the pointer's opacity (see Properties): 1 for the plush itself
+            float _Opacity;
 
             TEXTURE2D_ARRAY(_WackyFabricArray);
             SAMPLER(sampler_WackyFabricArray);
@@ -567,8 +584,8 @@ Shader "WackyTown/Plush Fabric"
                 float fresnel = pow(1.0 - saturate(dot(bumped, V)), lerp(2.0, 5.0, sheenRough));
                 float3 sheenTerm = sheen * fresnel * (sky * ao + sunLight * 0.5);
 
-                // the fog goes over the lit colour, as three.js's fog does over a lit material
-                return MixFog(half4(diffuse + specular + sheenTerm + emis, 1.0), IN.fogFactor);
+                // the fog goes over the lit colour, as three.js's fog does over a lit material; the alpha is the opacity (1 for the plush)
+                return MixFog(half4(diffuse + specular + sheenTerm + emis, _Opacity), IN.fogFactor);
             }
             ENDHLSL
         }

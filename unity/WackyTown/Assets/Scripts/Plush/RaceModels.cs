@@ -5,12 +5,9 @@ namespace WackyTown.Plush
 {
     // The town race's marks as models (modes.js buildGate, buildBalloon and buildArrow). Plain geometry with no Unity in it, so that the harness
     // can print them for diff against the three.js builders (TrackCheck --race-models, tools/town/dump_race_models_js.mjs).
-    //
-    // Not the same as modes.js: the arrow's outline is the same, but its extrusion has no bevel, so its faces are flat. The arrow has no dump.
+    // The pointer's bevelled extrusion is ExtrudeGeometry's, as modes.js's is (ExtrudeGeometry.cs).
     public static class RaceModels
     {
-        const double ArrowHalfDepth = 0.16;   // half the arrow's thickness (buildArrow's depth of 0.32)
-
         // Indices of the gates' words in SHOP_NAMES (fabric.js): a sign's pattern is its index in that list. buildGate('CHECKPOINT') is 40,
         // buildGate('FINISH', true) is 41 and buildGate('START', true) is 42.
         public const int CheckpointSign = 40;
@@ -89,53 +86,30 @@ namespace WackyTown.Plush
             return b;
         }
 
-        // modes.js buildArrow: a flat arrow in the ground's plane, with its head along +z. Its outline is the same as modes.js's, and its
-        // faces are flat (no bevel).
+        // modes.js buildArrow: the pointer, an arrow in the ground's plane with its head along +z, extruded with a bevel. Its outline is the one
+        // ExtrudeGeometry has once it has reversed the shape (clockwise, without the repeated end point), and its triangles are the ones
+        // ShapeUtils.triangulateShape gives for that outline (indices into it). Then the extrusion moves back 0.16 along z and lies flat.
         public static PlushBuilder Arrow()
         {
             var b = new PlushBuilder();
             PlushStyle felt = PlushStyle.Make("#ffad1f", FabKind.Felt, PatKind.None, null, SeamKind.None, 0.6);
             double[][] outline =
             {
-                new[] { -0.34, -0.9 }, new[] { 0.34, -0.9 }, new[] { 0.34, 0.15 }, new[] { 0.85, 0.15 },
-                new[] { 0, 1.1 }, new[] { -0.85, 0.15 }, new[] { -0.34, 0.15 },
+                new[] { -0.34, -0.9 }, new[] { -0.34, 0.15 }, new[] { -0.85, 0.15 }, new[] { 0, 1.1 },
+                new[] { 0.85, 0.15 }, new[] { 0.34, 0.15 }, new[] { 0.34, -0.9 },
             };
-            foreach (double side in new[] { 1.0, -1.0 })
+            int[][] faces =
             {
-                double h = side * ArrowHalfDepth;
-                double[] up = { 0, side, 0 };
-                // the shaft and the head are each a flat piece of the cap (the head's base runs across the shaft's top)
-                Face(b, felt, new[] { P(-0.34, h, -0.9), P(0.34, h, -0.9), P(0.34, h, 0.15), P(-0.34, h, 0.15) }, up);
-                Face(b, felt, new[] { P(-0.85, h, 0.15), P(0.85, h, 0.15), P(0, h, 1.1), P(0, h, 1.1) }, up);
-            }
-            for (int k = 0; k < outline.Length; k++)
+                new[] { 1, 0, 6 }, new[] { 5, 4, 3 }, new[] { 3, 2, 1 }, new[] { 1, 6, 5 }, new[] { 5, 3, 1 },
+            };
+            IndexedGeometry g = ExtrudeGeometry.Make(outline, faces, new ExtrudeGeometry.Options
             {
-                double[] a = outline[k], c = outline[(k + 1) % outline.Length];
-                double dx = c[0] - a[0], ds = c[1] - a[1];
-                double[] outward = { ds, 0, -dx };   // the outline runs counter-clockwise, so its outside is to the right of each edge
-                Face(b, felt, new[] { P(a[0], ArrowHalfDepth, a[1]), P(c[0], ArrowHalfDepth, c[1]), P(c[0], -ArrowHalfDepth, c[1]),
-                                      P(a[0], -ArrowHalfDepth, a[1]) }, outward);
-            }
+                Depth = 0.32, BevelThickness = 0.12, BevelSize = 0.1, BevelSegments = 2, Steps = 1,
+            });
+            ExtrudeGeometry.Translate(g, 0, 0, -0.16);
+            // lie flat, pointing along +z
+            b.Geometry(g, felt, PlushMath.TRS(0, 0, 0, 0, Math.PI / 2), 1);
             return b;
-        }
-
-        static double[] P(double x, double y, double z)
-        {
-            return new[] { x, y, z };
-        }
-
-        // One flat face, with its front (counter-clockwise from the front) turned to the outward direction.
-        static void Face(PlushBuilder b, PlushStyle style, double[][] corners, double[] outward)
-        {
-            double[] a = corners[0], p = corners[1], q = corners[2];
-            double ux = p[0] - a[0], uy = p[1] - a[1], uz = p[2] - a[2];
-            double vx = q[0] - a[0], vy = q[1] - a[1], vz = q[2] - a[2];
-            double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            if (nx * outward[0] + ny * outward[1] + nz * outward[2] < 0)
-            {
-                corners = new[] { corners[0], corners[3], corners[2], corners[1] };
-            }
-            b.Quad(new QuadOpts { Pts = corners, Style = style });
         }
     }
 }

@@ -11,19 +11,20 @@ namespace WackyTown.Game
     // after it (the finish gate when that one is the last), the start gate for the first four seconds, the two balloons over the next
     // checkpoints, and the pointer that turns to the next one. The models are RaceModels; the balloons are instanced, tinted in their colours,
     // as they are in modes.js.
-    //
-    // Not ported yet: the pointer's bevel and its see-through. The pointer is drawn solid.
+    // The pointer is drawn see-through over the scene, as modes.js draws it, in a material of its own (PlushCar.CreateSeeThroughMaterial).
     public sealed class RaceMarks
     {
         const double StartGateTime = 4;      // the start gate comes down after four seconds of race (RaceMode.update: t > 4)
         const double ArrowMaxHeight = 2.6;   // the pointer rises above the roof by at most this (updateArrow's min(H, 2.6))
         const string ColourName = "_PlushInstanceColour";
+        public const float PointerOpacity = 0.7f;   // modes.js's arrowMat.opacity
 
         // One model in the marks: its mesh, where it is (a game-frame matrix), and whether it is drawn (the object's visible flag). The marks
         // receive no shadows, as in modes.js (mk sets only castShadow); the pointer casts none either.
         sealed class Piece
         {
             public Mesh Mesh;
+            public Material Mat;        // the plush, or the pointer's own see-through material
             public double[] M = PlushMath.Identity();
             public bool Visible;
             public ShadowCastingMode Shadows = ShadowCastingMode.On;
@@ -40,7 +41,7 @@ namespace WackyTown.Game
         int balloons;                // how many balloons are drawn: 0, 1 or 2
         double arrowYaw;             // the pointer's heading, smoothed towards the next checkpoint (kept from one race to the next, as WorldMarks is)
 
-        public RaceMarks(Material plush, Material tinted)
+        public RaceMarks(Material plush, Material tinted, Material pointer)
         {
             this.plush = plush;
             this.tinted = tinted;
@@ -53,6 +54,7 @@ namespace WackyTown.Game
             finish = Add(finishGate);
             start = Add(startGate);
             arrow = Add(TownFrame.ToMesh(RaceModels.Arrow(), "Race pointer"));
+            arrow.Mat = pointer;
             arrow.Shadows = ShadowCastingMode.Off;
             balloonMesh = TownFrame.ToMesh(RaceModels.Balloon(), "Race balloon");
             balloonColours[0] = Colour("#ffd23f");
@@ -105,7 +107,7 @@ namespace WackyTown.Game
             foreach (Piece p in pieces)
             {
                 if (!p.Visible) continue;
-                Graphics.DrawMesh(p.Mesh, TownFrame.ToMatrix(p.M), plush, 0, null, 0, null, p.Shadows, false);
+                Graphics.DrawMesh(p.Mesh, TownFrame.ToMatrix(p.M), p.Mat, 0, null, 0, null, p.Shadows, false);
             }
             if (balloons > 0)
             {
@@ -193,7 +195,7 @@ namespace WackyTown.Game
 
         Piece Add(Mesh mesh)
         {
-            var p = new Piece { Mesh = mesh };
+            var p = new Piece { Mesh = mesh, Mat = plush };
             pieces.Add(p);
             return p;
         }

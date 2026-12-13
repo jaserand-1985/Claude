@@ -82,6 +82,22 @@ namespace WackyTown.Game
             return new Material(shader);
         }
 
+        // The pointer's material (modes.js arrowMat): the plush, transparent at this opacity, with no depth write and no depth test, so that it is
+        // blended over the scene and drawn over everything. It goes in Unity's transparent queue, two places on, as modes.js's renderOrder of 2
+        // puts it after the other transparent objects. The properties are the shader's (PlushFabric.shader's Properties).
+        public static Material CreateSeeThroughMaterial(float opacity)
+        {
+            Material m = CreateMaterial();
+            if (m == null) return null;
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_ZTest", (float)CompareFunction.Always);
+            m.SetFloat("_Opacity", opacity);
+            m.renderQueue = 3000 + 2;
+            return m;
+        }
+
         // A material that lights the mesh and shows its vertex colours, with no fabric (Assets/Shaders/PlushVertexColour.shader).
         public static Material CreateVertexColourMaterial()
         {

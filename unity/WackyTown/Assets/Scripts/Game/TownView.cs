@@ -123,7 +123,7 @@ namespace WackyTown.Game
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
         readonly List<WheelView> wheels = new List<WheelView>();
         Mesh countryside;
-        Material plush, tinted;
+        Material plush, tinted, pointer;
         Texture2D contactShadows;
         MaterialPropertyBlock block;
         readonly Matrix4x4[] batchMatrices = new Matrix4x4[Batch];
@@ -151,7 +151,8 @@ namespace WackyTown.Game
 
             plush = PlushCar.CreateMaterial();
             tinted = PlushCar.CreateMaterial();
-            if (plush == null || tinted == null)
+            pointer = PlushCar.CreateSeeThroughMaterial(RaceMarks.PointerOpacity);
+            if (plush == null || tinted == null || pointer == null)
             {
                 Debug.LogError("TownView: no plush material, so the town is not drawn.");
                 return;
@@ -545,7 +546,7 @@ namespace WackyTown.Game
                 chase.Town = townChase;
                 chase.PlayerCar = () => game != null ? game.Player : null;
             }
-            raceMarks = new RaceMarks(plush, tinted);
+            raceMarks = new RaceMarks(plush, tinted, pointer);
             hud.OnAgain = () => { if (front != null) front.Again(); };
             hud.OnMenu = () => { if (front != null) front.ToTitle(); };
         }

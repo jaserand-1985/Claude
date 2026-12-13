@@ -1,9 +1,9 @@
-// Prints the town race's marks as models (modes.js buildGate and buildBalloon), in the same lines as the C# port (TrackCheck --race-models,
+// Prints the town race's marks as models (modes.js buildGate, buildBalloon and buildArrow), in the same lines as the C# port (TrackCheck --race-models,
 // RaceModelsCheck.cs and Plush/RaceModels.cs), so that the two can be compared with diff, from the repository root:
 //   node unity/tools/town/dump_race_models_js.mjs > /tmp/species/race_models_js.txt
 //   dotnet run --no-build --project unity/tools/TrackCheck/TrackCheck.csproj -- --race-models > /tmp/species/race_models_cs.txt
 //   diff /tmp/species/race_models_js.txt /tmp/species/race_models_cs.txt
-// There is no arrow here: modes.js extrudes its arrow with a bevel, and the port's arrow has flat faces.
+// The pointer is last: its bevelled extrusion (three.js ExtrudeGeometry) is checked vertex by vertex, as the other models are.
 // The modules are copied into a temporary folder with three.js from the vendored build, so nothing in the repo changes.
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,7 +25,7 @@ try {
   }
   await writeFile(join(work, 'three.js'), await readFile(vendoredThree, 'utf8'));
   await writeFile(join(work, 'package.json'), '{"type":"module"}\n');
-  const { buildGate, buildBalloon } = await import(pathToFileURL(join(work, 'modes.js')).href);
+  const { buildGate, buildBalloon, buildArrow } = await import(pathToFileURL(join(work, 'modes.js')).href);
   const { PlushBuilder } = await import(pathToFileURL(join(work, 'plushgeo.js')).href);
 
   // buildGate and buildBalloon make their own builder and return its geometry, which holds the vertices as 32-bit floats. The builder is
@@ -68,6 +68,8 @@ try {
   scene('start', last);
   buildBalloon();
   scene('balloon', last);
+  buildArrow();
+  scene('arrow', last);
 
   console.log(out.join('\n'));
 } finally {
