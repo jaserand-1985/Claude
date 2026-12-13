@@ -43,6 +43,23 @@ namespace WackyTown.Tests
             Assert.IsTrue(race.InputOn, "the keys are on from GO");
         }
 
+        // main.js's 'ability' action: the player's special does nothing during the countdown, goes off from GO, and its event
+        // reaches the frame's player car events (the controller's sound and camera bump come from them). Once used, it is empty.
+        [Test]
+        public void ThePlayersSpecialGoesOffFromGo()
+        {
+            StuntRace race = NewRace(RaceKind.Race, new MemoryGameStore());
+            race.Advance(Step);
+            Assert.IsFalse(race.PressAbility(), "no special during the countdown");
+            for (int i = 0; i < 600 && !race.InputOn; i++) race.Step(Step);
+            Assert.IsTrue(race.KeysOn, "the keys are on from GO");
+            for (int i = 0; i < 30; i++) race.Step(Step); // half a second on the road, so the jumper is on the ground
+            Assert.IsTrue(race.PressAbility(), "the jumper's spring goes off");
+            race.Advance(2 * Step);
+            Assert.IsTrue(race.PlayerCarEvents.Exists(e => e.T == "ability" && e.Kind == "jump"), "the spring is in the player's car events");
+            Assert.IsFalse(race.PressAbility(), "the special is empty once used");
+        }
+
         [Test]
         public void TheRivalsDriveOffWhenTheCountdownEnds()
         {

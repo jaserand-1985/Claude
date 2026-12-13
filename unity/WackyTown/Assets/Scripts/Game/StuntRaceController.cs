@@ -87,6 +87,9 @@ namespace WackyTown.Game
                 Brake = keys.BrakeAmount,
                 Handbrake = keys.Handbrake
             });
+            // the special (main.js 'ability'): it goes off if it can; if the car has one that cannot go off yet, the button clicks
+            if (keys.Ability && race.KeysOn && !race.PressAbility() && race.Player.Car.Abil != null && UiKit.ButtonSound != null)
+                UiKit.ButtonSound();
 
             race.Advance(dt);
             foreach (TrackCar view in views) view.Refresh();

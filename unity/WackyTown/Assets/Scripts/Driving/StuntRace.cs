@@ -77,6 +77,8 @@ namespace WackyTown.Driving
         public bool Over { get { return over; } }
         public bool Failed { get { return failed; } }
         public bool InputOn { get { return inputOn; } }
+        // The keys drive the player's car (main.js's input.enabled): from GO until the player finishes, and not once the results show.
+        public bool KeysOn { get { return inputOn && !shown; } }
 
         // seconds since GO, stopped once the race is over
         public double Time { get { return t; } }
@@ -135,6 +137,13 @@ namespace WackyTown.Driving
                 Step(FixedStep);
                 accumulator -= FixedStep;
             }
+        }
+
+        // main.js's 'ability' action (Q or N, the gamepad's left bumper, the touch special): the player's special goes off if it can,
+        // while the keys drive the player's car. Returns true if it went off; its car event reaches PlayerCarEvents with the next step.
+        public bool PressAbility()
+        {
+            return KeysOn && Player.Car.UseAbility();
         }
 
         // The player's keys for the next steps (input.js: steer +1 is right, throttle and brake from 0 to 1).
