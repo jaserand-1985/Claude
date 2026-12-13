@@ -61,6 +61,22 @@ namespace WackyTown.Driving
             return Math.Sqrt(sum) * max;
         }
 
+        // Math.hypot of two numbers, worked out the way Hypot3 is
+        public static double Hypot2(double x, double y)
+        {
+            double ax = Math.Abs(x), ay = Math.Abs(y);
+            double max = 0;
+            if (ax > max) max = ax;
+            if (ay > max) max = ay;
+            if (max == double.PositiveInfinity) return double.PositiveInfinity;
+            if (double.IsNaN(x) || double.IsNaN(y)) return double.NaN;
+            if (max == 0) return 0;
+            double sum = 0, comp = 0;
+            Kahan(ax / max, ref sum, ref comp);
+            Kahan(ay / max, ref sum, ref comp);
+            return Math.Sqrt(sum) * max;
+        }
+
         static void Kahan(double n, ref double sum, ref double comp)
         {
             double summand = n * n - comp;

@@ -78,6 +78,8 @@ namespace WackyTown.Town
         readonly int seed;
 
         public readonly List<TownSolid> Solids = new List<TownSolid>();
+        // The same solids in a hash by their boxes (town.js's solid: a util.js SpatialHash of 16 m cells), so the cars find what they bump.
+        public readonly SpatialHash<TownSolid> Solid = new SpatialHash<TownSolid>(16);
         public readonly List<TownAo> Ao = new List<TownAo>();
         public readonly List<TownProp> Props = new List<TownProp>();
         public readonly List<TownLandmark> Landmarks = new List<TownLandmark>();
@@ -1571,12 +1573,16 @@ namespace WackyTown.Town
 
         void AddBox(double minX, double minZ, double maxX, double maxZ, double top, string kind)
         {
-            Solids.Add(new TownSolid { Circle = false, MinX = minX, MinZ = minZ, MaxX = maxX, MaxZ = maxZ, Top = top, Kind = kind });
+            var s = new TownSolid { Circle = false, MinX = minX, MinZ = minZ, MaxX = maxX, MaxZ = maxZ, Top = top, Kind = kind };
+            Solids.Add(s);
+            Solid.Insert(s, minX, minZ, maxX, maxZ);
         }
 
         void AddCircle(double x, double z, double r, double top, string kind)
         {
-            Solids.Add(new TownSolid { Circle = true, X = x, Z = z, R = r, Top = top, Kind = kind });
+            var s = new TownSolid { Circle = true, X = x, Z = z, R = r, Top = top, Kind = kind };
+            Solids.Add(s);
+            Solid.Insert(s, x - r, z - r, x + r, z + r);
         }
 
         static string[] Walls()

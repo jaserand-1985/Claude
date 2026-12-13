@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using WackyTown.Town;
+
+namespace WackyTown.Driving
+{
+    // Something traffic reports to the game: a honk, a thud (a car hit a wall hard), or a splash (a car went into the river).
+    public sealed class TrafficEvent
+    {
+        public string T;
+        public double X, Z;
+        public double S;   // a thud's size, in m/s
+        public int Kind;   // a honk's car kind (an index into TrafficKinds.All())
+    }
+
+    // traffic.js's Traffic: plush sedans, taxis, vans and buses that keep to the right, stop at red lights, queue behind each
+    // other, honk when they are in the way, and slide and spin when they are shoved. They drive the town's own lanes and junctions.
+    public sealed class Traffic
+    {
+        const double LANE = 3; // the lane's offset from the road's centre line (traffic.js's LANE)
+
+        public readonly TownLayout Layout;
+        public readonly TownBuilder Builder;
+        public readonly TrafficKind[] Kinds;
+        public readonly List<TrafficCar> Cars = new List<TrafficCar>();
+        public readonly List<TrafficEvent> Events = new List<TrafficEvent>();
+
+        // Whether a point is in view: the camera's frustum (traffic.js's frustum.containsPoint). With no camera the frustum is the
+        // default one, whose planes keep the points with x of at least 0, so that is the default here.
+        public Func<double, double, double, bool> InView = (x, y, z) => x >= 0;
+
+        readonly Func<double> random;
+        readonly IReadOnlyList<TownSegment> segs;
+        readonly DynamicGrid<Body> grid = new DynamicGrid<Body>(14);
+        readonly List<Body> near = new List<Body>();
+        readonly List<TownSolid> solidScratch = new List<TownSolid>();
+
+        struct UnitDir
+        {
+            public double X, Z, L;
+        }
+
+        struct CurvePoint
+        {
+            public double X, Z, Tx, Tz;
+        }
+
+        public Traffic(TownLayout layout, TownBuilder builder, Func<double> random, int count)
+        {
+            Layout = layout;
+            Builder = builder;
+            this.random = random;
+            segs = layout.Segments;
+            Kinds = TrafficKinds.All();
+            double wsum = 0;
+            foreach (TrafficKind kd in Kinds) wsum += kd.Weight;
+            for (int i = 0; i < count; i++)
+            {
+                double r = ((i * 0.6180339887) % 1) * wsum;
+                int k = 0;
+                while (r > Kinds[k].Weight)
+                {
+                    r -= Kinds[k].Weight;
+                    k++;
+                }
+                var c = new TrafficCar(k, Kinds[k]);
+                c.Colour = Kinds[k].Colours[i % Kinds[k].Colours.Length];
+                Cars.Add(c);
+            }
+        }
+
+        // traffic.js's reset: every car starts off the road, and each is then spawned 30 to 200 m from the player.
+        public void Reset(double px, double pz)
+        {
+            foreach (TrafficCar c in Cars) c.State = "off";
+            foreach (TrafficCar c in Cars) Spawn(c, px, pz, 30, 200, false);
+        }
+
+        // traffic.js's update: dt seconds of driving at game time t, with the player at (px, pz). hasCamera: whether there is a camera,
+        // so that spawns keep out of view (InView). dyn: the things traffic should stop for (the player's car, rivals and cops).
+        public void Update(double dt, double t, double px, double pz, bool hasCamera, List<Body> dyn)
+        {
+            grid.Clear();
+            foreach (TrafficCar c in Cars)
+            {
+                if (c.State != "off") grid.Add(c, c.Pos.X, c.Pos.Z);
+            }
+            foreach (Body d in dyn) grid.Add(d, d.Pos.X, d.Pos.Z);
+            int spawns = 0;
+            foreach (TrafficCar c in Cars)
+            {
+                if (c.State == "off")
+                {
+                    if (spawns++ < 2) Spawn(c, px, pz, 90, 210, hasCamera);
+                    continue;
+                }
+                c.T += dt;
+                double dx = c.Pos.X - px, dz = c.Pos.Z - pz;
+                double dist2 = dx * dx + dz * dz;
+                // recycle cars that are far away (or long-parked wrecks out of sight)
+                if (dist2 > 235 * 235 || (c.State == "parked" && dist2 > 70 * 70 && !InView(c.Pos.X, c.Pos.Y, c.Pos.Z)))
+                {
+                    c.State = "off";
+                    continue;
+                }
+                if (c.State == "drive") Drive(c, dt, t);
+                else Loose(c, dt);
+            }
+        }
+
+        // traffic.js's knock: a shove turns a driver into a passenger. The car slides, spins and bumps the walls, then sits there dazed.
+        public void Knock(TrafficCar c)
+        {
+            if (c.State == "drive")
+            {
+                c.State = "loose";
+                c.LastHeading = null;
+                c.Events.Add(new CarEvent { T = "knock" });
+            }
+            else if (c.State == "dazed" || c.State == "parked") c.State = "loose";
+            c.T = 0;
+        }
+
+        // traffic.js's drive: one car's step. The speed comes from the lane, the lights and the cars ahead; then the car moves along
+        // its lane, or along its junction curve.
+        void Drive(TrafficCar c, double dt, double t)
+        {
+            double vt = c.Cruise;
+            double turnV = c.Turn == "straight" ? c.Cruise : c.Turn == "right" ? 5 : c.Turn == "left" ? 6.5 : 3.5;
+            if (c.Phase == "lane")
+            {
+                double rem = c.LaneLen - c.S;
+                vt = Math.Min(vt, Math.Sqrt(turnV * turnV + 2 * 3.5 * Math.Max(0, rem)));
+                if (c.B.Deg >= 3)
+                {
+                    string sig = TownLayout.Signal(c.B, c.A.I == c.B.I ? "z" : "x", t);
+                    if (sig == "r" || (sig == "a" && rem > 7))
+                    {
+                        if (rem > -0.5) vt = Math.Min(vt, rem < 0.6 ? 0 : Math.Sqrt(2 * 4.5 * Math.Max(0, rem - 0.6)));
+                    }
+                }
+            }
+            else vt = turnV;
+
+            // queue behind whatever is ahead
+            double fx = Math.Sin(c.Heading), fz = Math.Cos(c.Heading);
+            double look = 7 + c.Speed * 1.3 + c.L * 0.5;
+            near.Clear();
+            grid.Query(c.Pos.X + fx * look * 0.5, c.Pos.Z + fz * look * 0.5, look * 0.6 + 3, near);
+            double block = 1e9;
+            Body by = null;
+            if (c.GhostT > 0) c.GhostT -= dt;
+            foreach (Body o in near)
+            {
+                if (o == c) continue;
+                bool isTraffic = o is TrafficCar;
+                if (isTraffic && c.GhostT > 0) continue;
+                double dx = o.Pos.X - c.Pos.X, dz = o.Pos.Z - c.Pos.Z;
+                double along = dx * fx + dz * fz;
+                if (along <= 0 || along > look) continue;
+                double lat = Math.Abs(dx * fz - dz * fx);
+                double ow = o.W > 0 ? o.W : 2.2;
+                if (lat > ow * 0.5 + 1.4) continue;
+                double ol = o.L > 0 ? o.L : 4.4;
+                double gap = along - c.L * 0.5 - ol * 0.5;
+                if (gap < block)
+                {
+                    block = gap;
+                    by = o;
+                }
+            }
+            if (by != null) vt = Math.Min(vt, Math.Max(0, (block - 2.2) * 1.1));
+
+            // stuck behind something for ages (a jam in a junction): honk at a parked thing, squeeze past traffic
+            if (c.Speed < 0.4 && by != null)
+            {
+                c.WaitT += dt;
+                if (!(by is TrafficCar))
+                {
+                    c.HonkT -= dt;
+                    if (c.WaitT > 1.2 && c.HonkT <= 0)
+                    {
+                        Events.Add(new TrafficEvent { T = "honk", X = c.Pos.X, Z = c.Pos.Z, Kind = c.Kind });
+                        c.HonkT = 3 + random() * 2;
+                    }
+                }
+                else if (c.WaitT > 5)
+                {
+                    c.GhostT = 2.5;
+                    c.WaitT = 0;
+                }
+            }
+            else c.WaitT = 0;
+
+            double acc = vt > c.Speed ? 3.2 : (by != null && block < 6 ? 14 : 7.5);
+            c.Speed = vt > c.Speed ? Math.Min(vt, c.Speed + acc * dt) : Math.Max(vt, c.Speed - acc * dt);
+            double adv = c.Speed * dt;
+            if (c.Phase == "lane")
+            {
+                c.S += adv;
+                if (c.S >= c.LaneLen)
+                {
+                    adv = c.S - c.LaneLen;
+                    StartTurn(c);
+                }
+                else adv = 0;
+            }
+            if (c.Phase == "turn" && adv > 0)
+            {
+                CurvePoint cp = Bez(c, c.U);
+                double hyp = Mathx.Hypot2(cp.Tx, cp.Tz);
+                if (hyp == 0 || double.IsNaN(hyp)) hyp = 1;
+                c.U += adv / hyp;
+                if (c.U >= 1)
+                {
+                    TownNode nodeA = c.B, nodeB = c.C;
+                    EnterLane(c, nodeA, nodeB);
+                    c.S = 0;
+                }
+            }
+            PlaceOnLane(c, dt);
+            c.Roll = Mathx.Clamp(-c.YawRate * c.Speed * 0.004, -0.08, 0.08);
+            c.Pitch = 0;
+        }
+
+        // traffic.js's loose: a shoved car slides and spins, bumps the walls (WallPush), and comes to rest, dazed, then parked.
+        void Loose(TrafficCar c, double dt)
+        {
+            if (c.State == "loose")
+            {
+                double sp = Mathx.Hypot2(c.Vel.X, c.Vel.Z);
+                double ns = Math.Max(0, sp - 7 * dt);
+                if (sp > 1e-4)
+                {
+                    c.Vel.X *= ns / sp;
+                    c.Vel.Z *= ns / sp;
+                }
+                c.YawRate *= Math.Exp(-2.2 * dt);
+                c.Heading = WrapAngle(c.Heading + c.YawRate * dt);
+                c.Pos.X += c.Vel.X * dt;
+                c.Pos.Z += c.Vel.Z * dt;
+                TownGround g = Layout.GroundAt(c.Pos.X, c.Pos.Z);
+                c.Pos.Y = Math.Max(g.H, c.Pos.Y - 9 * dt);
+                if (g.Type == "water" && c.Pos.Y < TownLayout.WaterY + 0.5)
+                {
+                    Events.Add(new TrafficEvent { T = "splash", X = c.Pos.X, Z = c.Pos.Z });
+                    c.State = "off";
+                    return;
+                }
+                WallPush.Collide(Builder.Solid, c.Circles(), c.R, c.Pos.Y, c.Bounce, ref c.Pos, ref c.Vel, ref c.YawRate,
+                    ref c.SquashV, ref c.RollV, c.Events, solidScratch);
+                c.Roll = Math.Sin(c.T * 9) * 0.1 * Math.Min(1, ns / 6);
+                c.Pitch = Math.Cos(c.T * 7) * 0.06 * Math.Min(1, ns / 6);
+                if (ns < 0.25 && Math.Abs(c.YawRate) < 0.2)
+                {
+                    c.State = "dazed";
+                    c.T = 0;
+                    c.Vel.Set(0, 0, 0);
+                    c.YawRate = 0;
+                }
+                c.Speed = ns;
+            }
+            else if (c.State == "dazed")
+            {
+                c.Roll = 0;
+                c.Pitch = 0;
+                if (c.T > 6) c.State = "parked";
+            }
+            foreach (CarEvent e in c.Events)
+            {
+                if (e.T == "hit") Events.Add(new TrafficEvent { T = "thud", X = e.X, Z = e.Z, S = e.S });
+            }
+            c.Events.Clear();
+        }
+
+        // traffic.js's spawn: a car on a random stretch of a random road, minR to maxR from the player, out of view when there is a
+        // camera, and clear of the other cars. It tries forty times at most.
+        bool Spawn(TrafficCar c, double px, double pz, double minR, double maxR, bool hasCamera)
+        {
+            for (int tries = 0; tries < 40; tries++)
+            {
+                TownSegment seg = segs[(int)Math.Floor(random() * segs.Count)];
+                bool fwd = random() < 0.5;
+                TownNode a = fwd ? seg.A : seg.B, b = fwd ? seg.B : seg.A;
+                double sx, sz;
+                UnitDir dir = LaneStart(a, b, out sx, out sz);
+                double s = 3 + random() * (seg.Len - 2 * TownLayout.HR - 12);
+                double x = sx + dir.X * s, z = sz + dir.Z * s;
+                double dist = Mathx.Hypot2(x - px, z - pz);
+                if (dist < minR || dist > maxR) continue;
+                if (hasCamera && dist < 150 && InView(x, 1, z)) continue;
+                bool clash = false;
+                foreach (TrafficCar o in Cars)
+                {
+                    double ox = o.Pos.X - x, oz = o.Pos.Z - z;
+                    if (o != c && o.State != "off" && ox * ox + oz * oz < 15 * 15)
+                    {
+                        clash = true;
+                        break;
+                    }
+                }
+                if (clash) continue;
+                EnterLane(c, a, b);
+                c.S = s;
+                c.State = "drive";
+                c.Speed = 6 + random() * 4;
+                c.Cruise = (c.Kind == 3 ? 10 : 11.5) + random() * 2.5;
+                c.YawRate = 0;
+                c.Pitch = 0;
+                c.Roll = 0;
+                c.T = 0;
+                c.WaitT = 0;
+                c.GhostT = 0;
+                c.Colour = Kinds[c.Kind].Colours[(int)Math.Floor(random() * Kinds[c.Kind].Colours.Length)];
+                PlaceOnLane(c, 0);
+                return true;
+            }
+            return false;
+        }
+
+        // traffic.js's placeOnLane: puts the car where its lane or junction curve says, with its heading, yaw rate and velocity.
+        void PlaceOnLane(TrafficCar c, double dt)
+        {
+            double x, z, hx, hz;
+            if (c.Phase == "lane")
+            {
+                double sx, sz;
+                UnitDir dir = LaneStart(c.A, c.B, out sx, out sz);
+                x = sx + dir.X * c.S;
+                z = sz + dir.Z * c.S;
+                hx = dir.X;
+                hz = dir.Z;
+            }
+            else
+            {
+                CurvePoint cp = Bez(c, c.U);
+                x = cp.X;
+                z = cp.Z;
+                hx = cp.Tx;
+                hz = cp.Tz;
+            }
+            double h = Math.Atan2(hx, hz);
+            c.YawRate = c.LastHeading.HasValue && dt > 0 ? WrapAngle(h - c.LastHeading.Value) / dt : 0;
+            c.Heading = h;
+            c.LastHeading = h;
+            c.Pos.Set(x, Layout.GroundAt(x, z).H, z);
+            c.Vel.Set(Math.Sin(h) * c.Speed, 0, Math.Cos(h) * c.Speed);
+        }
+
+        // traffic.js's enterLane: the car is now on the lane from a to b, and it picks the road it takes after b
+        void EnterLane(TrafficCar c, TownNode a, TownNode b)
+        {
+            c.A = a;
+            c.B = b;
+            c.C = PickNext(c);
+            c.Phase = "lane";
+            c.S = 0;
+            UnitDir d = Direction(a.X, a.Z, b.X, b.Z), e = Direction(b.X, b.Z, c.C.X, c.C.Z);
+            double cr = d.X * e.Z - d.Z * e.X; // above 0: the new direction is to the driver's right
+            double dot = d.X * e.X + d.Z * e.Z;
+            c.Turn = dot > 0.9 ? "straight" : dot < -0.9 ? "uturn" : cr > 0 ? "right" : "left";
+            c.LaneLen = d.L - 2 * TownLayout.HR;
+        }
+
+        // traffic.js's pickNext: the road after the car's B. It goes straight on half the time when it can, and turns back at a dead end.
+        TownNode PickNext(TrafficCar c)
+        {
+            TownNode a = c.A, b = c.B;
+            var opts = new List<TownNode>();
+            foreach (TownNode n in b.Adj)
+            {
+                if (n != a) opts.Add(n);
+            }
+            if (opts.Count == 0) return a;
+            UnitDir d = Direction(a.X, a.Z, b.X, b.Z);
+            TownNode straight = null;
+            foreach (TownNode n in opts)
+            {
+                UnitDir e = Direction(b.X, b.Z, n.X, n.Z);
+                if (e.X * d.X + e.Z * d.Z > 0.9)
+                {
+                    straight = n;
+                    break;
+                }
+            }
+            if (straight != null && random() < 0.5) return straight;
+            return opts[(int)Math.Floor(random() * opts.Count)];
+        }
+
+        // traffic.js's startTurn: the car has reached the end of its lane, so it takes the junction curve to the next lane
+        static void StartTurn(TrafficCar c)
+        {
+            TownNode b = c.B;
+            UnitDir d = Direction(c.A.X, c.A.Z, b.X, b.Z), e = Direction(b.X, b.Z, c.C.X, c.C.Z);
+            // entry and exit points on the right-hand lanes, and the control point where the lanes cross
+            c.E = new GroundPoint(b.X - d.X * TownLayout.HR - d.Z * LANE, b.Z - d.Z * TownLayout.HR + d.X * LANE);
+            c.X = new GroundPoint(b.X + e.X * TownLayout.HR - e.Z * LANE, b.Z + e.Z * TownLayout.HR + e.X * LANE);
+            if (c.Turn == "uturn") c.Q = new GroundPoint(b.X + d.X * 2, b.Z + d.Z * 2);
+            else if (c.Turn == "straight") c.Q = new GroundPoint((c.E.X + c.X.X) / 2, (c.E.Z + c.X.Z) / 2);
+            else c.Q = new GroundPoint(b.X - d.Z * LANE - e.Z * LANE, b.Z + d.X * LANE + e.X * LANE);
+            c.Phase = "turn";
+            c.U = 0;
+        }
+
+        // traffic.js's bez: the point and the tangent on the junction curve at u (0 to 1)
+        static CurvePoint Bez(TrafficCar c, double u)
+        {
+            double a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, d = u * u;
+            var p = new CurvePoint();
+            p.X = a * c.E.X + b * c.Q.X + d * c.X.X;
+            p.Z = a * c.E.Z + b * c.Q.Z + d * c.X.Z;
+            p.Tx = 2 * (1 - u) * (c.Q.X - c.E.X) + 2 * u * (c.X.X - c.Q.X);
+            p.Tz = 2 * (1 - u) * (c.Q.Z - c.E.Z) + 2 * u * (c.X.Z - c.Q.Z);
+            return p;
+        }
+
+        // traffic.js's dir: the unit vector from (ax, az) to (bx, bz), and the distance between them (1 for the same point)
+        static UnitDir Direction(double ax, double az, double bx, double bz)
+        {
+            double dx = bx - ax, dz = bz - az;
+            double l = Mathx.Hypot2(dx, dz);
+            if (l == 0 || double.IsNaN(l)) l = 1;
+            return new UnitDir { X = dx / l, Z = dz / l, L = l };
+        }
+
+        // traffic.js's laneStart: where a car from a to b starts on its right-hand lane. Returns the unit vector along the road.
+        static UnitDir LaneStart(TownNode a, TownNode b, out double x, out double z)
+        {
+            UnitDir d = Direction(a.X, a.Z, b.X, b.Z);
+            x = a.X + d.X * TownLayout.HR - d.Z * LANE;
+            z = a.Z + d.Z * TownLayout.HR + d.X * LANE;
+            return d;
+        }
+
+        // util.js's wrapAngle: an angle brought into [-pi, pi)
+        static double WrapAngle(double a)
+        {
+            double tau = Math.PI * 2;
+            a = (a + Math.PI) % tau;
+            if (a < 0) a += tau;
+            return a - Math.PI;
+        }
+    }
+}

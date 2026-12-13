@@ -46,6 +46,7 @@
     <Compile Include="TownGeometryCheck.cs" />
     <Compile Include="TownAoCheck.cs" />
     <Compile Include="TownLodCheck.cs" />
+    <Compile Include="TrafficCheck.cs" />
   </ItemGroup>
 
 </Project>
