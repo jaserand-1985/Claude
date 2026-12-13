@@ -1,0 +1,125 @@
+using System;
+using UnityEngine;
+using WackyTown.Driving;
+using WackyTown.Tracks;
+
+namespace WackyTown.Game
+{
+    // Drives one car round one stunt track. The physics is the same as the three.js game's (Car.Step with a TrackRider),
+    // run at a fixed 1/60 s step, and the car is drawn with its wheels on the road (CarPose.Chord). The body is a
+    // placeholder box until the plush models are ported. Arrow keys or WASD drive; Space or Shift is the handbrake.
+    public sealed class TrackCar : MonoBehaviour
+    {
+        public string trackId = "loom";
+        public string carType = "jumper";
+        public float startMetres = 20f;  // how far along the track the car starts
+        public float roofHeight = 2.0f;  // the harnesses use 2 m; the model's own height is not ported yet
+
+        public const double FixedStep = 1.0 / 60.0; // the step the parity checks use
+        public const double HalfBase = 1.42;        // the wheel contacts, the same as PoseCheck
+
+        public Car Vehicle { get; private set; }
+        public TrackRider Rider { get; private set; }
+        public TrackPath Path { get; private set; }
+
+        double accumulator;
+        double steer; // -1 to 1, where +1 is right; smoothed the way input.js smooths it
+
+        void Start()
+        {
+            TrackFile file = TrackLibrary.LoadTracks();
+            TrackData data = Array.Find(file.tracks, t => t.id == trackId);
+            if (data == null)
+            {
+                Debug.LogError("TrackCar: no track called " + trackId);
+                enabled = false;
+                return;
+            }
+
+            Path = TrackBuilder.Build(data, TrackBuilder.DefaultGravity);
+            Vehicle = new Car(carType, CarSpec.Stock(carType), roofHeight, () => (double)UnityEngine.Random.value);
+            Rider = new TrackRider(Vehicle, Path, TrackBuilder.DefaultGravity);
+            Rider.Place(startMetres, 0, 0);
+            Rider.SafeS = startMetres;
+            BuildBody();
+            Place();
+        }
+
+        void Update()
+        {
+            if (Vehicle == null) return;
+            // a long frame is cut short, so the car never jumps ahead
+            accumulator += Math.Min((double)Time.deltaTime, 0.1);
+            while (accumulator >= FixedStep)
+            {
+                Controls(FixedStep);
+                Vehicle.Step(FixedStep);
+                Vehicle.Events.Clear();
+                accumulator -= FixedStep;
+            }
+            Place();
+        }
+
+        // The keys to the car's controls. main.js hands the car the opposite of the key's steer (inside the car, +1 is left).
+        void Controls(double dt)
+        {
+            DriveKeys k = DriveInput.Read();
+            double target = (k.Right ? 1 : 0) - (k.Left ? 1 : 0);
+            if (target != 0)
+            {
+                double rate = Math.Sign(target) != Math.Sign(steer) && steer != 0 ? 9 : 4.2;
+                steer += Mathx.Clamp(target - steer, -rate * dt, rate * dt);
+            }
+            else
+            {
+                steer += Mathx.Clamp(-steer, -8 * dt, 8 * dt);
+            }
+
+            Vehicle.Steer = -steer;
+            Vehicle.Throttle = k.Gas ? 1 : 0;
+            Vehicle.Brake = k.Brake ? 1 : 0;
+            Vehicle.Handbrake = k.Handbrake;
+        }
+
+        // Draws the car on its wheels: the origin between the two wheel contacts, the nose along the chord between them,
+        // and the up square to that chord. The game's frame is mirrored into Unity's by TrackView.ToUnity.
+        void Place()
+        {
+            CarPose pose = CarPose.Chord(Path, Rider.S, HalfBase);
+            Vector3 origin = TrackView.ToUnity(pose.Origin.X, pose.Origin.Y, pose.Origin.Z);
+            Vector3 forward = TrackView.ToUnity(pose.Forward.X, pose.Forward.Y, pose.Forward.Z);
+            Vector3 up = TrackView.ToUnity(pose.Up.X, pose.Up.Y, pose.Up.Z);
+            transform.SetPositionAndRotation(origin, Quaternion.LookRotation(forward, up));
+        }
+
+        // A placeholder body and four wheels, in the car's own frame (the origin is on the road, between the wheels).
+        void BuildBody()
+        {
+            CarSpec spec = Vehicle.Spec;
+
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.name = "Body";
+            body.transform.SetParent(transform, false);
+            // the underside sits 0.3 m above the origin and the body is 0.8 m tall, so the wheels show below it
+            body.transform.localPosition = new Vector3(0f, 0.7f, 0f);
+            body.transform.localScale = new Vector3((float)spec.Width, 0.8f, (float)spec.Length);
+            body.GetComponent<Renderer>().material.SetColor("_BaseColor", new Color(0.95f, 0.45f, 0.2f));
+
+            float wheelX = (float)(spec.Width * 0.5 - 0.1);
+            for (int ix = -1; ix <= 1; ix += 2)
+            {
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    wheel.name = "Wheel";
+                    wheel.transform.SetParent(transform, false);
+                    // the wheel's centre is one wheel radius up, so its bottom touches the origin plane
+                    wheel.transform.localPosition = new Vector3(ix * wheelX, (float)CarConstants.WheelR, iz * (float)HalfBase);
+                    wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    wheel.transform.localScale = new Vector3(0.92f, 0.1f, 0.92f);
+                    wheel.GetComponent<Renderer>().material.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.14f));
+                }
+            }
+        }
+    }
+}
