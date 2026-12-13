@@ -32,6 +32,9 @@ namespace WackyTown.Game
         double accumulator;
         double steer; // -1 to 1, where +1 is right; smoothed the way input.js smooths it
         double pendingShake; // the knocks and landings the chase camera has yet to take up (see AddShakes)
+        Transform bodyPart;                  // the body, posed from the car's springs by PoseBody
+        Vector3 bodyRestPosition;            // where the body sits at rest
+        Vector3 bodyRestScale = Vector3.one; // and its scale at rest
 
         void Start()
         {
@@ -131,6 +134,7 @@ namespace WackyTown.Game
             Vector3 forward = TrackView.ToUnity(pose.Forward.X, pose.Forward.Y, pose.Forward.Z);
             Vector3 up = TrackView.ToUnity(pose.Up.X, pose.Up.Y, pose.Up.Z);
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(forward, up));
+            PoseBody();
 
             // The wheels roll with the distance covered (Spin) and the front pair turn with the steering (SteerVis), as
             // vehicles.js does: rotation.set(spin, front ? steer : 0, 0, 'YXZ'). The mirror in x keeps a roll's sign and
@@ -141,6 +145,21 @@ namespace WackyTown.Game
                 float turn = wheelFront[i] ? (float)(-Vehicle.SteerVis * Mathf.Rad2Deg) : 0f;
                 wheels[i].localRotation = Quaternion.Euler(roll, turn, 0f);
             }
+        }
+
+        // The body's springs, drawn as vehicles.js sync() draws them: the body tilts with the pitch and roll, squashes and drops
+        // with the squash, and rattles when battered. The car is mirrored in x, which leaves the pitch (about x) as it is and
+        // reverses the roll (about z), the same as the wheels' turn.
+        void PoseBody()
+        {
+            if (bodyPart == null) return;
+            double squash = Vehicle.Squash;
+            double pitch = BodyPose.Pitch(Vehicle);
+            double roll = BodyPose.Roll(Vehicle);
+            bodyPart.localRotation = Quaternion.Euler((float)(pitch * Mathf.Rad2Deg), 0f, (float)(-roll * Mathf.Rad2Deg));
+            bodyPart.localScale = Vector3.Scale(bodyRestScale, new Vector3(
+                (float)BodyPose.ScaleAcross(squash), (float)BodyPose.ScaleUp(squash), (float)BodyPose.ScaleAcross(squash)));
+            bodyPart.localPosition = bodyRestPosition + new Vector3(0f, (float)BodyPose.Drop(squash), 0f);
         }
 
         // The plush body and wheels from the game's own geometry (CarModels.cs). The car's frame is the game's, with x
@@ -154,6 +173,7 @@ namespace WackyTown.Game
 
             var body = new GameObject("Body");
             body.transform.SetParent(transform, false);
+            bodyPart = body.transform;
             PlushMesh bodyMesh = PlushMesh.From(car.Body, PlushMath.LinearFromHex(colour)).InUnityFrame(true);
             body.AddComponent<MeshFilter>().sharedMesh = PlushCar.ToMesh(bodyMesh, carType + " body");
             body.AddComponent<MeshRenderer>().sharedMaterial = material;
@@ -194,6 +214,9 @@ namespace WackyTown.Game
             body.transform.localPosition = new Vector3(0f, 0.7f, 0f);
             body.transform.localScale = new Vector3((float)spec.Width, 0.8f, (float)spec.Length);
             body.GetComponent<Renderer>().material.SetColor("_BaseColor", new Color(0.95f, 0.45f, 0.2f));
+            bodyPart = body.transform;
+            bodyRestPosition = body.transform.localPosition;
+            bodyRestScale = body.transform.localScale;
 
             float wheelX = (float)(spec.Width * 0.5 - 0.1);
             for (int ix = -1; ix <= 1; ix += 2)
