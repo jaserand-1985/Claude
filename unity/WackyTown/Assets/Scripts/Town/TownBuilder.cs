@@ -87,14 +87,18 @@ namespace WackyTown.Town
         // The chunks the geometry is sewn into (town.js's get), in the order they are first asked for.
         public readonly TownChunks Chunks = new TownChunks();
 
+        // The countryside beyond the hedges (town.js's farGeo): patchwork quilt sheets and hills, one mesh of its own, drawn by
+        // BuildCountryside. It touches no chunk.
+        public readonly PlushBuilder Countryside = new PlushBuilder();
+
         public TownBuilder(TownLayout layout, int seed = 7)
         {
             this.layout = layout;
             this.seed = seed;
         }
 
-        // build(): the roads, every block, the river, the verge, the traffic lights and the ramps. The features (the bridges,
-        // the park's pond and jump hill, the ramps) come from the layout, in the order town.js adds them.
+        // build(): the roads, every block, the river, the verge, the countryside, the traffic lights and the ramps. The features
+        // (the bridges, the park's pond and jump hill, the ramps) come from the layout, in the order town.js adds them.
         public void Build()
         {
             layout.AddGroundFeatures();
@@ -105,12 +109,13 @@ namespace WackyTown.Town
             }
             BuildRiver();
             BuildOutskirts();
+            BuildCountryside();
             BuildSignals();
             BuildRamps();
         }
 
-        // One stage of build(), by name: roads, cells, river, outskirts, signals or ramps. Build() runs them in that order. The
-        // geometry check runs them one at a time.
+        // One stage of build(), by name: roads, cells, river, outskirts, countryside, signals or ramps. Build() runs them in that
+        // order. The geometry check runs them one at a time.
         public void RunStage(string stage)
         {
             switch (stage)
@@ -129,6 +134,9 @@ namespace WackyTown.Town
                     break;
                 case "outskirts":
                     BuildOutskirts();
+                    break;
+                case "countryside":
+                    BuildCountryside();
                     break;
                 case "signals":
                     BuildSignals();
@@ -1132,7 +1140,7 @@ namespace WackyTown.Town
 
         // buildOutskirts: the green verge outside the outer roads, in 60 m patches (where the river passes under the verge, its
         // channel is left open), the trees along the verge, the hedge walls all round, and the hedges' solid walls. The
-        // countryside beyond is town.js's far mesh (farGeo), not chunk geometry, and is not ported here yet.
+        // countryside beyond is BuildCountryside's mesh (town.js's farGeo), not chunk geometry.
         void BuildOutskirts()
         {
             double o0 = HALF + HR, o1 = EDGE;
@@ -1221,6 +1229,48 @@ namespace WackyTown.Town
             {
                 AddBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 60, "hedge");
                 AddBox(s > 0 ? EDGE : -EDGE - 6, -EDGE - 6, s > 0 ? EDGE + 6 : -EDGE, EDGE + 6, 60, "hedge");
+            }
+        }
+
+        // buildOutskirts' far mesh (town.js's farGeo): the countryside beyond the hedges, patchwork quilt. Four sheets of ground run
+        // from the hedges out to 1100 m, and 26 hills stand beyond the hedges. The hills are only scenery, so none may reach over
+        // the hedge onto the roads. The hills' random numbers come from seed 5, not from the town's seed, as in town.js.
+        void BuildCountryside()
+        {
+            const double R0 = EDGE + 6, R1 = 1100;
+            PlushStyle pw = PlushStyle.Make("#ffffff", FabKind.Weave, PatKind.Patchwork, new double[] { 34, 0, 0, 0 }, SeamKind.None, 4);
+            double[][] sheets =
+            {
+                new double[] { -R1, -R1, R1, -R0 }, new double[] { -R1, R0, R1, R1 },
+                new double[] { -R1, -R0, -R0, R0 }, new double[] { R0, -R0, R1, R0 },
+            };
+            foreach (double[] s in sheets)
+            {
+                Countryside.Flat(new FlatOpts { X0 = s[0], Z0 = s[1], X1 = s[2], Z1 = s[3], Y = -0.05, Seg = 110, World = true, Style = pw });
+            }
+
+            var hr = new SeededRandom(5);
+            const double clearOf = EDGE + 26;
+            for (int k = 0; k < 26; k++)
+            {
+                double a = (k / 26.0) * Math.PI * 2 + hr.Range(-0.1, 0.1);
+                double d0 = hr.Range(480, 760), r = hr.Range(70, 150);
+                double dist = d0;
+                double ca = Math.Abs(Math.Cos(a)), sa = Math.Abs(Math.Sin(a));
+                for (;;)
+                {
+                    double ex = Math.Max(0, ca * dist - clearOf), ez = Math.Max(0, sa * dist - clearOf);
+                    if (Math.Sqrt(ex * ex + ez * ez) >= r) break;
+                    dist += 5;
+                }
+                double sy = hr.Range(0.18, 0.4);
+                string colour = hr.Pick(new[] { "#ffffff", "#f4f0e0", "#e8f4dc" });
+                Countryside.Sphere(new SphereOpts
+                {
+                    R = r, Sy = sy, W = 18, H = 6, TopOnly = true,
+                    Style = PlushStyle.Make(colour, FabKind.Weave, PatKind.Patchwork, new double[] { 30, 0, 0, 0 }, SeamKind.None, 4),
+                    M = PlushMath.TRS(Math.Cos(a) * dist, -2, Math.Sin(a) * dist),
+                });
             }
         }
 

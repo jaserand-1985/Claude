@@ -6,13 +6,14 @@ using WackyTown.Plush;
 using WackyTown.Town;
 
 // --town-geometry <stage>... prints a digest of the town's chunk geometry (TownBuilder.RunStage, TownChunks.cs) for the stages
-// named, in the order town.js's build runs them: roads, cells, river, outskirts, signals, ramps; or all of them. The lines are
-// the ones tools/town/dump_town_geometry_js.mjs prints from town.js, so compare the two with diff. It needs no data files.
+// named, in the order town.js's build runs them: roads, cells, river, outskirts, countryside, signals, ramps; or all of them.
+// The lines are the ones tools/town/dump_town_geometry_js.mjs prints from town.js, so compare the two with diff. It needs no data
+// files. The countryside touches no chunk, so it is one more line, after the chunks: "countryside" and its digest.
 public static class TownGeometryCheck
 {
     static string[] AllStages()
     {
-        return new[] { "roads", "cells", "river", "outskirts", "signals", "ramps" };
+        return new[] { "roads", "cells", "river", "outskirts", "countryside", "signals", "ramps" };
     }
 
     public static int Run(string[] requested, TextWriter output)
@@ -51,6 +52,7 @@ public static class TownGeometryCheck
             output.WriteLine("chunk " + c.Key + " ext " + F(all.HalfExtent()) + " " + string.Join(" | ", cells));
         }
         output.WriteLine("chunks " + chunks.Count);
+        if (stages.Contains("countryside")) output.WriteLine("countryside " + Digest(town.Countryside));
         return 0;
     }
 

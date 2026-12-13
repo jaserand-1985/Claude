@@ -1,12 +1,13 @@
 // Prints a digest of the town's chunk geometry from town.js (the three.js game's own code, with the real plush builders), for
-// the build stages named on the command line, in the order Town.build runs them: roads, cells, river, outskirts, signals,
-// ramps. Compare with the C# port (TrackCheck --town-geometry, TownGeometryCheck.cs):
+// the build stages named on the command line, in the order Town.build runs them: roads, cells, river, outskirts,
+// countryside, signals, ramps. Compare with the C# port (TrackCheck --town-geometry, TownGeometryCheck.cs):
 //   node unity/tools/town/dump_town_geometry_js.mjs roads > geo_js.txt
 //   dotnet run --no-build --project unity/tools/TrackCheck/TrackCheck.csproj -- --town-geometry roads > geo_cs.txt
 //   diff geo_js.txt geo_cs.txt
 // Use `all` for every stage. Each chunk is one line: its key, the largest half-extent of its four parts together, then for each
 // part (ground LOD0, solid LOD0, solid LOD1, ground LOD1, in the order Town.build joins them) its vertex count, triangle count and
-// a FNV-1a hash of its vertex and triangle lines. The hashes cover every vertex value, in order, to six decimals.
+// a FNV-1a hash of its vertex and triangle lines. The hashes cover every vertex value, in order, to six decimals. The countryside
+// (town.js's farGeo) is in no chunk: after the chunks it is one line, "countryside", with its vertex count, triangle count and hash.
 //
 // town.js, the plush builders and the fabric are copied to a temporary folder with three.js from the vendored build, so nothing in
 // the repo changes. town.js does not export its chunk size (CHUNK), so the chunk map below copies Town.build's get().
@@ -20,7 +21,7 @@ const repo = resolve(here, '..', '..', '..');
 const gameJs = join(repo, 'wacky-town-rampage', 'www', 'js');
 const vendoredThree = join(repo, 'wacky-town-rampage', 'www', 'lib', 'three.module.min.js');
 
-const stageNames = ['roads', 'cells', 'river', 'outskirts', 'signals', 'ramps'];
+const stageNames = ['roads', 'cells', 'river', 'outskirts', 'countryside', 'signals', 'ramps'];
 const requested = process.argv.slice(2);
 const stages = requested.includes('all') ? stageNames : requested;
 for (const s of stages) {
@@ -33,8 +34,14 @@ for (const s of stages) {
 const work = await mkdtemp(join(tmpdir(), 'wt-geo-'));
 try {
   for (const file of ['town.js', 'plushgeo.js', 'plushchunks.js', 'fabric.js', 'util.js', 'cull.js']) {
-    const source = await readFile(join(gameJs, file), 'utf8');
-    await writeFile(join(work, file), source.replaceAll("from 'three'", "from './three.js'"));
+    let source = (await readFile(join(gameJs, file), 'utf8')).replaceAll("from 'three'", "from './three.js'");
+    if (file === 'town.js') {
+      // town.js keeps the countryside's builder only as its built geometry (farGeo), so this copy keeps the builder too
+      const hook = 'this.farGeo = far.build();';
+      if (!source.includes(hook)) throw new Error('town.js no longer builds farGeo from a builder called far');
+      source = source.replace(hook, `this.farBuilder = far; ${hook}`);
+    }
+    await writeFile(join(work, file), source);
   }
   await cp(vendoredThree, join(work, 'three.js'));
   await writeFile(join(work, 'package.json'), '{"type":"module"}\n');
@@ -47,18 +54,26 @@ try {
   const { DualBuilder } = chunks;
   const CHUNK = 120;   // town.js's CHUNK (not exported)
 
-  const t = new Town(7);
-  const byKey = new Map();
-  const get = (x, z) => {
+  // the chunk getter of town.js's build (its get), over the chunk map it is given
+  const chunkGetter = (map) => (x, z) => {
     const cx = Math.floor((x + EDGE + 60) / CHUNK), cz = Math.floor((z + EDGE + 60) / CHUNK);
     const k = cx * 100 + cz;
-    let c = byKey.get(k);
+    let c = map.get(k);
     if (!c) {
       c = { key: k, ground: new DualBuilder(), solid: new DualBuilder(CURB), pieces: [], lod: 0, mesh: null };
       c.ground.chunk = c.solid.chunk = c;
-      byKey.set(k, c);
+      map.set(k, c);
     }
     return c;
+  };
+  const t = new Town(7);
+  const byKey = new Map();
+  const get = chunkGetter(byKey);
+  // The countryside touches no chunk, so it is read from a town of its own, with a chunk map of its own
+  const countrysideBuilder = () => {
+    const own = new Town(7);
+    own.buildOutskirts(chunkGetter(new Map()));
+    return own.farBuilder;
   };
 
   for (const stage of stages) {
@@ -115,6 +130,7 @@ try {
     out.push(`chunk ${k} ext ${f(all.halfExtent())} ${cells.join(' | ')}`);
   }
   out.push(`chunks ${keys.length}`);
+  if (stages.includes('countryside')) out.push(`countryside ${digest(countrysideBuilder())}`);
   console.log(out.join('\n'));
 } finally {
   await rm(work, { recursive: true, force: true });
