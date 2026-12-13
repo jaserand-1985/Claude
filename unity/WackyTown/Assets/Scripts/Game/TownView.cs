@@ -302,6 +302,7 @@ namespace WackyTown.Game
             stunt.chase = chase;
             stunt.OnEvent = OnStuntEvent;
             stunt.OnPlayerCarEvents = StuntCarSounds;
+            stunt.OnRivalCarEvents = StuntRivalSounds;
             stunt.OnResult = ShowResults;
             if (sound != null) sound.Do(s => s.MusicVolume(0.16)); // main.js startMode: a stunt race's music, as a town race's
             stuntBegun = false;
@@ -381,6 +382,24 @@ namespace WackyTown.Game
                     townSound?.Ability("nitro", 0.5);
                     if (hud != null) hud.Popup("BOOST!", "#ffd23f"); // main.js: the speed pad's popup, for the player's car
                 }
+            }
+        }
+
+        // main.js's car events, for the rivals in a stunt race: a rival's hits, landings, seams and splashes are heard from the focus (the
+        // player's car) within 70 m of it, as the town's cars are. A rival's hit is 0.6 of its strength times how near it is (main.js).
+        void StuntRivalSounds(List<RaceCarEvent> events)
+        {
+            if (townSound == null || stunt == null || stunt.Race == null) return;
+            foreach (RaceCarEvent r in events)
+            {
+                double near = Mathx.Clamp(1 - DistanceToListener(r.At.X, r.At.Z) / 70, 0, 1);
+                if (near <= 0) continue;
+                string type = stunt.Race.Racers[r.Racer].Car.Type;
+                CarEvent e = r.E;
+                if (e.T == "hit") townSound.Hit(type, e.S * near * 0.6);
+                else if (e.T == "land" && e.S > 4) townSound.Land(type, e.S * near);
+                else if (e.T == "rip") townSound.Rip(near);
+                else if (e.T == "splash") townSound.Splash();
             }
         }
 

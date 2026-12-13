@@ -25,6 +25,7 @@ namespace WackyTown.Driving
         public readonly List<double> Gates = new List<double>();               // the checkpoints along the track, then the finish
         public readonly List<RaceEvent> Events = new List<RaceEvent>();        // what happened in the last frame
         public readonly List<CarEvent> PlayerCarEvents = new List<CarEvent>(); // the player's car events in the last frame
+        public readonly List<RaceCarEvent> RivalCarEvents = new List<RaceCarEvent>(); // the rivals' car events in the last frame, each with its car's place
         public RaceResult Result;                                              // set once, when the results are due
 
         readonly IGameStore store;
@@ -127,6 +128,7 @@ namespace WackyTown.Driving
         {
             Events.Clear();
             PlayerCarEvents.Clear();
+            RivalCarEvents.Clear();
             accumulator += Math.Min(dt, 0.1);
             while (accumulator >= FixedStep)
             {
@@ -435,6 +437,7 @@ namespace WackyTown.Driving
                 foreach (CarEvent e in r.Car.Events)
                 {
                     if (r.Me) PlayerCarEvents.Add(e);
+                    else RivalCarEvents.Add(new RaceCarEvent { Racer = i, E = e, At = r.Car.Pos });
                     if (e.T == "land" && r.Me && e.Air > 1.1)
                         Emit(new RaceEvent { Kind = RaceEventKind.Air, Racer = i, Text = e.Air > 2 ? "HUGE AIR!" : "BIG AIR!", At = r.Car.Pos });
                     else if (e.T == "wreck")
@@ -568,6 +571,14 @@ namespace WackyTown.Driving
         public bool Won;       // Finish: the player won
         public double Impulse; // Crash: the size of the bump
         public Vec3 At;        // where it happened
+    }
+
+    // A rival's car event, with the car's place when the event was made: main.js hears a car's events by where the car is.
+    public sealed class RaceCarEvent
+    {
+        public int Racer;  // the car's index in Racers
+        public CarEvent E; // the car's event, as the car made it
+        public Vec3 At;    // the car's position
     }
 
     // One car in the race. Rider and Driver are the car's own (Car.Trk and the rival's TrackDriver).

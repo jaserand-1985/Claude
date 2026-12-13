@@ -23,6 +23,7 @@ namespace WackyTown.Game
         public Action<RaceEvent> OnEvent; // the owner's hook: each event of a frame, after it is logged (its banners and sounds)
         public Action<RaceResult> OnResult; // the owner's hook: the results, once, when the race is over
         public Action<List<CarEvent>> OnPlayerCarEvents; // the owner's hook: the player's car events of each frame (its sounds)
+        public Action<List<RaceCarEvent>> OnRivalCarEvents; // the owner's hook: the rivals' car events of each frame, with their places (its sounds)
 
         // The save file the stunt race and the town share (the bank, the garage and the bests).
         public const string SaveFileName = "wacky-town-save.txt";
@@ -90,6 +91,7 @@ namespace WackyTown.Game
             foreach (TrackCar view in views) view.Refresh();
             views[0].AddShakes(race.PlayerCarEvents);
             if (OnPlayerCarEvents != null) OnPlayerCarEvents(race.PlayerCarEvents);
+            if (OnRivalCarEvents != null) OnRivalCarEvents(race.RivalCarEvents);
             foreach (RaceEvent e in race.Events)
             {
                 Report(e);

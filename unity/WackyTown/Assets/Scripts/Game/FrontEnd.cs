@@ -322,7 +322,7 @@ namespace WackyTown.Game
 
         void Buy(string id)
         {
-            Garage.Buy(store, car, id);
+            if (Garage.Buy(store, car, id)) view.Coin(); // ui.js's buy: the coin, on a purchase
             RefreshGarage();
         }
 
