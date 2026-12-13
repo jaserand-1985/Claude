@@ -30,7 +30,8 @@ namespace WackyTown.Driving
     // townsfolk's bonks (the mode's onBonk), the bumps between loose traffic and other traffic, and the stars of a Sprinkle Blast.
     public sealed class TownGame : IJoyrideGame, ICopsHost, ITownRaceGame
     {
-        public const string CarType = "jumper";  // the car the player drives (main.js's settings.car; the garage's choice is not ported)
+        // the car the player drives (main.js's settings.car): set by the front end before a drive starts; the joyride and the races use it
+        public string PlayerType = "jumper";
         public const double RoofHeight = 2.0;    // the roof height the harnesses use; the model's own height is not ported yet
         const double SinkTime = 1.3;             // main.js's _sinkT after a splash
         const double LastHitWindow = 3;          // seconds in which a knock still counts for a wreck (main.js: time - lastHitAt < 3)
@@ -101,7 +102,7 @@ namespace WackyTown.Driving
         public void StartJoyride()
         {
             EndDrive();
-            player = new Car(CarType, Garage.Tuned(CarType, Garage.Levels(store, CarType)), RoofHeight, random);
+            player = new Car(PlayerType, Garage.Tuned(PlayerType, Garage.Levels(store, PlayerType)), RoofHeight, random);
             player.Bind(town, builder);
             cars.Add(player);
             inputEnabled = true;
@@ -124,7 +125,7 @@ namespace WackyTown.Driving
         public void StartRace(TownCourse course, RaceKind kind)
         {
             EndDrive();
-            player = new Car(CarType, Garage.Tuned(CarType, Garage.Levels(store, CarType)), RoofHeight, random);
+            player = new Car(PlayerType, Garage.Tuned(PlayerType, Garage.Levels(store, PlayerType)), RoofHeight, random);
             player.Bind(town, builder);
             cars.Add(player);
             inputEnabled = true;
@@ -135,7 +136,8 @@ namespace WackyTown.Driving
             SyncStopFor();
         }
 
-        void EndDrive()
+        // main.js endMode: the mode and the race are cleaned up, and the player's car is taken out of the game.
+        public void EndDrive()
         {
             if (mode != null)
             {

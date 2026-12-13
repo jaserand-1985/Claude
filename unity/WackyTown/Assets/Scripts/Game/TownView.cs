@@ -28,6 +28,12 @@ namespace WackyTown.Game
         public bool joyride;
         public ChaseCamera chase;
 
+        // The front end (FrontEnd): the title, the courses, the garage and the pause. Off, the scene starts what it names (joyride or
+        // townRace) and no menu is shown. The car the player drives and its colour come from the front end's choices.
+        public bool menus = true;
+        public string PlayerCar = "jumper";
+        public Func<string, string> ColourOf;   // the colour of a car, for the player's car (null: the car's own colour)
+
         // Starts a town race on this course instead of the joyride, once the town is built: dash, river or tour (TownCourses). raceClock
         // starts Beat the Clock rather than the Checkpoint Race. Until the menu can start a race, this is how one is started in the scene.
         public string townRace;
@@ -87,6 +93,10 @@ namespace WackyTown.Game
         JoyrideHud hud;             // the joyride's HUD, made with the game (and the race's, and its results)
         RaceMarks raceMarks;        // the race's gates, balloons and pointer, made with the game
         bool resultsShown;          // the race's results are up: the HUD is off, as ui.js hides it
+        FrontEnd front;             // the front end's screens and flow, made once the town is built (menus on)
+        FileGameStore gameStore;    // the save file: the bank, the garage and the bests
+        Transform menuFocus;       // where the camera circles behind the menus; the streaming centre while they are up
+        bool paused;                // the pause menu is up: the world stands still
         Transform follow;           // what the chase camera follows: the player's car, placed each frame
         readonly Dictionary<string, Mesh> carMeshes = new Dictionary<string, Mesh>(); // one plush model per kind of car
 
@@ -146,7 +156,15 @@ namespace WackyTown.Game
             smashProp = (p, car, sp) => Props.Smash(particles, p, sp);
             this.layout = layout;
             solids = town;
-            if (joyride) StartJoyride();
+            gameStore = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
+            menuFocus = new GameObject("Menu focus").transform;
+            if (menus)
+            {
+                focus = menuFocus;
+                front = new FrontEnd(this, gameStore);
+                front.Begin();
+            }
+            else if (joyride) StartJoyride();
             else if (!string.IsNullOrEmpty(townRace)) StartRace(townRace, raceClock ? RaceKind.Clock : RaceKind.Race);
         }
 
@@ -158,11 +176,21 @@ namespace WackyTown.Game
             hud.HideResults();
             resultsShown = false;
             hud.SetShown(true);
+            paused = false;
+            game.PlayerType = PlayerCar;
+            focus = follow;
+            SetChase(true);
             game.StartJoyride();
         }
 
+        // The front end's start of the joyride (FrontEnd.Launch).
+        public void PlayJoyride()
+        {
+            StartJoyride();
+        }
+
         // The town race (TownGame.StartRace) on a course of the town, with its rivals, its gates and balloons, its HUD and its results. It
-        // starts once the town is built. The menu will start the races; until it does, the scene can (townRace and raceClock).
+        // starts once the town is built: the front end starts it when the player picks it, and the scene can when menus is off.
         public void StartRace(string courseId, RaceKind kind)
         {
             TownCourse course = TownCourses.Find(courseId);
@@ -175,9 +203,19 @@ namespace WackyTown.Game
             hud.HideResults();
             resultsShown = false;
             hud.SetShown(true);
+            paused = false;
+            game.PlayerType = PlayerCar;
+            focus = follow;
+            SetChase(true);
             game.StartRace(course, kind);
             Vector3 cam = CameraPosition();
             raceMarks.Begin(game.Race, game.Time, cam.x, -cam.z);
+        }
+
+        // The front end's start of a town race (FrontEnd.Launch).
+        public void PlayRace(string courseId, RaceKind kind)
+        {
+            StartRace(courseId, kind);
         }
 
         // The joyride and the race share one game, its HUD and map, the marks and the follow point. They are made on the first start.
@@ -186,13 +224,14 @@ namespace WackyTown.Game
             if (game != null) return;
             hud = new JoyrideHud();
             hud.AddMap(layout, solids.Landmarks);
-            var store = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
-            game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), store, this,
+            game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), gameStore, this,
                                 () => (double)UnityEngine.Random.value);
             follow = new GameObject("Joyride follow").transform;
             if (focus == null) focus = follow;
             if (chase != null) chase.target = follow;
             raceMarks = new RaceMarks(plush, tinted);
+            hud.OnAgain = () => { if (front != null) front.Again(); };
+            hud.OnMenu = () => { if (front != null) front.ToTitle(); };
         }
 
         // The camera's place in the game's frame, whose z is Unity's turned round (see DriveStep).
@@ -297,6 +336,7 @@ namespace WackyTown.Game
             if (countryside != null && countryside.vertexCount > 0)
                 Graphics.DrawMesh(countryside, Matrix4x4.identity, plush, 0, null, 0, null, ShadowCastingMode.Off, false);
             UpdateTraffic();
+            if (front != null) front.Frame(Time.deltaTime);
         }
 
         // The traffic moves on and is drawn for the camera, with its spawns kept away from the focus. The cars that have been knocked
@@ -306,7 +346,7 @@ namespace WackyTown.Game
         {
             Camera cam = viewCamera != null ? viewCamera : Camera.main;
             if (traffic == null || cam == null) return;
-            float dt = Time.deltaTime;
+            float dt = paused ? 0f : Time.deltaTime;   // the pause menu stands the world still (main.js does not update while paused)
             if (hud != null) hud.Tick(dt);
             bool driving = game != null && game.Driving;
             if (driving) DriveStep(dt);
@@ -338,7 +378,7 @@ namespace WackyTown.Game
         // events, then the cars are drawn where they now are.
         void DriveTail(float dt)
         {
-            game.Finish(Math.Min(dt, 0.1f));
+            if (!paused) game.Finish(Math.Min(dt, 0.1f));
             DrawCars();
             // ui.js updates the HUD only while the game is on, not on the results screen
             if (hud != null && !resultsShown)
@@ -365,12 +405,74 @@ namespace WackyTown.Game
 
         // The cars on the streets, drawn where the game has them. A wrecked car is hidden while its wreck timer runs (main.js sets its
         // group invisible), and each car is drawn with its pitch and roll, as the traffic is.
+        // ---- the front end's hooks (FrontEnd), and the end of a drive
+
+        public Camera MainCamera
+        {
+            get { return viewCamera != null ? viewCamera : Camera.main; }
+        }
+
+        // The camera's circle behind the menus is centred here. While no drive is on, the streaming follows this point.
+        public void SetMenuFocus(Vector3 point)
+        {
+            if (menuFocus == null) return;
+            menuFocus.position = point;
+            if (game == null || !game.Driving) focus = menuFocus;
+        }
+
+        public Vector3 PlayerPosition()
+        {
+            return follow != null ? follow.position : Vector3.zero;
+        }
+
+        // The ground's height at a point of the game's frame.
+        public double GroundAt(double x, double z)
+        {
+            return layout != null ? layout.GroundAt(x, z).H : 0;
+        }
+
+        // The garage's car, where it stands, in the colour the player chose; it is drawn as the game's cars are.
+        public void DrawPreview(string type, string colour, double x, double z, double heading)
+        {
+            Mesh mesh = CarMesh(type, colour);
+            if (mesh == null || plush == null) return;
+            double[] m = PlushMath.TRS(x, GroundAt(x, z), z, heading);
+            Graphics.DrawMesh(mesh, TownFrame.ToMatrix(m), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+        }
+
+        public void SetChase(bool on)
+        {
+            if (chase != null) chase.enabled = on;
+        }
+
+        public void SetPaused(bool on)
+        {
+            paused = on;
+        }
+
+        // The drive ends (main.js endMode, and quitting to the menu): the mode, the race and the player's car go, and the HUD, the results
+        // and the marks go with them. The chase camera stops, and the streaming goes back to the menus' focus.
+        public void StopDrive()
+        {
+            if (game != null) game.EndDrive();
+            if (hud != null)
+            {
+                hud.HideResults();
+                hud.SetShown(false);
+            }
+            if (raceMarks != null) raceMarks.HideAll();
+            resultsShown = false;
+            paused = false;
+            SetChase(false);
+            if (menus && menuFocus != null) focus = menuFocus;
+        }
+
         void DrawCars()
         {
             foreach (Car car in game.Cars)
             {
                 if (car.WreckT > 0) continue;
-                Mesh mesh = CarMesh(car.Type);
+                Mesh mesh = CarMesh(car.Type, car == game.Player && ColourOf != null ? ColourOf(car.Type) : null);
                 if (mesh == null) continue;
                 double[] m = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, car.Pitch, car.Roll);
                 Graphics.DrawMesh(mesh, TownFrame.ToMatrix(m), plush, 0, null, 0, null, ShadowCastingMode.On, true);
@@ -379,17 +481,18 @@ namespace WackyTown.Game
 
         // The plush model of a kind of car, from the game's own geometry (CarModels), built once and in the town's frame. A kind with no
         // model yet has no mesh, so its cars are not drawn.
-        Mesh CarMesh(string type)
+        Mesh CarMesh(string type, string colour)
         {
+            string key = type + "|" + (colour ?? "");
             Mesh mesh;
-            if (carMeshes.TryGetValue(type, out mesh)) return mesh;
+            if (carMeshes.TryGetValue(key, out mesh)) return mesh;
             mesh = null;
             if (CarModels.IsPorted(type))
             {
-                CarModels.Built built = CarModels.Build(type, CarModels.DefaultColour(type), true, true);
+                CarModels.Built built = CarModels.Build(type, colour ?? CarModels.DefaultColour(type), true, true);
                 mesh = TownFrame.ToMesh(built.Body, "Car " + type);
             }
-            carMeshes[type] = mesh;
+            carMeshes[key] = mesh;
             return mesh;
         }
 
@@ -523,6 +626,7 @@ namespace WackyTown.Game
         // ui.js results and hud(false): the race's results come up over the town, and the HUD goes until the next start.
         public void ShowResults(RaceResult result)
         {
+            if (front != null) front.OnResults();
             resultsShown = true;
             if (hud == null) return;
             hud.SetShown(false);

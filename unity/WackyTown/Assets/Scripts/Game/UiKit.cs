@@ -1,0 +1,102 @@
+using System;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace WackyTown.Game
+{
+    // The building blocks of the menus, made in code so that no scene needs changing: a canvas, cream panels, labels and stitched buttons,
+    // in the game's colours (index.html's .panel, .btn and .card). Positions are from the centre of the parent, in pixels of the 1920 by
+    // 1080 reference screen.
+    public static class UiKit
+    {
+        // a colour from a hex string such as "#e84a5f"
+        public static Color Hex(string hex)
+        {
+            int r = Convert.ToInt32(hex.Substring(1, 2), 16), g = Convert.ToInt32(hex.Substring(3, 2), 16), b = Convert.ToInt32(hex.Substring(5, 2), 16);
+            return new Color(r / 255f, g / 255f, b / 255f, 1f);
+        }
+
+        // a canvas over the scene, scaled to the reference screen; raycast lets its buttons be clicked
+        public static GameObject MakeCanvas(string name, int sortingOrder, bool raycast)
+        {
+            GameObject root = new GameObject(name, typeof(Canvas), typeof(CanvasScaler));
+            Canvas canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = sortingOrder;
+            CanvasScaler scaler = root.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            if (raycast) root.AddComponent<GraphicRaycaster>();
+            return root;
+        }
+
+        // an empty group that fills its parent, for a screen's pieces
+        public static GameObject MakeGroup(Transform parent, string name)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            RectTransform rect = (RectTransform)go.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.sizeDelta = Vector2.zero;
+            return go;
+        }
+
+        // Places a rectangle: its anchor (both corners), its pivot, its position from the anchor, and its size.
+        public static void Place(RectTransform rect, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size)
+        {
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = pivot;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+        }
+
+        // A line of text in the middle of the parent (or at the anchor given). Rich text is on, so that <size> and <b> work.
+        public static TMPro.TextMeshProUGUI MakeText(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size,
+                                                     int fontSize, TMPro.TextAlignmentOptions alignment, Color colour)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Place((RectTransform)go.transform, anchor, anchor, position, size);
+            TMPro.TextMeshProUGUI text = go.AddComponent<TMPro.TextMeshProUGUI>();
+            text.fontSize = fontSize;
+            text.alignment = alignment;
+            text.color = colour;
+            text.richText = true;
+            text.raycastTarget = false;
+            text.text = "";
+            return text;
+        }
+
+        // A plain panel: a solid colour (an Image with no sprite), in the middle of the parent or at the anchor given.
+        public static Image MakePanel(Transform parent, string name, Color colour, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            Place((RectTransform)go.transform, anchor, anchor, position, size);
+            Image image = go.AddComponent<Image>();
+            image.color = colour;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        // A stitched button in the middle of the parent: a coloured plate with a label, which runs onClick when it is clicked.
+        public static Button MakeButton(Transform parent, string name, Vector2 position, Vector2 size, Color colour, Color labelColour,
+                                        string label, int fontSize, Action onClick)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            Vector2 middle = new Vector2(0.5f, 0.5f);
+            Place((RectTransform)go.transform, middle, middle, position, size);
+            Image plate = go.GetComponent<Image>();
+            plate.color = colour;
+            Button button = go.GetComponent<Button>();
+            button.targetGraphic = plate;
+            button.onClick.AddListener(() => { if (onClick != null) onClick(); });
+            MakeText(go.transform, name + " label", middle, Vector2.zero, size, fontSize, TMPro.TextAlignmentOptions.Center, labelColour).text = label;
+            return button;
+        }
+    }
+}

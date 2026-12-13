@@ -42,6 +42,7 @@ namespace WackyTown.Game
 
         // the race's results screen, on a canvas of its own, so that the HUD can go while it shows
         const int ResultRows = 4;   // the most rows in a results table: the four racers
+        public System.Action OnAgain, OnMenu;   // the results' buttons, set by the owner (TownView)
         readonly GameObject resultsRoot;
         readonly UnityEngine.UI.Image resultsPanel;
         readonly TMPro.TextMeshProUGUI resultsTitle, resultsSub, resultsTime, resultsNote, resultsEarned;
@@ -145,6 +146,12 @@ namespace WackyTown.Game
             var anchorBottom = new Vector2(0.5f, 0f);
             resultsEarned = MakeText(panel, "Results earned", anchorBottom, anchorBottom, new Vector2(0f, 50f), new Vector2(940f, 60f), 38,
                                      TMPro.TextAlignmentOptions.Center);
+            // the results' buttons: Go again, and Menu (ui.js's #results buttons, again and quit)
+            resultsRoot.AddComponent<UnityEngine.UI.GraphicRaycaster>();
+            UiKit.MakeButton(resultsPanel.transform, "Results again", new Vector2(-200f, -310f), new Vector2(360f, 90f), UiKit.Hex("#e84a5f"),
+                             new Color(1f, 1f, 1f, 1f), "Go again", 44, () => { if (OnAgain != null) OnAgain(); });
+            UiKit.MakeButton(resultsPanel.transform, "Results menu", new Vector2(200f, -310f), new Vector2(300f, 90f), UiKit.Hex("#fff6e0"),
+                             UiKit.Hex("#2a2d43"), "Menu", 44, () => { if (OnMenu != null) OnMenu(); });
             resultsRoot.SetActive(false);
         }
 

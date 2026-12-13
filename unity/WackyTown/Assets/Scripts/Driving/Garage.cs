@@ -40,6 +40,14 @@ namespace WackyTown.Driving
         }
     }
 
+    // One meter on the garage's car page: its label, its value as text (empty for none), and how full it is (0 to 1 and beyond).
+    public struct GarageStat
+    {
+        public string Label;
+        public string Value;
+        public double Fraction;
+    }
+
     // The garage's bank and upgrades (garage.js). Every point scored goes into the bank, and each car buys five levels of
     // Engine, Acceleration, Handling and Special. Every car reaches 180 mph at the top Engine level, so none keeps an edge.
     public static class Garage
@@ -213,6 +221,33 @@ namespace WackyTown.Driving
                 case "shock": return "A shockwave that knocks cars, cops and props flying.";
                 default: throw new ArgumentException("No special called " + kind);
             }
+        }
+
+        // The colours a car can be painted in (CAR_COLORS in ui.js); the first is its own colour.
+        public static string[] ColourChoices(string car)
+        {
+            switch (car)
+            {
+                case "jumper": return new[] { "#3fb8af", "#f2c14e", "#e84a5f", "#7fc8f0", "#c3aed6" };
+                case "zippy": return new[] { "#e84a5f", "#3d7fd9", "#2a2d43", "#90be6d", "#ff8a3d" };
+                case "sundae": return new[] { "#f7a1c4", "#a8e6cf", "#fff3dc", "#7fc8f0", "#ffd166" };
+                case "hotdog": return new[] { "#f2a541", "#e84a5f", "#8a5a3c", "#90be6d", "#6a4c93" };
+                default: throw new ArgumentException("No player car called " + car);
+            }
+        }
+
+        // The four meters on the garage's car page (ui.js garage): the top speed in mph, then pickup, handling and heft. The meter is
+        // drawn at least a twelfth full and at most whole, as ui.js clamps it.
+        public static GarageStat[] Stats(CarSpec s)
+        {
+            double mph = JsNumber.Round(s.Top * CarSpec.Mph);
+            return new[]
+            {
+                new GarageStat { Label = "Speed", Value = mph.ToString(CultureInfo.InvariantCulture) + " mph", Fraction = (mph - 100) / 80 },
+                new GarageStat { Label = "Pickup", Value = "", Fraction = s.Accel / 26 },
+                new GarageStat { Label = "Handling", Value = "", Fraction = (s.Grip * 0.55 + s.Steer * 0.2) / 1.75 },
+                new GarageStat { Label = "Heft", Value = "", Fraction = s.Mass / 2.3 },
+            };
         }
 
         static string TopText(CarSpec s)
