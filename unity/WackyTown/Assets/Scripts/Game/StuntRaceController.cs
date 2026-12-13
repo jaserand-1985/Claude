@@ -19,7 +19,7 @@ namespace WackyTown.Game
         public bool logEvents = true;
         public IGameStore Store;          // the store the race writes to: the town's, when the game gives one, so that both write one state
         public bool Paused;               // true: the race stands still (the pause menu)
-        public string PlayerColour;       // the player's car's body colour as hex, or null for the car's own colour
+        public string PlayerColour;       // the player's car's body colour as hex, or null or empty for the car's own colour
         public Action<RaceEvent> OnEvent; // the owner's hook: each event of a frame, after it is logged (its banners and sounds)
         public Action<RaceResult> OnResult; // the owner's hook: the results, once, when the race is over
         public Action<List<CarEvent>> OnPlayerCarEvents; // the owner's hook: the player's car events of each frame (its sounds)

@@ -20,7 +20,7 @@ namespace WackyTown.Game
         public bool autoDrive;           // true: the rivals' driver (TrackDriver) drives, so no keys are needed
         public bool rival;               // true for an AI rival, which does not shake the view; the player's car does
         public TouchControls touchControls; // the touch controls the player drives with beside the keys (null: none); set before the car starts
-        public string bodyColour;        // the body's colour as hex, when the player has chosen one (null: the car's own)
+        public string bodyColour;        // the body's colour as hex, when the player has chosen one (null or empty: the car's own)
 
         public const double FixedStep = 1.0 / 60.0; // the step the parity checks use
         public const double HalfBase = 1.42;        // the wheel contacts, the same as PoseCheck
@@ -193,7 +193,8 @@ namespace WackyTown.Game
         // wheel at (sx * WheelX, WheelR, sz * WheelZ) sits at x = -sx * WheelX here: right-hand wheels use the mirrored mesh.
         void BuildPlushBody()
         {
-            string colour = bodyColour ?? CarModels.DefaultColour(carType);
+            // Unity stores an unset string field as "" in a scene, not null, so an empty colour is the car's own too
+            string colour = string.IsNullOrEmpty(bodyColour) ? CarModels.DefaultColour(carType) : bodyColour;
             CarModels.Built car = CarModels.Build(carType, colour, true, false);
             Material material = PlushCar.CreateMaterial();
 
