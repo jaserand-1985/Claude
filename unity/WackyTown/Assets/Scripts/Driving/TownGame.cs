@@ -17,6 +17,11 @@ namespace WackyTown.Driving
         void HideMarks();
         void ResetChase(Car car);
         void Stuffing(double x, double y, double z, double count, double size);
+        void Stuffing(double x, double y, double z, double count, double size, string colour);
+        void Splash(double x, double y, double z, double count, double power);
+        void Wreck(Car car);                  // a wrecked car's scraps: its own colour, and its wheels
+        void BlastRing(double x, double y, double z);
+        void ShovePeople(double x, double z, double r, IDanger src);
         void ShowResults(RaceResult result);  // the town race's results screen (ui.js results)
     }
 
@@ -26,8 +31,8 @@ namespace WackyTown.Driving
     // with the traffic, the props and each other. The view moves the traffic on after this (with StopFor as the cars it keeps away
     // from), and then the cars' events are taken: hits, landings, wrecks and splashes, and the sinking and wreck timers count down.
     //
-    // Not ported yet, and left out on purpose: the sounds, the sparkles and the scraps of a smash, the chase camera's shakes, the
-    // townsfolk's bonks (the mode's onBonk), the bumps between loose traffic and other traffic, and the stars of a Sprinkle Blast.
+    // Not ported yet, and left out on purpose: the sounds, and the chase camera's shakes and bumps, since the town's chase camera is not
+    // ported yet. The particles of the events go to the view, which draws them with its own random numbers, so the game's stay the same.
     public sealed class TownGame : IJoyrideGame, ICopsHost, ITownRaceGame
     {
         // the car the player drives (main.js's settings.car): set by the front end before a drive starts; the joyride and the races use it
@@ -86,6 +91,13 @@ namespace WackyTown.Driving
         public IReadOnlyList<Car> Cars { get { return cars; } }
         public bool Driving { get { return player != null; } }
         public JoyrideMode Mode { get { return mode; } }
+
+        // main.js events, the townsfolk: a townsperson bonked within 45 m of the focus. The mode hears of it, with the car that did it (a
+        // traffic car gives null, which the joyride ignores), and whether the bonk came from a Sprinkle Blast, which gives less heat.
+        public void Bonked(IDanger car, bool blast)
+        {
+            if (mode != null) mode.OnBonk(blast, car as Car);
+        }
         public TownRace Race { get { return race; } }
         public Cops Cops { get { return cops; } }
         public double Time { get { return time; } }
@@ -343,12 +355,12 @@ namespace WackyTown.Driving
 
         // main.js abilityFx: what a special does on the streets. A jump puffs its stuffing, and a nitro or a super grip pops up its word for
         // the player. The Sprinkle Blast shoves everything near it, harder the fuller the special was. The chase camera's bumps are not ported
-        // yet, and neither is the colour of the jump's stuffing (ITownView.Stuffing has none).
+        // yet.
         void AbilityFx(Car c, CarEvent e, bool me)
         {
             if (e.Kind == "jump")
             {
-                view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 8, 0.7);
+                view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 8, 0.7, "#e8e4dc");
             }
             else if (e.Kind == "nitro")
             {
@@ -367,10 +379,12 @@ namespace WackyTown.Driving
         }
 
         // main.js blast(src, r, power), the Sprinkle Blast: everything within r of the car is shoved away from it, harder the nearer it is.
-        // The cars, the traffic and the props are shoved here. Not ported yet: the stars, the townsfolk's bonks and the chase camera's bump.
+        // The cars, the traffic, the props and the townsfolk are shoved here, and the ring of stars is the view's. Not ported yet: the chase
+        // camera's bump.
         void Blast(Car src, double r, double power)
         {
             double x = src.Pos.X, z = src.Pos.Z;
+            view.BlastRing(x, src.Pos.Y + 0.8, z);
             view.Stuffing(x, src.Pos.Y + 1, z, 16, 1.4);
             for (int i = 0; i < cars.Count; i++)
             {
@@ -421,6 +435,7 @@ namespace WackyTown.Driving
                 props.Launch(p, new BlastHit((dx / unit) * v, (dz / unit) * v), v);
                 Smash(p, src, v);
             }
+            view.ShovePeople(x, z, r, src);
         }
 
         // main.js push(o, mass), for a thing at (ox, oz): the shove the blast at (x, z) gives it. The shove falls to nothing at the edge of the
@@ -632,8 +647,12 @@ namespace WackyTown.Driving
                     else if (e.T == "land")
                     {
                         if (e.S > 15) c.TakeHit(Damage.Min + (e.S - 15) * 1.5);
-                        if (e.S > 6) view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 6, 0.6);
+                        if (e.S > 6) view.Stuffing(c.Pos.X, c.Pos.Y + 0.3, c.Pos.Z, 6, 0.6, "#e8e4dc");
                         if (me && mode != null) mode.OnLand(c, e.Air);
+                    }
+                    else if (e.T == "rip")
+                    {
+                        view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 6, 0.5); // a seam splits: stuffing puffs out
                     }
                     else if (e.T == "wreck")
                     {
@@ -648,6 +667,7 @@ namespace WackyTown.Driving
                         if (c.SinkT <= 0)
                         {
                             c.SinkT = SinkTime;
+                            view.Splash(c.Pos.X, -1.3, c.Pos.Z, 30, 1.2);
                             if (me) view.Big("Splash!", "bad");
                         }
                     }
@@ -681,11 +701,12 @@ namespace WackyTown.Driving
             }
         }
 
-        // main.js wrecked: a car that took one knock too many bursts into stuffing (the view hides it while its wreck timer runs). The
+        // main.js wrecked: a car that took one knock too many bursts into stuffing and scraps (the view hides it while its wreck timer runs). The
         // player is told, and the wreck is credited to whoever last knocked the car about, if that was only a moment ago.
         void Wrecked(Car c, bool me)
         {
             view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 34, 1.5);
+            view.Wreck(c);
             if (me) view.Big("Wrecked!", "bad");
             Car by = c.LastHitBy != null && time - c.LastHitAt < LastHitWindow ? c.LastHitBy : null;
             bool told = mode != null && mode.OnWreck(c, by);

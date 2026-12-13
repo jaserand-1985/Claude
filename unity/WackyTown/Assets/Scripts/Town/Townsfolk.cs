@@ -60,6 +60,7 @@ namespace WackyTown.Town
         public double S;     // a bonk: the speed of the car
         public double Voice; // an eek or a bonk: the pitch of its species' voice
         public IDanger Car;  // a bonk: the car that hit it
+        public bool Blast;   // a bonk from a Sprinkle Blast, which the joyride counts gently
     }
 
     // The townsfolk (peds.js). They walk the sidewalks round the blocks, leap out of the way of cars coming at them, and are bonked
@@ -363,16 +364,38 @@ namespace WackyTown.Town
         // Knocked flying by the car: thrown forward with the car, spinning, and a bonk on the way.
         void Bonk(Townsperson p, IDanger c)
         {
+            Vec3 v = c.Velocity;
+            BonkAt(p, v.X, v.Z, c, false);
+        }
+
+        // peds.js bonk(p, c), for a car moving at (vx, vz): the townsperson is thrown on at the car's pace, spinning, and the bonk is
+        // reported with the car that did it (src), and whether it came from a Sprinkle Blast.
+        void BonkAt(Townsperson p, double vx, double vz, IDanger src, bool blast)
+        {
             p.State = "bonk";
             p.T = 0;
-            Vec3 v = c.Velocity;
-            double sp = Mathx.Hypot2(v.X, v.Z);
-            p.Vx = v.X * 0.9 + (random() - 0.5) * 3;
-            p.Vz = v.Z * 0.9 + (random() - 0.5) * 3;
+            double sp = Mathx.Hypot2(vx, vz);
+            p.Vx = vx * 0.9 + (random() - 0.5) * 3;
+            p.Vz = vz * 0.9 + (random() - 0.5) * 3;
             p.Vy = 5 + Math.Min(sp, 30) * 0.22;
             p.Wp = -(6 + random() * 6);
             p.Wr = (random() - 0.5) * 8;
-            Events.Add(new PedEvent { Kind = PedEventKind.Bonk, X = p.X, Z = p.Z, S = sp, Voice = VoiceOf(p.Species), Car = c });
+            Events.Add(new PedEvent { Kind = PedEventKind.Bonk, X = p.X, Z = p.Z, S = sp, Voice = VoiceOf(p.Species), Car = src, Blast = blast });
+        }
+
+        // main.js blast, the townsfolk part: each one out walking or going home within r of the blast is bonked away from it, harder the
+        // nearer it is. Each bonk is the blast's, so the joyride counts it gently.
+        public void Shove(double x, double z, double r, IDanger src)
+        {
+            foreach (Townsperson p in People)
+            {
+                if (p.State != "walk" && p.State != "return") continue;
+                double dx = p.X - x, dz = p.Z - z, d = Mathx.Hypot2(dx, dz);
+                if (d > r) continue;
+                double unit = d == 0 ? 1 : d; // main.js's (d || 1)
+                double v = 10 * (1 - d / r) + 4;
+                BonkAt(p, (dx / unit) * v, (dz / unit) * v, src, true);
+            }
         }
 
         // Put on a random sidewalk loop, at a random point and pace, between minR and maxR from (px, pz). Up to eight tries.

@@ -80,8 +80,27 @@ namespace WackyTown.Game
             if (cars != null) dangers.AddRange(cars);
             traffic.AddLooseCars(dangers);
             folk.Update(step, px, pz, dangers);
-            folk.Events.Clear(); // eeks, bonks and flops are for the sound, which is not ported yet
             Draw(camera);
+        }
+
+        // The townsfolk's events since the last take (peds.js events: eeks, bonks and flops). The town takes them every frame, after the cars.
+        public List<PedEvent> TakeEvents()
+        {
+            var list = new List<PedEvent>(folk.Events);
+            folk.Events.Clear();
+            return list;
+        }
+
+        // The townsfolk who are seeing stars (peds.js dizzy).
+        public List<Townsperson> Dizzy()
+        {
+            return folk.Dizzy();
+        }
+
+        // main.js blast: the townsfolk within the blast's reach are bonked away from it.
+        public void ShovePeople(double x, double z, double r, IDanger src)
+        {
+            folk.Shove(x, z, r, src);
         }
 
         // Each species' people within DrawRange of the camera and inside the camera's view, drawn a batch at a time.

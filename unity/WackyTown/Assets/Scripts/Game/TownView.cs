@@ -84,6 +84,7 @@ namespace WackyTown.Game
         TownsfolkView people;
         Props props;
         Particles particles;
+        JoyrideFx fx;               // the joyride's own particles: the sprays, the stars, the flames, the smoke and the blast's ring
         PropsView propsView;
         Action<PropInstance, IPropHit, double> smashProp;
         readonly System.Random propRandom = new System.Random();
@@ -167,8 +168,10 @@ namespace WackyTown.Game
             people = new TownsfolkView(layout, town, tinted);
             props = new Props(layout, town.Props, () => propRandom.NextDouble());
             particles = new Particles(() => propRandom.NextDouble());
+            fx = new JoyrideFx(particles, () => propRandom.NextDouble());
+            traffic.Splashed = (x, z) => particles.Splash(x, -1.3, z, 24, 1);
             propsView = new PropsView(props, particles, tinted);
-            smashProp = (p, car, sp) => Props.Smash(particles, p, sp);
+            smashProp = (p, car, sp) => SmashProp(p, sp);
             this.layout = layout;
             solids = town;
             gameStore = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
@@ -393,7 +396,7 @@ namespace WackyTown.Game
             hud = new JoyrideHud();
             hud.KmH = GameSettings.KmH;
             hud.AddMap(layout, solids.Landmarks);
-            game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), gameStore, this,
+            game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => SmashProp(p, sp), gameStore, this,
                                 () => (double)UnityEngine.Random.value);
             follow = new GameObject("Joyride follow").transform;
             if (focus == null) focus = follow;
@@ -533,6 +536,7 @@ namespace WackyTown.Game
             if (people != null) people.Frame(dt, cam, f, traffic, driving ? game.CarDangers : null);
             if (propsView != null) propsView.Frame(dt, cam);
             if (driving) DriveTail(dt);
+            PeopleAndEffects(dt, driving, f);
         }
 
         // The joyride's frame up to the traffic, in main.js's order (TownGame.Frame): the keys, the mode, the cops, and the physics with
@@ -551,11 +555,43 @@ namespace WackyTown.Game
                                           Quaternion.Euler(0f, (float)(180 - car.Heading * 180 / Math.PI), 0f));
         }
 
+        // A prop that is smashed: the game's scraps and stuffing (Props.Smash), and a hydrant sprays for a while where it fell (main.js smash).
+        void SmashProp(PropInstance p, double sp)
+        {
+            Props.Smash(particles, p, sp);
+            if (p.Def.Spray) fx.AddSpray(p.X, p.Y, p.Z);
+        }
+
+        // The end of main.js's events(dt), after the cars, the traffic and the townsfolk have moved on: a townsperson bonked within 45 m of
+        // the focus puffs stuffing, and the joyride hears of it (the eeks and flops are for the sound). Then the stars over the dizzy and the
+        // dazed, and the sprays of the hydrants. Nothing here runs while the game is paused. The traffic's splashes came in with the traffic.
+        void PeopleAndEffects(float dt, bool driving, Vector3 f)
+        {
+            double fx0 = f.x, fz0 = -f.z; // the game's frame has z minus Unity's
+            List<PedEvent> events = people != null ? people.TakeEvents() : new List<PedEvent>();
+            if (paused) return;
+            foreach (PedEvent e in events)
+            {
+                if (e.Kind != PedEventKind.Bonk) continue;
+                double dx = e.X - fx0, dz = e.Z - fz0;
+                if (dx * dx + dz * dz > 45 * 45) continue;
+                particles.Stuffing(e.X, 1.2, e.Z, 6, 0.5);
+                if (driving && game != null) game.Bonked(e.Car, e.Blast);
+            }
+            float step = Math.Min(dt, 0.1f);
+            fx.Stars(step, fx0, fz0, people != null ? people.Dizzy() : null, traffic.Traffic.Cars, game != null ? game.Time : 0);
+            fx.Sprays(step);
+        }
+
         // The end of the joyride's frame, after the traffic, the townsfolk and the props have moved on (main.js's events(dt)): the cars'
-        // events, then the cars are drawn where they now are.
+        // events and their particles, then the cars are drawn where they now are.
         void DriveTail(float dt)
         {
-            if (!paused) game.Finish(Math.Min(dt, 0.1f));
+            if (!paused)
+            {
+                game.Finish(Math.Min(dt, 0.1f));
+                fx.Cars(game.Cars);
+            }
             DrawCars();
             // ui.js updates the HUD only while the game is on, not on the results screen
             if (hud != null && !resultsShown)
@@ -826,7 +862,10 @@ namespace WackyTown.Game
             if (hud != null) hud.Toast(text);
         }
 
-        public void Sparkle(double x, double y, double z, int n, string colour) { }
+        public void Sparkle(double x, double y, double z, int n, string colour)
+        {
+            particles.Sparkle(x, y, z, n, colour);
+        }
 
         public void Coin() { }
 
@@ -848,7 +887,40 @@ namespace WackyTown.Game
             if (raceMarks != null) raceMarks.HideAll();
         }
 
-        public void Stuffing(double x, double y, double z, double count, double size) { }
+        public void Stuffing(double x, double y, double z, double count, double size)
+        {
+            particles.Stuffing(x, y, z, (int)count, size);
+        }
+
+        public void Stuffing(double x, double y, double z, double count, double size, string colour)
+        {
+            particles.Stuffing(x, y, z, (int)count, size, colour);
+        }
+
+        public void Splash(double x, double y, double z, double count, double power)
+        {
+            particles.Splash(x, y, z, (int)count, power);
+        }
+
+        // main.js wrecked: the scraps come in the car's colour, as the car is drawn (the player's chosen colour), and four dark ones for its
+        // wheels, which go too.
+        public void Wreck(Car car)
+        {
+            string colour = car == game.Player && ColourOf != null ? ColourOf(car.Type) : null;
+            colour = colour ?? CarModels.DefaultColour(car.Type);
+            particles.Scraps(car.Pos.X, car.Pos.Y + 1, car.Pos.Z, 12, colour, 1.2);
+            particles.Scraps(car.Pos.X, car.Pos.Y + 1, car.Pos.Z, 4, "#2f3040", 1.1);
+        }
+
+        public void BlastRing(double x, double y, double z)
+        {
+            fx.BlastRing(x, y, z);
+        }
+
+        public void ShovePeople(double x, double z, double r, IDanger src)
+        {
+            if (people != null) people.ShovePeople(x, z, r, src);
+        }
 
         // The chase camera follows the player's car, which is the car that the joyride starts with, so the follow point is the target.
         public void ResetChase(Car car)

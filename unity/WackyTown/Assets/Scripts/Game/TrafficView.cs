@@ -102,9 +102,17 @@ namespace WackyTown.Game
             double step = Math.Min(dt, 0.1);
             clock += step;
             traffic.Update(step, clock, px, pz, true, dyn ?? stopFor);
-            traffic.Events.Clear(); // honks, thuds and splashes are for the sound, which is not ported yet
+            // a splash is the river's spray, which the town draws (main.js: F.splash); the honks and the thuds are for the sound
+            foreach (TrafficEvent e in traffic.Events)
+            {
+                if (e.T == "splash" && Splashed != null) Splashed(e.X, e.Z);
+            }
+            traffic.Events.Clear();
             Draw(camera.transform.position);
         }
+
+        // The splashes of the river, at the game's (x, z) for each car that went in. The town sets this to draw them.
+        public Action<double, double> Splashed;
 
         // Each kind's cars that are on the road and within DrawRange of the camera, drawn a batch at a time.
         void Draw(Vector3 camera)

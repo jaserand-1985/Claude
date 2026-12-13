@@ -76,6 +76,19 @@ public static class TownGameCheck
         {
             Stuffed++;
         }
+
+        public void Stuffing(double x, double y, double z, double count, double size, string colour)
+        {
+            Stuffed++;
+        }
+
+        public void Splash(double x, double y, double z, double count, double power) { }
+
+        public void Wreck(Car car) { }
+
+        public void BlastRing(double x, double y, double z) { }
+
+        public void ShovePeople(double x, double z, double r, IDanger src) { }
     }
 
     static string F(double v)
