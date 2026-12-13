@@ -13,7 +13,7 @@ namespace WackyTown.Game
     // Units: the game's numbers are in the game's frame, whose z is Unity's turned round. Points are converted where they meet the camera.
     public sealed class FrontEnd
     {
-        public enum Screen { Title, Courses, Garage, Playing, Paused, Results }
+        public enum Screen { Title, Courses, Garage, Playing, Paused, Results, Settings }
 
         const string CarKey = "wt.car";               // PlayerPrefs: the car the player chose
         const string ColourKey = "wt.colour.";        // PlayerPrefs: the colour chosen for a car (ColourKey + the car's name)
@@ -34,6 +34,7 @@ namespace WackyTown.Game
         bool garageUpgrades;         // the garage is on its upgrades page (it stays there between visits, as ui.js does)
         double orbitAngle;           // the camera's turn behind the menus, kept from one screen to the next
         double time;                 // seconds since the front end began: the garage's car sways with it
+        Screen settingsFrom = Screen.Title; // the screen the settings were opened from: the title, or the pause menu (Done goes back to it)
 
         public Screen Current { get; private set; }
 
@@ -60,6 +61,8 @@ namespace WackyTown.Game
             menu.OnResume = Resume;
             menu.OnRestart = Restart;
             menu.OnQuit = ToTitle;
+            menu.OnSettings = ShowSettings;
+            menu.OnSetting = PickSetting;
         }
 
         // The game opens on the title screen.
@@ -84,7 +87,10 @@ namespace WackyTown.Game
             {
                 case Screen.Title:
                 case Screen.Courses:
-                    Orbit(GameToUnity(TitleX, 4, TitleZ), 78, 34, 0.045, dt);
+                    OrbitTitle(dt);
+                    break;
+                case Screen.Settings:
+                    if (settingsFrom == Screen.Title) OrbitTitle(dt); // the title's camera goes on behind the settings
                     break;
                 case Screen.Garage:
                     Orbit(GameToUnity(GarageX, 1.0, GarageZ), 8.2, 2.2, 0.22, dt);
@@ -185,6 +191,10 @@ namespace WackyTown.Game
             {
                 ToTitle();
             }
+            else if (Current == Screen.Settings)
+            {
+                CloseSettings();
+            }
         }
 
         // Let's go!, and Start over, and Go again: the chosen drive starts with the chosen car, its colour and its upgrades.
@@ -223,6 +233,62 @@ namespace WackyTown.Game
             Current = Screen.Playing;
             view.SetPaused(false);
             menu.HideAll();
+        }
+
+        // ---- the settings
+
+        // Settings, from the title or the pause menu: the screen it came from is kept, so that Done goes back to it.
+        void ShowSettings()
+        {
+            settingsFrom = Current;
+            Current = Screen.Settings;
+            menu.ShowSettings(SettingLines());
+        }
+
+        // Done: back to the title, or to the pause menu when the settings were opened from it (the drive is still paused then).
+        void CloseSettings()
+        {
+            if (settingsFrom == Screen.Paused)
+            {
+                Current = Screen.Paused;
+                menu.ShowPause();
+            }
+            else
+            {
+                Current = Screen.Title;
+                menu.ShowTitle();
+            }
+        }
+
+        // A choice picked: it is saved at once, and the speed's units go to the HUD.
+        void PickSetting(string key, string choice)
+        {
+            GameSettings.Set(key, choice);
+            if (key == GameSettings.Units) view.SetKmH(GameSettings.KmH);
+            menu.ShowSettings(SettingLines());
+        }
+
+        // The six settings as the screen shows them: each one's label, its choices with their words, and the choice that is on.
+        MenuView.SettingLine[] SettingLines()
+        {
+            string[] keys = GameSettings.Keys();
+            var lines = new MenuView.SettingLine[keys.Length];
+            for (int k = 0; k < keys.Length; k++)
+            {
+                string key = keys[k];
+                string[] choices = GameSettings.Choices(key);
+                var names = new string[choices.Length];
+                for (int c = 0; c < choices.Length; c++) names[c] = GameSettings.Name(choices[c]);
+                lines[k] = new MenuView.SettingLine
+                {
+                    Key = key,
+                    Label = GameSettings.Label(key),
+                    Current = GameSettings.Get(key),
+                    Choices = choices,
+                    Names = names,
+                };
+            }
+            return lines;
         }
 
         // ---- the garage
@@ -343,6 +409,12 @@ namespace WackyTown.Game
         }
 
         // ---- the camera and the car
+
+        // The title's camera: it circles the town's middle, as main.js's orbitTitle does.
+        void OrbitTitle(float dt)
+        {
+            Orbit(GameToUnity(TitleX, 4, TitleZ), 78, 34, 0.045, dt);
+        }
 
         // main.js's OrbitCam: the camera circles a point at a radius and a height, turning at a speed. The angle is kept between screens.
         void Orbit(Vector3 target, double radius, double height, double speed, float dt)

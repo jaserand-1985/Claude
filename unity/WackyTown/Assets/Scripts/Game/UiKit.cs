@@ -131,6 +131,9 @@ namespace WackyTown.Game
             plate.color = colour;
             Button button = go.GetComponent<Button>();
             button.targetGraphic = plate;
+            // The plate's colour is set in code (the tabs, the swatches, the chosen car), and Unity's colour tint would replace it after a tap or
+            // a hover, so the tint is off.
+            button.transition = Selectable.Transition.None;
             button.onClick.AddListener(() => { if (onClick != null) onClick(); });
             MakeText(go.transform, name + " label", middle, Vector2.zero, size, fontSize, TMPro.TextAlignmentOptions.Center, labelColour).text = label;
             return button;

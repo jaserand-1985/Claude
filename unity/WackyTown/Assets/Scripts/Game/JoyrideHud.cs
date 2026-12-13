@@ -7,7 +7,7 @@ using WackyTown.Town;
 namespace WackyTown.Game
 {
     // The joyride's HUD in uGUI, drawn over the town. It follows ui.js: the score with the combo, the golden buttons and the best in
-    // the top left, the speed in the top right (in miles an hour, as the default units are), the Fuzz with its stars and the bust
+    // the top left, the speed in the top right (in miles an hour, or in km/h when the Settings screen says so), the Fuzz with its stars and the bust
     // meter under the score, up to four popups on the right that go after 1.5 s, the banner in the middle for 1.8 s, and the toast
     // at the bottom for 3.2 s. The text is TextMeshPro, as the project's UI guidance asks. Nothing on it is interactive.
     //
@@ -30,6 +30,7 @@ namespace WackyTown.Game
 
         readonly GameObject root;
         readonly TMPro.TextMeshProUGUI scoreText, speedText, fuzzText, popupText, bigText, toastText;
+        public bool KmH;            // the speed is in km/h rather than miles an hour (the Settings screen's Speed in)
         readonly UnityEngine.UI.Image bustBack, bustFill;
         readonly List<PopupLine> popups = new List<PopupLine>();
         readonly List<MinimapMark> mapMarks = new List<MinimapMark>();
@@ -178,6 +179,13 @@ namespace WackyTown.Game
             toastLeft = ToastLife;
         }
 
+        // The speed as the HUD writes it: the car's forward speed in metres a second, in miles an hour (2.237) or km/h (3.6), rounded as ui.js rounds it.
+        string SpeedText(double speed)
+        {
+            long number = (long)System.Math.Floor(System.Math.Abs(speed) * (KmH ? 3.6 : 2.237) + 0.5);
+            return number.ToString(CultureInfo.InvariantCulture) + (KmH ? " km/h" : " mph");
+        }
+
         // ui.js updateHud for the joyride: the numbers, the Fuzz and the bust meter. speed is the car's forward speed in metres a second.
         public void Show(JoyHud hud, double speed, Cops cops)
         {
@@ -187,8 +195,7 @@ namespace WackyTown.Game
             scoreText.text = "Score " + ((long)hud.Score).ToString(CultureInfo.InvariantCulture) + combo + "\n" +
                              "Buttons " + hud.Buttons + "/" + hud.Of + "\n" +
                              "Best " + ((long)hud.Best).ToString(CultureInfo.InvariantCulture);
-            long mph = (long)System.Math.Floor(System.Math.Abs(speed) * 2.237 + 0.5);
-            speedText.text = mph.ToString(CultureInfo.InvariantCulture) + " mph";
+            speedText.text = SpeedText(speed);
 
             if (cops != null && cops.Chasing)
             {
@@ -272,8 +279,7 @@ namespace WackyTown.Game
                 : "";
             scoreText.text = place + "Checkpoint " + hud.Cp.ToString(CultureInfo.InvariantCulture) + "<size=60%>/" +
                              hud.Cps.ToString(CultureInfo.InvariantCulture) + "</size>\n" + (clock ? "Time left " : "Time ") + time;
-            long mph = (long)System.Math.Floor(System.Math.Abs(speed) * 2.237 + 0.5);
-            speedText.text = mph.ToString(CultureInfo.InvariantCulture) + " mph";
+            speedText.text = SpeedText(speed);
             fuzzText.text = "";
             bustBack.gameObject.SetActive(false);
             bustFill.gameObject.SetActive(false);

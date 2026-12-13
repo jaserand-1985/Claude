@@ -371,6 +371,7 @@ namespace WackyTown.Game
         {
             if (game != null) return;
             hud = new JoyrideHud();
+            hud.KmH = GameSettings.KmH;
             hud.AddMap(layout, solids.Landmarks);
             game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => Props.Smash(particles, p, sp), gameStore, this,
                                 () => (double)UnityEngine.Random.value);
@@ -601,6 +602,12 @@ namespace WackyTown.Game
         public void SetChase(bool on)
         {
             if (chase != null) chase.enabled = on;
+        }
+
+        // The Settings screen's speed units: the HUD's speed is in km/h, or in miles an hour, from now on.
+        public void SetKmH(bool on)
+        {
+            if (hud != null) hud.KmH = on;
         }
 
         public void SetPaused(bool on)

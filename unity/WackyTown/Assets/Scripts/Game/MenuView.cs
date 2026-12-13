@@ -29,12 +29,23 @@ namespace WackyTown.Game
             public bool CanBuy;
         }
 
+        // one setting's row on the settings screen: its key and label, its choices (their values, and the words on their buttons), and the
+        // value that is on
+        public sealed class SettingLine
+        {
+            public string Key, Label, Current;
+            public string[] Choices, Names;
+        }
+
         const float CardHeight = 200f; // a course's card in the list: its name, its blurb (up to three lines) and its meta line
         const int MeterSlots = 4;      // speed, pickup, handling and heft
         const int UpgradeRows = 4;     // engine, acceleration, handling and special
         const int Swatches = 5;        // the most colours a car has
         const int Pips = 5;            // the levels of an upgrade (garage.js MAX_LVL)
         const float MeterWidth = 560f;
+        const int SettingRows = 6;        // graphics, steering, time of day, sound, music and speed in
+        const int SettingOptions = 4;     // the most choices a setting has
+        const float SettingsLeft = -150f; // where a setting's buttons start, from the centre of the panel
 
         readonly Color cream = new Color(1f, 0.965f, 0.878f, 0.97f);
         readonly Color paper = new Color(1f, 1f, 0.97f, 0.96f);
@@ -51,9 +62,11 @@ namespace WackyTown.Game
         public Action<string> OnBuy;         // an upgrade's button, by its id
         public Action<bool> OnTab;           // true: the upgrades tab; false: the car tab
         public Action OnResume, OnRestart, OnUnstick, OnQuit;
+        public Action OnSettings;                // Settings, from the title or from the pause menu
+        public Action<string, string> OnSetting; // a choice picked on the settings: the setting's key, then the choice
 
         readonly GameObject root;
-        readonly GameObject title, courses, garage, pause;
+        readonly GameObject title, courses, garage, pause, settings;
 
         // the course list: a tab for the town's courses and one for the Stunt Park's, and the tab's cards in a list that scrolls
         readonly TMPro.TextMeshProUGUI coursesHeading;
@@ -79,6 +92,14 @@ namespace WackyTown.Game
         readonly string[] upgradeIds = new string[UpgradeRows];
         readonly TMPro.TextMeshProUGUI carIndexText;
 
+        // the settings screen: each row's label, its buttons, their plates and words, and the key and choices each row is for
+        readonly TMPro.TextMeshProUGUI[] settingLabel = new TMPro.TextMeshProUGUI[SettingRows];
+        readonly Button[,] settingButtons = new Button[SettingRows, SettingOptions];
+        readonly Image[,] settingPlates = new Image[SettingRows, SettingOptions];
+        readonly TMPro.TextMeshProUGUI[,] settingTexts = new TMPro.TextMeshProUGUI[SettingRows, SettingOptions];
+        readonly string[] settingKeys = new string[SettingRows];
+        readonly string[][] settingChoices = new string[SettingRows][];
+
         public MenuView()
         {
             root = UiKit.MakeCanvas("Menus", 10, true);
@@ -92,10 +113,12 @@ namespace WackyTown.Game
                            TMPro.TextAlignmentOptions.Center, UiKit.Hex("#f2c14e")).text = "Rampage";
             UiKit.MakeText(title.transform, "Tagline", new Vector2(0.5f, 0.5f), new Vector2(0f, 90f), new Vector2(1200f, 60f), 44,
                            TMPro.TextAlignmentOptions.Center, white).text = "Welcome to Fluffington!";
-            TitleButton(title.transform, "Joyride", "joyride", 0f, -60f, "#e84a5f", white, "Free roam, chaos and golden buttons");
-            TitleButton(title.transform, "Checkpoint Race", "race", 0f, -200f, "#3d7fd9", white, "You against three rivals");
-            TitleButton(title.transform, "Beat the Clock", "clock", 0f, -340f, "#f2c14e", ink, "Every checkpoint before time runs out");
-            UiKit.MakeText(title.transform, "Foot", new Vector2(0.5f, 0.5f), new Vector2(0f, -470f), new Vector2(1400f, 60f), 34,
+            TitleButton(title.transform, "Joyride", "joyride", 0f, -40f, "#e84a5f", white, "Free roam, chaos and golden buttons");
+            TitleButton(title.transform, "Checkpoint Race", "race", 0f, -175f, "#3d7fd9", white, "You against three rivals");
+            TitleButton(title.transform, "Beat the Clock", "clock", 0f, -310f, "#f2c14e", ink, "Every checkpoint before time runs out");
+            UiKit.MakeButton(title.transform, "Settings", new Vector2(0f, -430f), new Vector2(520f, 90f), UiKit.Hex("#2a9d8f"), white, "Settings", 44,
+                             () => { if (OnSettings != null) OnSettings(); });
+            UiKit.MakeText(title.transform, "Foot", new Vector2(0.5f, 0.5f), new Vector2(0f, -515f), new Vector2(1400f, 50f), 34,
                            TMPro.TextAlignmentOptions.Center, white).text = "No townsfolk are harmed: everyone in Fluffington is stuffed with cotton.";
 
             // ---- the course list (checkpoint race or beat the clock): the town's courses or the Stunt Park's, on two tabs
@@ -184,17 +207,47 @@ namespace WackyTown.Game
             UiKit.MakePanel(pause.transform, "Pause shade", new Color(0.05f, 0.05f, 0.1f, 0.45f), new Vector2(0.5f, 0.5f), Vector2.zero,
                             new Vector2(4000f, 3000f));
             Transform pausePanel = UiKit.MakePanel(pause.transform, "Pause panel", cream, new Vector2(0.5f, 0.5f), Vector2.zero,
-                                                   new Vector2(760f, 700f)).transform;
-            UiKit.MakeText(pausePanel, "Paused heading", new Vector2(0.5f, 0.5f), new Vector2(0f, 260f), new Vector2(700f, 100f), 80,
+                                                   new Vector2(760f, 820f)).transform;
+            UiKit.MakeText(pausePanel, "Paused heading", new Vector2(0.5f, 0.5f), new Vector2(0f, 300f), new Vector2(700f, 100f), 80,
                            TMPro.TextAlignmentOptions.Center, ink).text = "Paused";
-            UiKit.MakeButton(pausePanel, "Keep driving", new Vector2(0f, 120f), new Vector2(560f, 100f), UiKit.Hex("#e84a5f"), white, "Keep driving", 48,
+            UiKit.MakeButton(pausePanel, "Keep driving", new Vector2(0f, 180f), new Vector2(560f, 100f), UiKit.Hex("#e84a5f"), white, "Keep driving", 48,
                              () => { if (OnResume != null) OnResume(); });
-            UiKit.MakeButton(pausePanel, "Unstick my car", new Vector2(0f, 0f), new Vector2(560f, 100f), paper, ink, "Unstick my car", 48,
+            UiKit.MakeButton(pausePanel, "Unstick my car", new Vector2(0f, 50f), new Vector2(560f, 100f), paper, ink, "Unstick my car", 48,
                              () => { if (OnUnstick != null) OnUnstick(); });
-            UiKit.MakeButton(pausePanel, "Start over", new Vector2(0f, -120f), new Vector2(560f, 100f), paper, ink, "Start over", 48,
+            UiKit.MakeButton(pausePanel, "Start over", new Vector2(0f, -80f), new Vector2(560f, 100f), paper, ink, "Start over", 48,
                              () => { if (OnRestart != null) OnRestart(); });
-            UiKit.MakeButton(pausePanel, "Quit to menu", new Vector2(0f, -240f), new Vector2(560f, 100f), paper, ink, "Quit to menu", 48,
+            UiKit.MakeButton(pausePanel, "Settings", new Vector2(0f, -210f), new Vector2(560f, 100f), paper, ink, "Settings", 48,
+                             () => { if (OnSettings != null) OnSettings(); });
+            UiKit.MakeButton(pausePanel, "Quit to menu", new Vector2(0f, -340f), new Vector2(560f, 100f), paper, ink, "Quit to menu", 48,
                              () => { if (OnQuit != null) OnQuit(); });
+
+            // ---- the settings, from the title or the pause menu: a row for each setting, with its buttons; Done goes back where it came from
+            settings = UiKit.MakeGroup(top, "Settings");
+            UiKit.MakePanel(settings.transform, "Settings shade", new Color(0.05f, 0.05f, 0.1f, 0.45f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                            new Vector2(4000f, 3000f));
+            Transform settingsPanel = UiKit.MakePanel(settings.transform, "Settings panel", cream, new Vector2(0.5f, 0.5f), Vector2.zero,
+                                                      new Vector2(1100f, 1040f)).transform;
+            UiKit.MakeText(settingsPanel, "Settings heading", new Vector2(0.5f, 0.5f), new Vector2(0f, 430f), new Vector2(1000f, 100f), 80,
+                           TMPro.TextAlignmentOptions.Center, ink).text = "Settings";
+            for (int r = 0; r < SettingRows; r++)
+            {
+                float y = 300f - 110f * r;
+                settingLabel[r] = UiKit.MakeText(settingsPanel, "Setting label " + (r + 1), new Vector2(0.5f, 0.5f), new Vector2(-320f, y),
+                                                 new Vector2(340f, 84f), 40, TMPro.TextAlignmentOptions.Left, ink);
+                for (int o = 0; o < SettingOptions; o++)
+                {
+                    int row = r, option = o;
+                    settingButtons[r, o] = UiKit.MakeButton(settingsPanel, "Setting " + (r + 1) + " choice " + (o + 1), new Vector2(0f, y),
+                                                            new Vector2(150f, 84f), paper, ink, "", 36, () => Choose(row, option));
+                    settingPlates[r, o] = settingButtons[r, o].GetComponent<Image>();
+                    settingTexts[r, o] = settingButtons[r, o].GetComponentInChildren<TMPro.TextMeshProUGUI>();
+                    settingButtons[r, o].gameObject.SetActive(false);
+                }
+            }
+            UiKit.MakeText(settingsPanel, "Settings note", new Vector2(0.5f, 0.5f), new Vector2(0f, -345f), new Vector2(980f, 80f), 28,
+                           TMPro.TextAlignmentOptions.Center, ink).text =
+                "Graphics, steering, time of day, sound and music are saved, but the Unity version does not use them yet.";
+            UiKit.MakeButton(settingsPanel, "Settings done", new Vector2(0f, -450f), new Vector2(320f, 100f), UiKit.Hex("#e84a5f"), white, "Done", 48, Back);
 
             HideAll();
         }
@@ -293,6 +346,8 @@ namespace WackyTown.Game
                 }
                 upgradeButtonText[u].text = line.Button;
                 upgradeButtons[u].interactable = line.CanBuy;
+                // the buttons have no colour tint (UiKit), so a button that cannot be bought is dimmed here
+                upgradeButtons[u].GetComponent<Image>().color = line.CanBuy ? paper : UiKit.Hex("#d8d3c4");
             }
         }
 
@@ -303,16 +358,55 @@ namespace WackyTown.Game
             pause.SetActive(true);
         }
 
+        // The settings screen: each row's label and its choices, with the choice that is on drawn in ink and the others on paper. A row with two
+        // choices has wider buttons than one with more.
+        public void ShowSettings(SettingLine[] lines)
+        {
+            HideAll();
+            root.SetActive(true);
+            settings.SetActive(true);
+            for (int r = 0; r < lines.Length && r < SettingRows; r++)
+            {
+                SettingLine line = lines[r];
+                settingKeys[r] = line.Key;
+                settingChoices[r] = line.Choices;
+                settingLabel[r].text = line.Label;
+                float width = line.Choices.Length <= 2 ? 260f : 150f;
+                for (int o = 0; o < SettingOptions; o++)
+                {
+                    bool shown = o < line.Choices.Length;
+                    settingButtons[r, o].gameObject.SetActive(shown);
+                    if (!shown) continue;
+                    RectTransform rect = (RectTransform)settingButtons[r, o].transform;
+                    rect.sizeDelta = new Vector2(width, 84f);
+                    rect.anchoredPosition = new Vector2(SettingsLeft + width / 2f + o * (width + 14f), rect.anchoredPosition.y);
+                    bool on = string.Equals(line.Choices[o], line.Current, StringComparison.Ordinal);
+                    settingPlates[r, o].color = on ? ink : paper;
+                    settingTexts[r, o].color = on ? cream : ink;
+                    settingTexts[r, o].text = line.Names[o];
+                }
+            }
+        }
+
         public void HideAll()
         {
             title.SetActive(false);
             courses.SetActive(false);
             garage.SetActive(false);
             pause.SetActive(false);
+            settings.SetActive(false);
             root.SetActive(false);
         }
 
         // ---- building helpers
+
+        // a choice's button was clicked: its setting's key and the choice, if the screen still has that row
+        void Choose(int row, int option)
+        {
+            string key = settingKeys[row];
+            string[] choices = settingChoices[row];
+            if (OnSetting != null && key != null && choices != null && option < choices.Length) OnSetting(key, choices[option]);
+        }
 
         void TitleButton(Transform parent, string name, string mode, float x, float y, string colour, Color labelColour, string blurb)
         {
