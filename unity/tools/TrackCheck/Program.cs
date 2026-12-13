@@ -107,6 +107,21 @@ if (args.Length == 1 && args[0] == "--town-game-abilities")
     return TownGameCheck.RunAbilities(Console.Out);
 }
 
+// --town-race and --town-clock run the town race (Driving/TownRace.cs) on Button Dash and on Riverside Rumble, and print what
+// tools/town/dump_race_js.mjs prints for modes.js's RaceMode (TownRaceCheck.cs). They need no data files.
+if (args.Length == 1 && args[0] == "--town-race")
+{
+    return TownRaceCheck.Race(Console.Out);
+}
+if (args.Length == 1 && args[0] == "--town-clock")
+{
+    return TownRaceCheck.Clock(Console.Out);
+}
+if (args.Length == 1 && args[0] == "--town-timeout")
+{
+    return TownRaceCheck.Timeout(Console.Out);
+}
+
 // --minimap prints the minimap's base picture and its frames (MinimapCheck.cs, Town/Minimap.cs) for diff against
 // tools/town/dump_minimap_js.mjs, which prints the same canvas paints from minimap.js. It needs no data files, so it is handled before they are read.
 if (args.Length == 1 && args[0] == "--minimap")

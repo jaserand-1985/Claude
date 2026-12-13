@@ -113,8 +113,9 @@ namespace WackyTown.Town
             return cells[bi, bj];
         }
 
-        // LX(i): the x or z of grid line i
-        public static double LX(int i)
+        // LX(i): the x or z of grid line i. The town's courses give their checkpoints on the half lines too, so i is a double (whole numbers
+        // give the same as before).
+        public static double LX(double i)
         {
             return (i - N / 2) * P;
         }

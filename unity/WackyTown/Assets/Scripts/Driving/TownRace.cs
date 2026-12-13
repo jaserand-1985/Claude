@@ -1,0 +1,419 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using WackyTown.Town;
+
+namespace WackyTown.Driving
+{
+    // What the town race asks of the game (modes.js RaceMode's g): the rivals' cars, the input, the chase camera, the banners, the sparks and
+    // the results. The game makes and removes the cars.
+    public interface ITownRaceGame
+    {
+        Car AddCar(string type, CarSpec spec);
+        void RemoveCar(Car car);
+        void SetInputEnabled(bool on);
+        void ResetChase(Car car);
+        void Big(string text, string tone);
+        void Sparkle(double x, double y, double z, int n, string colour);
+        void ShowResults(RaceResult result);
+    }
+
+    // One car in the town race (modes.js's racers): the player's, or a rival's with its driver. The player is always the first.
+    public sealed class TownRacer
+    {
+        public Car Car;
+        public Driver Driver;  // a rival's driver; null for the player
+        public string Name;    // 'You', or the rival's name
+        public double Base;    // a rival's top speed before the rubber band (0.9 to 0.95)
+        public bool Me;
+        public int Cp;         // the next checkpoint to reach
+        public bool Done;
+        public double Time;    // the finishing time, once done
+        public double Prog;    // how far along the course (1e6 minus the time, once done)
+        public int Place;      // the finishing place, once done (0 before)
+        public int Pos;        // the place now (1 for the leader)
+    }
+
+    // modes.js RaceMode: a Checkpoint Race (you against three rivals) or Beat the Clock (you alone) on a town course. The rivals are driven
+    // with the nav fields to their next checkpoint, and rubber-banded so that the race stays close. The gates, the balloons and the arrow are
+    // the view's, and they read this state. Not ported yet: the sounds, and the HUD's and the minimap's marks.
+    public sealed class TownRace
+    {
+        public const double CheckpointRadius = 10.5; // CP_R
+        public const double CountdownFrom = 3.6;     // the countdown before GO, in seconds
+
+        public readonly TownCourse Course;
+        public readonly RaceKind Kind;
+        public readonly List<TownCheckpoint> Checkpoints = new List<TownCheckpoint>();
+        public readonly List<TownRacer> Racers = new List<TownRacer>(); // the player first, then the rivals
+        public readonly double Length;      // the course's length along the roads
+        public double T;                    // the time since GO
+        public double Count = CountdownFrom;
+        public bool Started, Over, Failed;
+
+        readonly Car player;
+        readonly Nav nav;
+        readonly IList<IDanger> obstacles;
+        readonly ITownRaceGame game;
+        readonly IGameStore store;
+        readonly NavField[] fields;         // F: the nav field to each checkpoint
+        readonly double[] cum;              // the length from the start to each checkpoint (cum[0] is 0)
+        int lastCount = 4;
+        int finished;
+        double endT;
+        bool shown;
+
+        public int Finished { get { return finished; } }
+
+        // modes.js's constructor and setup(): the checkpoints, the nav field to each one, and the length of the course leg by leg.
+        public TownRace(TownCourse course, RaceKind kind, Car player, TownLayout layout, Nav nav, IList<IDanger> obstacles,
+                        ITownRaceGame game, IGameStore store)
+        {
+            Course = course;
+            Kind = kind;
+            this.player = player;
+            this.nav = nav;
+            this.obstacles = obstacles;
+            this.game = game;
+            this.store = store;
+
+            foreach (double[] point in course.Checkpoints) Checkpoints.Add(CheckpointAt(layout, point[0], point[1]));
+            fields = new NavField[Checkpoints.Count];
+            for (int k = 0; k < Checkpoints.Count; k++) fields[k] = nav.Field(Checkpoints[k].X, Checkpoints[k].Z);
+            cum = new double[Checkpoints.Count + 1];
+            double acc = 0, px = TownLayout.LX(course.StartI), pz = TownLayout.LX(course.StartJ);
+            for (int k = 0; k < Checkpoints.Count; k++)
+            {
+                acc += nav.Dist(fields[k], px, pz);
+                cum[k + 1] = acc;
+                px = Checkpoints[k].X;
+                pz = Checkpoints[k].Z;
+            }
+            Length = acc;
+        }
+
+        // The nav field to checkpoint k, which the view can show as the arrow's target.
+        public NavField FieldAt(int k)
+        {
+            return fields[k];
+        }
+
+        // modes.js cpFrom: the checkpoint at grid point (i, j). A point with a half in i has its road running along x, so it turns a quarter.
+        static TownCheckpoint CheckpointAt(TownLayout layout, double i, double j)
+        {
+            double x = TownLayout.LX(i), z = TownLayout.LX(j);
+            bool alongX = i != Math.Floor(i);
+            return new TownCheckpoint { X = x, Y = layout.GroundAt(x, z).H, Z = z, Yaw = alongX ? Math.PI / 2 : 0 };
+        }
+
+        // modes.js start(): the grid, with the player and the rivals on it (the rivals as tuned as the player's car), the input off until GO,
+        // and the chase camera on the player's car. A checkpoint race puts the player third on the grid, and a clock race puts the player at
+        // the front.
+        public void Start()
+        {
+            double h = Course.StartH;
+            double fx = Math.Sin(h), fz = Math.Cos(h), rx = -fz, rz = fx;
+            double x0 = TownLayout.LX(Course.StartI), z0 = TownLayout.LX(Course.StartJ);
+            double[][] slots = { new[] { 0.0, -2.9 }, new[] { 0.0, 2.9 }, new[] { -9.0, -2.9 }, new[] { -9.0, 2.9 } };
+            Action<Car, int> put = (car, k) =>
+            {
+                double a = slots[k][0], l = slots[k][1];
+                car.Place(x0 + fx * a + rx * l, z0 + fz * a + rz * l, h);
+            };
+            put(player, Kind == RaceKind.Race ? 2 : 0);
+            if (Kind == RaceKind.Clock) player.Place(x0 - fx * 4, z0 - fz * 4, h);
+            Racers.Add(new TownRacer { Car = player, Name = "You", Cp = 0, Done = false, Time = 0, Prog = 0, Me = true });
+            if (Kind == RaceKind.Race)
+            {
+                string[] types = RivalTypes(player.Type);
+                double[] skills = { 0.93, 0.97, 0.9 }, bases = { 0.92, 0.95, 0.9 };
+                int[] grid = { 0, 1, 3 };
+                for (int k = 0; k < types.Length; k++)
+                {
+                    CarSpec spec = Garage.Tuned(types[k], Garage.RivalLevels(Garage.Levels(store, player.Type)));
+                    Car car = game.AddCar(types[k], spec);
+                    put(car, grid[k]);
+                    Racers.Add(new TownRacer
+                    {
+                        Car = car, Driver = new Driver(car, nav, skills[k]), Name = RivalName(types[k]),
+                        Cp = 0, Done = false, Time = 0, Prog = 0, Base = bases[k],
+                    });
+                }
+            }
+            game.SetInputEnabled(false);
+            game.ResetChase(player);
+        }
+
+        // modes.js update(dt): the countdown, and then the race. Each frame: the checkpoints the cars have reached, the finish, the rubber
+        // band on the rivals, the order, and the clock. The results come 2.2 s after the clock runs out, or 2.6 s after the player finishes.
+        public void Update(double dt)
+        {
+            TownRacer me = Racers[0];
+            if (!Started)
+            {
+                Count -= dt;
+                int n = (int)Math.Ceiling(Count);
+                if (n != lastCount && n <= 3 && n >= 1) game.Big(n.ToString(CultureInfo.InvariantCulture), "count");
+                lastCount = n;
+                foreach (TownRacer r in Racers)
+                {
+                    if (r.Driver == null) continue;
+                    r.Car.Throttle = 0;
+                    r.Car.Brake = 0;
+                    r.Car.Steer = 0;
+                }
+                if (Count <= 0)
+                {
+                    Started = true;
+                    game.SetInputEnabled(true);
+                    game.Big("GO!", "go");
+                    foreach (TownRacer r in Racers) Passed(r);
+                }
+                return;
+            }
+            if (!Over) T += dt;
+            foreach (TownRacer r in Racers)
+            {
+                if (r.Done) continue;
+                TownCheckpoint cp = Checkpoints[r.Cp];
+                if (Reached(r.Car, cp))
+                {
+                    r.Cp++;
+                    if (r.Cp >= Checkpoints.Count)
+                    {
+                        r.Done = true;
+                        r.Time = T;
+                        r.Place = ++finished;
+                        if (r.Me) FinishMe();
+                        else if (r.Driver != null) r.Driver.F = null;
+                    }
+                    else
+                    {
+                        Passed(r);
+                        if (r.Me)
+                        {
+                            int left = Checkpoints.Count - r.Cp;
+                            game.Big(left == 1 ? "Last one!" : "Checkpoint " + r.Cp + "/" + Checkpoints.Count, "cp");
+                        }
+                    }
+                }
+                r.Prog = r.Done ? 1e6 - r.Time : Progress(r);
+            }
+            // rubber band the rivals a little, so the races stay close
+            foreach (TownRacer r in Racers)
+            {
+                if (r.Driver == null) continue;
+                if (r.Done)
+                {
+                    r.Car.Throttle = 0;
+                    r.Car.Brake = r.Car.Speed > 0.5 ? 0.6 : 0;
+                    r.Car.Steer = 0;
+                    continue;
+                }
+                double diff = r.Prog - me.Prog;
+                r.Car.TopMul = Mathx.Clamp(r.Base - diff * 0.0011, 0.7, 1.06);
+                Drive(r, dt);
+            }
+            List<TownRacer> order = Ranked(Racers, OrderCompare);
+            for (int k = 0; k < order.Count; k++) order[k].Pos = k + 1;
+            if (Kind == RaceKind.Clock && !Over && Course.Clock - T <= 0)
+            {
+                Over = true;
+                Failed = true;
+                game.Big("Time's up!", "bad");
+                endT = 2.2;
+            }
+            if (Over)
+            {
+                endT -= dt;
+                if (endT <= 0 && !shown)
+                {
+                    shown = true;
+                    game.ShowResults(Results());
+                }
+            }
+        }
+
+        // modes.js finishMe: the player is over the line. The banner gives the place, and the rivals race on to the end.
+        void FinishMe()
+        {
+            TownRacer me = Racers[0];
+            Over = true;
+            endT = 2.6;
+            game.SetInputEnabled(false);
+            bool won = Kind == RaceKind.Clock || me.Place == 1;
+            game.Big(Kind == RaceKind.Race ? PlaceBanner(me.Place) : "Made it!", won ? "go" : "cp");
+            game.Sparkle(me.Car.Pos.X, me.Car.Pos.Y + 2, me.Car.Pos.Z, 24, "#ffd23f");
+        }
+
+        // modes.js results(): the rows of a race, the payout (with the first-win bonus, and the clock's extra for a best time), the best time
+        // so far, and the words for the banner. The best time and the win are kept in the store.
+        public RaceResult Results()
+        {
+            TownRacer me = Racers[0];
+            string key = "best." + Course.Id + "." + (Kind == RaceKind.Race ? "race" : "clock");
+            double? previous = store.GetBest(key);
+            bool isBest = false;
+            if (!Failed && me.Done && (previous == null || me.Time < previous.Value))
+            {
+                store.SetBest(key, me.Time);
+                isBest = true;
+            }
+            List<RaceRow> rows = null;
+            if (Kind == RaceKind.Race)
+            {
+                rows = new List<RaceRow>();
+                List<TownRacer> sorted = Ranked(Racers, RowCompare);
+                for (int k = 0; k < sorted.Count; k++)
+                {
+                    TownRacer r = sorted[k];
+                    rows.Add(new RaceRow { Pos = k + 1, Name = r.Name, Time = r.Done ? (double?)r.Time : null, Me = r.Me });
+                }
+            }
+            // the points for the garage: by the finishing place (or for beating the clock), and a bonus for a first ever win
+            int tier = Course.Tier;
+            bool ok = !Failed && me.Done;
+            int earned = RacePayout.Of(Kind, tier, me.Place > 0 ? me.Place : 4, ok);
+            int bonus = 0;
+            if (Kind == RaceKind.Race && me.Done && me.Place == 1)
+            {
+                string winKey = "win." + Course.Id;
+                if (!store.GetFlag(winKey)) bonus = 1000 * (tier + 1);
+                store.SetFlag(winKey, true);
+            }
+            if (isBest && Kind == RaceKind.Clock) earned += 300;
+            earned += bonus;
+            Garage.Earn(store, earned);
+            return new RaceResult
+            {
+                Earned = earned,
+                Bonus = bonus,
+                Title = Failed ? "Time's up!"
+                    : Kind == RaceKind.Race ? (me.Place == 1 ? "You won!" : "You came " + PlaceWord(me.Place))
+                    : "Beat the clock!",
+                Sub = Course.Name,
+                Time = me.Done ? (double?)me.Time : null,
+                Best = store.GetBest(key),
+                IsBest = isBest,
+                Rows = rows,
+                Left = Kind == RaceKind.Clock && !Failed ? (double?)(Course.Clock - me.Time) : null,
+            };
+        }
+
+        // modes.js cleanup(): the rivals' cars leave the streets.
+        public void Cleanup()
+        {
+            foreach (TownRacer r in Racers)
+            {
+                if (!r.Me) game.RemoveCar(r.Car);
+            }
+        }
+
+        // modes.js passed(r): a rival is pointed at its next checkpoint's field.
+        void Passed(TownRacer r)
+        {
+            if (r.Driver != null) r.Driver.SetField(fields[r.Cp]);
+        }
+
+        // modes.js reached(c, cp): the car is inside the checkpoint's radius, and near its height.
+        static bool Reached(Car c, TownCheckpoint cp)
+        {
+            double dx = c.Pos.X - cp.X, dz = c.Pos.Z - cp.Z;
+            return dx * dx + dz * dz < CheckpointRadius * CheckpointRadius && Math.Abs(c.Pos.Y - cp.Y) < 7;
+        }
+
+        // modes.js progress(r): how far along the course the racer is, from the last checkpoint it passed.
+        double Progress(TownRacer r)
+        {
+            return cum[r.Cp] + (cum[r.Cp + 1] - cum[r.Cp]) - nav.Dist(fields[r.Cp], r.Car.Pos.X, r.Car.Pos.Z);
+        }
+
+        // modes.js drive(r, dt): a rival's driver steers its car, and unsticks it when it is stuck.
+        void Drive(TownRacer r, double dt)
+        {
+            r.Driver.Update(dt, obstacles);
+            if (r.Driver.Hopeless) r.Driver.Unstick();
+        }
+
+        // The order of the race (modes.js update): finished racers by their times, and the rest by how far they have got.
+        static double OrderCompare(TownRacer a, TownRacer b)
+        {
+            return a.Done && b.Done ? a.Time - b.Time : b.Prog - a.Prog;
+        }
+
+        // The order of the results table (modes.js results): the same, with the finished racers first.
+        static double RowCompare(TownRacer a, TownRacer b)
+        {
+            if (a.Done && b.Done) return a.Time - b.Time;
+            if (a.Done) return -1;
+            if (b.Done) return 1;
+            return b.Prog - a.Prog;
+        }
+
+        // JavaScript's sort is stable, and an insertion sort gives the same order for four racers.
+        static List<TownRacer> Ranked(List<TownRacer> racers, Func<TownRacer, TownRacer, double> compare)
+        {
+            var sorted = new List<TownRacer>(racers);
+            for (int i = 1; i < sorted.Count; i++)
+            {
+                TownRacer x = sorted[i];
+                int j = i - 1;
+                while (j >= 0 && compare(sorted[j], x) > 0)
+                {
+                    sorted[j + 1] = sorted[j];
+                    j--;
+                }
+                sorted[j + 1] = x;
+            }
+            return sorted;
+        }
+
+        // PLAYER_CARS in vehicles.js, without the player's own type: the rivals, in that order.
+        static string[] RivalTypes(string playerType)
+        {
+            var rivals = new List<string>();
+            foreach (string type in new[] { "jumper", "zippy", "sundae", "hotdog" })
+            {
+                if (type != playerType) rivals.Add(type);
+            }
+            return rivals.ToArray();
+        }
+
+        // RIVAL_NAMES in modes.js.
+        static string RivalName(string type)
+        {
+            switch (type)
+            {
+                case "jumper": return "Bun Bun";
+                case "zippy": return "Whiskers";
+                case "sundae": return "Sprinkles";
+                case "hotdog": return "Ribbit";
+                default: return type;
+            }
+        }
+
+        // The banner for a finishing place in a checkpoint race.
+        static string PlaceBanner(int place)
+        {
+            switch (place)
+            {
+                case 1: return "1st!";
+                case 2: return "2nd!";
+                case 3: return "3rd!";
+                default: return "4th";
+            }
+        }
+
+        // The place in words, for the results' title.
+        static string PlaceWord(int place)
+        {
+            switch (place)
+            {
+                case 1: return "1st";
+                case 2: return "2nd";
+                case 3: return "3rd";
+                default: return "4th";
+            }
+        }
+    }
+}
