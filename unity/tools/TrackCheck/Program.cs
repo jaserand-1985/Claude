@@ -75,6 +75,12 @@ if (args.Length >= 1 && args[0] == "--town-geometry")
     return TownGeometryCheck.Run(stages, Console.Out);
 }
 
+// --town-ao <out.raw> bakes the town's contact-shadow map (TownAoCheck.cs) for tools/town/compare_ao.mjs. It needs no data files.
+if (args.Length == 2 && args[0] == "--town-ao")
+{
+    return TownAoCheck.Run(args[1], Console.Out);
+}
+
 bool drive = args.Length > 0 && args[0] == "--drive"; // --drive prints the driving trace (DriveTrace.cs) instead of checking
 bool pose = args.Length > 0 && args[0] == "--pose";   // --pose prints the wheel-on-the-road loop clearance (PoseCheck.cs)
 bool mesh = args.Length > 0 && args[0] == "--mesh";   // --mesh builds the road geometry (RoadMesh.cs) and prints its size
