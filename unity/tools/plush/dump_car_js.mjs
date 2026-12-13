@@ -17,7 +17,7 @@ const vendoredThree = join(repo, 'wacky-town-rampage', 'www', 'lib', 'three.modu
 
 const model = process.argv[2] ?? 'jumper';
 const outFile = resolve(process.argv[3] ?? join(tmpdir(), `car_${model}_js.json`));
-const colour = '#3fb8af'; // vehicles.js CARS.jumper.color, the colour CarModels.DefaultColour gives
+// The colour is vehicles.js CARS[model].color, the one CarModels.DefaultColour gives for the same model.
 
 const work = await mkdtemp(join(tmpdir(), 'wt-car-'));
 try {
@@ -30,7 +30,7 @@ try {
   await writeFile(join(work, 'package.json'), '{"type":"module"}\n');
 
   const vehicles = await import(pathToFileURL(join(work, 'vehicles.js')).href);
-  const built = vehicles.buildCarGeometry(model, colour, { tint: true, wheels: false, taxi: false });
+  const built = vehicles.buildCarGeometry(model, vehicles.CARS[model].color, { tint: true, wheels: false, taxi: false });
   const wheel = vehicles.wheelGeometry();
 
   // The colour attribute is 8-bit sRGB with four bytes a vertex; keep the first three (r, g, b).
