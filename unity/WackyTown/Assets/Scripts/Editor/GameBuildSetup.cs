@@ -152,7 +152,8 @@ namespace WackyTown.Tools
             if (changed)
             {
                 settings.ApplyModifiedProperties();
-                AssetDatabase.SaveAssets();
+                // only the graphics settings are written; AssetDatabase.SaveAssets would also write every other unsaved asset in the project
+                AssetDatabase.SaveAssetIfDirty(GraphicsSettings.GetGraphicsSettings());
             }
             return allThere;
         }
