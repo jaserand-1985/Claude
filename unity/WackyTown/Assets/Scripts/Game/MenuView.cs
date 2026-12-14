@@ -108,7 +108,7 @@ namespace WackyTown.Game
             // ---- the title: the logo, three buttons and a line of fun at the foot
             title = UiKit.MakeGroup(top, "Title");
             UiKit.MakeText(title.transform, "Logo", new Vector2(0.5f, 0.5f), new Vector2(0f, 330f), new Vector2(1400f, 170f), 150,
-                           TMPro.TextAlignmentOptions.Center, UiKit.Hex("#e84a5f"));
+                           TMPro.TextAlignmentOptions.Center, UiKit.Hex("#e84a5f")).text = "Wacky Town";
             UiKit.MakeText(title.transform, "Logo second line", new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1400f, 170f), 150,
                            TMPro.TextAlignmentOptions.Center, UiKit.Hex("#f2c14e")).text = "Rampage";
             UiKit.MakeText(title.transform, "Tagline", new Vector2(0.5f, 0.5f), new Vector2(0f, 90f), new Vector2(1200f, 60f), 44,
@@ -136,7 +136,7 @@ namespace WackyTown.Game
             // ---- the garage: the car's page and the upgrades' page, with the car's colours and the buttons to go
             garage = UiKit.MakeGroup(top, "Garage");
             Transform panel = UiKit.MakePanel(garage.transform, "Garage panel", cream, new Vector2(0.5f, 0.5f), Vector2.zero,
-                                              new Vector2(1100f, 980f)).transform;
+                                              new Vector2(1100f, 1000f)).transform;
             carName = UiKit.MakeText(panel, "Car name", new Vector2(0.5f, 0.5f), new Vector2(0f, 400f), new Vector2(1000f, 100f), 88,
                                      TMPro.TextAlignmentOptions.Center, ink);
             carTabButton = UiKit.MakeButton(panel, "Tab car", new Vector2(-170f, 300f), new Vector2(300f, 70f), paper, ink, "Car", 40,
@@ -167,7 +167,7 @@ namespace WackyTown.Game
             for (int k = 0; k < Swatches; k++)
             {
                 int slot = k;
-                swatchButtons[k] = UiKit.MakeButton(carTab.transform, "Colour " + (k + 1), new Vector2(-320f + 160f * k, -360f), new Vector2(110f, 110f),
+                swatchButtons[k] = UiKit.MakeButton(carTab.transform, "Colour " + (k + 1), new Vector2(-320f + 160f * k, -330f), new Vector2(110f, 90f),
                                                     white, ink, "", 10, () => { if (OnColour != null && swatchColours[slot] != null) OnColour(swatchColours[slot]); });
                 swatchPlates[k] = swatchButtons[k].GetComponent<Image>();
                 swatchButtons[k].gameObject.SetActive(false);
@@ -194,12 +194,12 @@ namespace WackyTown.Game
                                                      () => { if (OnBuy != null && upgradeIds[row] != null) OnBuy(upgradeIds[row]); });
                 upgradeButtonText[u] = upgradeButtons[u].GetComponentInChildren<TMPro.TextMeshProUGUI>();
             }
-            carIndexText = UiKit.MakeText(panel, "Car index", new Vector2(0.5f, 0.5f), new Vector2(0f, -420f), new Vector2(300f, 80f), 44,
+            carIndexText = UiKit.MakeText(garage.transform, "Car index", new Vector2(0.5f, 0.5f), new Vector2(0f, -440f), new Vector2(160f, 80f), 44,
                                           TMPro.TextAlignmentOptions.Center, ink);
-            UiKit.MakeButton(panel, "Previous car", new Vector2(-300f, -420f), new Vector2(120f, 100f), paper, ink, "<", 56, () => { if (OnCar != null) OnCar(-1); });
-            UiKit.MakeButton(panel, "Next car", new Vector2(300f, -420f), new Vector2(120f, 100f), paper, ink, ">", 56, () => { if (OnCar != null) OnCar(1); });
-            UiKit.MakeButton(garage.transform, "Garage back", new Vector2(-260f, -600f), new Vector2(300f, 110f), cream, ink, "Back", 48, Back);
-            UiKit.MakeButton(garage.transform, "Let's go", new Vector2(260f, -600f), new Vector2(380f, 110f), UiKit.Hex("#e84a5f"), white, "Let's go!", 56,
+            UiKit.MakeButton(panel, "Previous car", new Vector2(-440f, -330f), new Vector2(120f, 100f), paper, ink, "<", 56, () => { if (OnCar != null) OnCar(-1); });
+            UiKit.MakeButton(panel, "Next car", new Vector2(440f, -330f), new Vector2(120f, 100f), paper, ink, ">", 56, () => { if (OnCar != null) OnCar(1); });
+            UiKit.MakeButton(garage.transform, "Garage back", new Vector2(-260f, -440f), new Vector2(300f, 100f), cream, ink, "Back", 48, Back);
+            UiKit.MakeButton(garage.transform, "Let's go", new Vector2(260f, -440f), new Vector2(380f, 100f), UiKit.Hex("#e84a5f"), white, "Let's go!", 56,
                              () => { if (OnLaunch != null) OnLaunch(); });
 
             // ---- the pause menu over the game
