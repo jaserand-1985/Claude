@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using UnityEngine;
 using WackyTown.Driving;
 using WackyTown.Tracks;
@@ -36,6 +37,14 @@ namespace WackyTown.Game
         double time;                 // seconds since the front end began: the garage's car sways with it
         Screen settingsFrom = Screen.Title; // the screen the settings were opened from: the title, or the pause menu (Done goes back to it)
 
+        // The screenshot tour: with -shots <folder> on the command line, the game shows each menu in turn, and a drive and its pause menu,
+        // saves a picture of each in the folder, and quits. It is for checking the look in a real build at any window size.
+        string shotFolder;
+        (double wait, Action act)[] tour;
+        int tourStep = -1;
+        double tourWait;
+        bool tourStuntTab;
+
         public Screen Current { get; private set; }
 
         public FrontEnd(TownView view, IGameStore store)
@@ -63,6 +72,7 @@ namespace WackyTown.Game
             menu.OnQuit = ToTitle;
             menu.OnSettings = ShowSettings;
             menu.OnSetting = PickSetting;
+            StartTourIfAsked();
         }
 
         // The game opens on the title screen.
@@ -75,6 +85,9 @@ namespace WackyTown.Game
         public void Frame(float dt)
         {
             time += dt;
+            if (tourStep >= 0) Tour(Time.unscaledDeltaTime);
+            // F12 saves a picture of the screen in Pictures\Wacky Town
+            if (DriveInput.PressedThisFrame(KeyCode.F12)) SaveShot(PicturesFolder(), "Wacky Town " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture));
             // ui.js: F goes full screen and back on every screen (the browser's full screen; here the window's, since a desktop build has no page).
             // UnityEngine.Screen, as Screen here is the front end's own enum.
             if (DriveInput.PressedThisFrame(KeyCode.F)) UnityEngine.Screen.fullScreen = !UnityEngine.Screen.fullScreen;
@@ -98,7 +111,8 @@ namespace WackyTown.Game
                     if (settingsFrom == Screen.Title) OrbitTitle(dt); // the title's camera goes on behind the settings
                     break;
                 case Screen.Garage:
-                    Orbit(GameToUnity(GarageX, 1.0, GarageZ), 8.2, 2.2, 0.22, dt);
+                    // a little closer than main.js's 8.2 m, as the car now has half the screen to itself
+                    Orbit(GameToUnity(GarageX, 1.0, GarageZ), 6.8, 2.0, 0.22, dt, GarageCarAcross());
                     view.DrawPreview(car, ColourOf(car), GarageX, GarageZ, -Math.PI / 2 + 0.5 + Math.Sin(time * 0.6) * 0.04);
                     break;
                 case Screen.Results:
@@ -427,7 +441,8 @@ namespace WackyTown.Game
         }
 
         // main.js's OrbitCam: the camera circles a point at a radius and a height, turning at a speed. The angle is kept between screens.
-        void Orbit(Vector3 target, double radius, double height, double speed, float dt)
+        // With across, the camera then turns so the point sits that far across the screen (-1 the left edge, 0 the middle, 1 the right).
+        void Orbit(Vector3 target, double radius, double height, double speed, float dt, float across = 0f)
         {
             orbitAngle += dt * speed;
             view.SetMenuFocus(target);
@@ -436,6 +451,88 @@ namespace WackyTown.Game
             // the game's z is Unity's turned round, so a circle in the game's frame is a circle with its z sign flipped here
             cam.transform.position = target + new Vector3((float)(Math.Sin(orbitAngle) * radius), (float)height, (float)(-Math.Cos(orbitAngle) * radius));
             cam.transform.LookAt(target);
+            if (across != 0f)
+            {
+                float tanHalfWidth = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * cam.aspect;
+                cam.transform.Rotate(0f, Mathf.Atan(-across * tanHalfWidth) * Mathf.Rad2Deg, 0f, Space.World);
+            }
+        }
+
+        // Where the garage's car sits across the screen: under the middle of the garage's left column. The menus' canvas always shows the
+        // whole 1920 by 1080 reference screen and adds width on a wider screen, so the column's share of the width shrinks as the screen widens.
+        float GarageCarAcross()
+        {
+            Camera cam = view.MainCamera;
+            float aspect = cam != null && cam.aspect > 0f ? cam.aspect : 16f / 9f;
+            return MenuView.GarageCarX / Mathf.Max(960f, 540f * aspect);
+        }
+
+        // ---- pictures of the screen
+
+        // F12's folder: Pictures\Wacky Town, or the game's own folder where there is no Pictures (a phone)
+        static string PicturesFolder()
+        {
+            string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            return string.IsNullOrEmpty(pictures) ? Path.Combine(Application.persistentDataPath, "Screenshots") : Path.Combine(pictures, "Wacky Town");
+        }
+
+        // Saves a picture of the screen, menus and all, as it is at the end of this frame.
+        static void SaveShot(string folder, string name)
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, name + ".png");
+                ScreenCapture.CaptureScreenshot(path);
+                Debug.Log("Wacky Town: saved a picture of the screen to " + path);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Wacky Town: could not save a picture of the screen: " + e.Message);
+            }
+        }
+
+        // The tour (-shots <folder>): each step waits, then acts. A picture is taken on a step of its own, a frame or more before the next
+        // screen is put up, as a picture is taken at the end of its frame.
+        void StartTourIfAsked()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == "-shots") shotFolder = args[i + 1];
+            if (shotFolder == null) return;
+            tour = new (double, Action)[]
+            {
+                (4.0, () => SaveShot(shotFolder, "01-title")),
+                (0.3, () => PickMode("race")),
+                (1.6, () => SaveShot(shotFolder, "02-courses-town")),
+                (0.3, () => { tourStuntTab = stuntTab; ShowCourseTab(true); }),
+                (1.2, () => SaveShot(shotFolder, "03-courses-stunt-park")),
+                (0.3, () => { ShowCourseTab(tourStuntTab); ToTitle(); PickMode("joyride"); }),
+                (2.5, () => SaveShot(shotFolder, "04-garage-car")),
+                (0.3, () => ShowTab(true)),
+                (1.2, () => SaveShot(shotFolder, "05-garage-upgrades")),
+                (0.3, () => { ShowTab(false); ToTitle(); ShowSettings(); }),
+                (1.2, () => SaveShot(shotFolder, "06-settings")),
+                (0.3, () => { CloseSettings(); PickMode("joyride"); Launch(); }),
+                (7.0, () => SaveShot(shotFolder, "07-driving")),
+                (0.3, () => Pause()),
+                (1.2, () => SaveShot(shotFolder, "08-pause")),
+                (1.5, () => { Debug.Log("Wacky Town: the screenshot tour is done."); Application.Quit(); }),
+            };
+            tourStep = 0;
+            tourWait = tour[0].wait;
+            Debug.Log("Wacky Town: the screenshot tour has begun; its pictures go to " + shotFolder);
+        }
+
+        void Tour(float dt)
+        {
+            tourWait -= dt;
+            if (tourWait > 0) return;
+            Action act = tour[tourStep].act;
+            tourStep++;
+            if (tourStep < tour.Length) tourWait = tour[tourStep].wait;
+            else tourStep = -1;
+            act();
         }
 
         static Vector3 GameToUnity(double x, double y, double z)

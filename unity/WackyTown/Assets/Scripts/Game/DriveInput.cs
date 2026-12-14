@@ -91,8 +91,8 @@ namespace WackyTown.Game
 #endif
         }
 
-        // A key pressed this frame, for the keys the front end reads: F (full screen) and R (unstick the car). It reads them with the old
-        // Input Manager or the new Input System, whichever the project has switched on.
+        // A key pressed this frame, for the keys the front end reads: F (full screen), R (unstick the car), P and Escape (pause) and F12
+        // (a picture of the screen). It reads them with the old Input Manager or the new Input System, whichever the project has switched on.
         public static bool PressedThisFrame(KeyCode key)
         {
 #if ENABLE_INPUT_SYSTEM
@@ -104,6 +104,7 @@ namespace WackyTown.Game
                 case KeyCode.R: return kb.rKey.wasPressedThisFrame;
                 case KeyCode.P: return kb.pKey.wasPressedThisFrame;
                 case KeyCode.Escape: return kb.escapeKey.wasPressedThisFrame;
+                case KeyCode.F12: return kb.f12Key.wasPressedThisFrame;
                 default: return false;
             }
 #else

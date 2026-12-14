@@ -63,6 +63,12 @@ Run **Wacky Town > Set up the game build** once (`Scripts/Editor/GameBuildSetup.
 
 A player build stops with an error if the shaders are not in Always Included Shaders (the cars and the sky would draw pink), and warns if it does not start on the Game scene (`GameBuildCheck`).
 
+The setup also makes the menus' fonts (**Wacky Town > Make the menu fonts**, `Scripts/Editor/MenuFontSetup.cs`): TextMesh Pro font assets from the web game's Luckiest Guy and Fredoka, in `Assets/Resources/Fonts` with their licences, and a headline material with an ink outline and a soft shadow. Without them the menus use TextMesh Pro's default font, and a build warns.
+
+The menus are felt cards and buttons drawn in code (`UiKit`, `FeltShapes`, `MenuMotion`, `PlushButtonFeel`): rounded plates with stitched edges and soft shadows, drawn icons, and pieces that bounce in when a screen shows. They are laid out on a 1920 by 1080 screen that is always shown whole, with extra room on wider or taller screens, inside a phone's safe area.
+
+Pictures of the game: **F12** saves one to `Pictures\Wacky Town`. Started with `-shots <folder>` (for example `WackyTown.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -shots C:\Shots`), the game shows the title, both course lists, both garage pages, the settings, a drive and its pause menu in turn, saves a picture of each in the folder, and quits.
+
 ## Known limits
 
 - `TrackLibrary` reads StreamingAssets from the disk in the editor and on Windows, and through `UnityWebRequest` on Android, where the files sit inside the APK. WebGL cannot wait for the files on the main thread, so it needs the tracks loaded before the scene starts, which is not written yet. No Android or WebGL build has been made.

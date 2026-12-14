@@ -15,7 +15,8 @@ namespace WackyTown.Tools
     //  1. makes Assets/Scenes/Game.unity, the startup scene, if it is not there: a camera (with the chase camera), the sun, the day's
     //     fog and ambient, and the Town (TownView with its menus on), which opens on the title menu. An existing Game scene is left as it is.
     //  2. puts the Game scene first in File > Build Profiles' scene list, switched on; any other scene stays in the list, switched off.
-    //  3. adds the shaders the game finds by name (Shader.Find) to Always Included Shaders, so a build keeps them and all their variants.
+    //  3. makes the menus' font assets (MenuFontSetup), if they are not there.
+    //  4. adds the shaders the game finds by name (Shader.Find) to Always Included Shaders, so a build keeps them and all their variants.
     // The scene that is open is not touched, saved or closed: the Game scene is made beside it and closed again once it is saved. An
     // untitled scene has to be saved or closed first, as Unity cannot make a scene beside one. Running it again changes nothing.
     public static class GameBuildSetup
@@ -46,6 +47,7 @@ namespace WackyTown.Tools
                 Debug.Log("Game build setup: " + GameScenePath + " is already there, so it is left as it is.");
             }
             PutGameSceneFirst();
+            MenuFontSetup.Make();
             bool shaders = IncludeShaders();
             Debug.Log("Game build setup: done" + (shaders ? "." : ", but a shader is missing (see the error above).") +
                       " Open " + GameScenePath + " and press Play.");
@@ -225,6 +227,8 @@ namespace WackyTown.Tools
             if (!GameBuildSetup.ShadersIncluded())
                 throw new BuildFailedException("Wacky Town: the game's shaders are not in Always Included Shaders, so the cars and the sky " +
                                                "would draw pink. Run Wacky Town > Set up the game build, then build again.");
+            if (!MenuFontSetup.Made())
+                Debug.LogWarning("Wacky Town: the menu fonts are not made, so the menus use the default font. Run Wacky Town > Make the menu fonts.");
             foreach (EditorBuildSettingsScene s in EditorBuildSettings.scenes)
             {
                 if (!s.enabled) continue;
