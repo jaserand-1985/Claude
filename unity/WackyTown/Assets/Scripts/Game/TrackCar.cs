@@ -8,7 +8,7 @@ using WackyTown.Tracks;
 namespace WackyTown.Game
 {
     // Drives one car round one stunt track. The physics is the same as the three.js game's (Car.Step with a TrackRider),
-    // run at a fixed 1/60 s step, and the car is drawn with its wheels on the road (CarPose.Chord). The jumper is drawn
+    // run at a fixed 1/60 s step, and the car is drawn where the ride has it, with its wheels on the road (Place). The jumper is drawn
     // from the game's plush geometry (CarModels); the other types keep a placeholder box until they are ported.
     // Arrow keys or WASD drive; Space or Shift is the handbrake; Q or N is the car's special.
     public sealed class TrackCar : MonoBehaviour
@@ -151,14 +151,25 @@ namespace WackyTown.Game
             if (Vehicle != null) Place();
         }
 
-        // Draws the car on its wheels: the origin between the two wheel contacts, the nose along the chord between them,
-        // and the up square to that chord. The game's frame is mirrored into Unity's by TrackView.ToUnity.
+        // Draws the car where the ride has it, as vehicles.js sync() does: at the car's position, facing its nose with its up (the
+        // rider's Nose and Up). So it moves across the road with the steering, turns with its yaw, flies off a fast crest, and tumbles
+        // when it goes over the edge. On the road the body is also moved along its up by as much as the road rises into the wheels on
+        // a bend (ChordLift), so the wheels sit on the road. The game's frame is mirrored into Unity's by TrackView.ToUnity.
         void Place()
         {
-            CarPose pose = CarPose.Chord(Path, Rider.S, HalfBase);
-            Vector3 origin = TrackView.ToUnity(pose.Origin.X, pose.Origin.Y, pose.Origin.Z);
-            Vector3 forward = TrackView.ToUnity(pose.Forward.X, pose.Forward.Y, pose.Forward.Z);
-            Vector3 up = TrackView.ToUnity(pose.Up.X, pose.Up.Y, pose.Up.Z);
+            Car c = Vehicle;
+            double[] f = Rider.Nose, n = Rider.Up;
+            double x = c.Pos.X, y = c.Pos.Y, z = c.Pos.Z;
+            if (Rider.Grounded && !Rider.Off)
+            {
+                double lift = ChordLift(Rider.S);
+                x += n[0] * lift;
+                y += n[1] * lift;
+                z += n[2] * lift;
+            }
+            Vector3 origin = TrackView.ToUnity(x, y, z);
+            Vector3 forward = TrackView.ToUnity(f[0], f[1], f[2]);
+            Vector3 up = TrackView.ToUnity(n[0], n[1], n[2]);
             transform.SetPositionAndRotation(origin, Quaternion.LookRotation(forward, up));
             PoseBody();
 
@@ -171,6 +182,16 @@ namespace WackyTown.Game
                 float turn = wheelFront[i] ? (float)(-Vehicle.SteerVis * Mathf.Rad2Deg) : 0f;
                 wheels[i].localRotation = Quaternion.Euler(roll, turn, 0f);
             }
+        }
+
+        // How far the road rises into the wheels at s: the midpoint of the two wheel contacts half a wheelbase either side
+        // (CarPose.Chord) above the road's plane at s, along its up. Nought on a straight road; about 14 cm inside the loom loop,
+        // where the three.js game lets the road rise into the wheels. Negative over a crest, where the wheels come down onto it.
+        double ChordLift(double s)
+        {
+            CarPose pose = CarPose.Chord(Path, s, HalfBase);
+            FrameInfo mid = TrackBuilder.FrameAt(Path, s);
+            return (pose.Origin.X - mid.X) * mid.Nx + (pose.Origin.Y - mid.Y) * mid.Ny + (pose.Origin.Z - mid.Z) * mid.Nz;
         }
 
         // The body's springs, drawn as vehicles.js sync() draws them: the body tilts with the pitch and roll, squashes and drops
