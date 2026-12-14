@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -113,7 +115,8 @@ namespace WackyTown.Tools
             return true;
         }
 
-        // The Game scene first and switched on; the other scenes keep their places after it, switched off.
+        // The Game scene first and switched on; the other scenes keep their places after it, switched off. Then the list is written to
+        // disk, so it outlasts this Editor session.
         static void PutGameSceneFirst()
         {
             EditorBuildSettingsScene[] current = EditorBuildSettings.scenes;
@@ -123,7 +126,39 @@ namespace WackyTown.Tools
                 if (s.path == GameScenePath) continue;
                 scenes.Add(new EditorBuildSettingsScene(s.path, false));
             }
-            EditorBuildSettings.scenes = scenes.ToArray();
+            if (!SameList(current, scenes)) EditorBuildSettings.scenes = scenes.ToArray();
+            SaveSceneList();
+        }
+
+        static bool SameList(EditorBuildSettingsScene[] a, System.Collections.Generic.List<EditorBuildSettingsScene> b)
+        {
+            if (a.Length != b.Count) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i].path != b[i].path || a[i].enabled != b[i].enabled) return false;
+            return true;
+        }
+
+        public const string SceneListPath = "ProjectSettings/EditorBuildSettings.asset";
+
+        // Writes only the scene list's settings file. AssetDatabase.SaveAssets would also write every other unsaved asset in the project.
+        // The file is then read back, and the log says whether it starts on the Game scene.
+        static void SaveSceneList()
+        {
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(SceneListPath))
+                if (o != null) AssetDatabase.SaveAssetIfDirty(o);
+            if (SceneListSavedWithGameFirst())
+                Debug.Log("Game build setup: the scene list is saved to " + SceneListPath + ", with the Game scene first.");
+            else
+                Debug.LogWarning("Game build setup: the scene list starts on the Game scene in this Editor session, but " + SceneListPath +
+                                 " on disk does not yet. File > Save Project writes it, along with any other unsaved changes.");
+        }
+
+        // True if the scene list on disk has the Game scene first and switched on.
+        public static bool SceneListSavedWithGameFirst()
+        {
+            if (!File.Exists(SceneListPath)) return false;
+            string text = File.ReadAllText(SceneListPath);
+            return Regex.IsMatch(text, @"m_Scenes:\s*-\s*enabled:\s*1\s+path:\s*" + Regex.Escape(GameScenePath) + @"\s");
         }
 
         // Adds the game's shaders to Graphics settings' Always Included Shaders, where they are not there yet. False if one is missing
