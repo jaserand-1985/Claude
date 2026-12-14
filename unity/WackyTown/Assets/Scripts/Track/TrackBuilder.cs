@@ -64,10 +64,11 @@ namespace WackyTown.Tracks
         const double Ramp = 0.22;     // turns ease in and out over this share of their length
         // The web game's gravity (GRAV in trackride.js, 15 m/s^2). The stunt tracks' gap speeds (a G piece's v) were set for it.
         public const double DesignGravity = 15.0;
-        // The gravity the port's stunt tracks drive with: real gravity, chosen over the web game's 15 so that a hump throws the car at
-        // lower speeds (about 0.81 times the web game's). A track built with any gravity keeps the web game's shape: each gap's speed
-        // is scaled by sqrt(g / DesignGravity), which leaves its arc (g / v^2) as it was. The parity checks build with 15.
-        public const double DefaultGravity = 9.81;
+        // The gravity the port's stunt tracks drive with: between real gravity (9.81) and the web game's 15, so that a hump throws the car
+        // at lower speeds than the web game's and its flight is shorter than at 9.81 (it felt floaty there). A track built with any gravity
+        // keeps the web game's shape: each gap's speed is scaled by sqrt(g / DesignGravity), which leaves its arc (g / v^2) as it was.
+        // The parity checks build with 15.
+        public const double DefaultGravity = 12.0;
 
         static double SStep(double x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
         static double SStepD(double x) => (x <= 0 || x >= 1) ? 0 : 6 * x * (1 - x);
