@@ -15,14 +15,23 @@ namespace WackyTown.Game
 
         // The mesh for a sewn chunk, named for the chunk. A chunk with nothing in it has no mesh, as in town.js, so this gives null.
         // The town is in the game's frame, so z is mirrored into Unity's as TrackView.ToUnity mirrors the road (see PlushMesh.MirrorZ).
+        // The three runs do not overlap: LOD0 is [0, S0), LOD1 is [S0, End), and the shadow casters are a copy of their indices after
+        // the end, [End, End + S1 - S0). Unity warns about overlapping runs, so the copy is what lets the shadow run share the vertices.
         public static Mesh Build(TownSewn sewn, string name)
         {
             if (sewn.End == 0) return null;
-            Mesh mesh = PlushCar.ToMesh(PlushMesh.From(sewn.All).MirrorZ(false), name);
+            PlushMesh m = PlushMesh.From(sewn.All).MirrorZ(false);
+            int casters = sewn.S1 - sewn.S0;
+            var indices = new int[sewn.End + casters];
+            System.Array.Copy(m.Idx, 0, indices, 0, sewn.End);
+            System.Array.Copy(m.Idx, sewn.S0, indices, sewn.End, casters);
+            m.Idx = indices;
+
+            Mesh mesh = PlushCar.ToMesh(m, name);
             mesh.subMeshCount = 3;
             mesh.SetSubMesh(Lod0, new SubMeshDescriptor(0, sewn.S0));
             mesh.SetSubMesh(Lod1, new SubMeshDescriptor(sewn.S0, sewn.End - sewn.S0));
-            mesh.SetSubMesh(Shadow, new SubMeshDescriptor(sewn.S0, sewn.S1 - sewn.S0));
+            mesh.SetSubMesh(Shadow, new SubMeshDescriptor(sewn.End, casters));
             return mesh;
         }
     }

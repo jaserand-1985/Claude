@@ -74,16 +74,17 @@ namespace WackyTown.Tests
             }
 
             Assert.AreEqual(3, mesh.subMeshCount, where + " submeshes");
-            CheckRun(where, mesh, TownChunkMesh.Lod0, m.Idx, 0, sewn.S0);
-            CheckRun(where, mesh, TownChunkMesh.Lod1, m.Idx, sewn.S0, sewn.End);
-            CheckRun(where, mesh, TownChunkMesh.Shadow, m.Idx, sewn.S0, sewn.S1);
+            // the three runs are disjoint: LOD0 [0, S0), LOD1 [S0, End) and the shadow casters' copy [End, End + S1 - S0)
+            CheckRun(where, mesh, TownChunkMesh.Lod0, m.Idx, 0, sewn.S0, 0);
+            CheckRun(where, mesh, TownChunkMesh.Lod1, m.Idx, sewn.S0, sewn.End, sewn.S0);
+            CheckRun(where, mesh, TownChunkMesh.Shadow, m.Idx, sewn.S0, sewn.S1, sewn.End);
         }
 
-        // The submesh's range is the one given, and its indices are the same as the sewn triangles' indices in that range.
-        static void CheckRun(string where, Mesh mesh, int submesh, int[] idx, int from, int to)
+        // The submesh starts at the given index in the mesh, and its indices are the same as the sewn triangles' indices in [from, to).
+        static void CheckRun(string where, Mesh mesh, int submesh, int[] idx, int from, int to, int start)
         {
             SubMeshDescriptor d = mesh.GetSubMesh(submesh);
-            Assert.AreEqual(from, d.indexStart, where + " submesh " + submesh + " start");
+            Assert.AreEqual(start, d.indexStart, where + " submesh " + submesh + " start");
             Assert.AreEqual(to - from, d.indexCount, where + " submesh " + submesh + " count");
             int[] got = mesh.GetIndices(submesh);
             Assert.AreEqual(to - from, got.Length, where + " submesh " + submesh + " index count");
