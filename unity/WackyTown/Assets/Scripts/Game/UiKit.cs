@@ -363,10 +363,11 @@ namespace WackyTown.Game
             RectTransform rect = (RectTransform)go.transform;
             rect.anchorMin = new Vector2(0f, below ? 0f : 1f);
             rect.anchorMax = new Vector2(1f, below ? 0f : 1f);
-            rect.pivot = new Vector2(0.5f, below ? 0f : 1f);
-            rect.anchoredPosition = Vector2.zero;
+            // pivoted on its middle, so that turning the top one over (full at the top) keeps it where it is
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(0f, below ? height * 0.5f : -height * 0.5f);
             rect.sizeDelta = new Vector2(0f, height);
-            if (!below) rect.localScale = new Vector3(1f, -1f, 1f); // the fade turned over, full at the top
+            if (!below) rect.localScale = new Vector3(1f, -1f, 1f);
             Image image = go.AddComponent<Image>();
             image.sprite = FadeSprite;
             image.type = Image.Type.Simple;
