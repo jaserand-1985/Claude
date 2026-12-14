@@ -10,7 +10,7 @@ namespace WackyTown.Game
     // the special, which counts once per press (input.js's 'ability' action). A gamepad steers with its left stick and drives with A and B,
     // and with its triggers too when the new Input System is on (the old Input Manager has no triggers). Works with the new Input System
     // and with the old Input Manager, whichever the project has switched on.
-    public static class DriveInput
+    public static partial class DriveInput
     {
         // What the player last drove with, so the prompts can name their own controls: the special is Q on the keyboard, the left bumper
         // on a gamepad, and its own button on a touch screen.

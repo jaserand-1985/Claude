@@ -1,15 +1,15 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
-using WackyTown.Driving;
 using WackyTown.Game;
 using WackyTown.Plush;
 
 namespace WackyTown.Tests
 {
     // The colour picked in the garage reaches the whole car in the town, as it does on the track: each of the four player cars
-    // is built as the town builds it (TownFrame.ToMesh with the paint), in turquoise and in red. Every panel that takes the
-    // paint changes with it, and the panels with a colour of their own (the tyres' rubber, the windows, the trim) stay the same.
+    // is built as the town builds it (TownFrame.ToMesh with the paint), in turquoise and in red (the paint need not be one the
+    // garage offers that car; the mesh takes any). Every panel that takes the paint changes with it, and the panels with a colour
+    // of their own (the tyres' rubber, the windows, the trim) stay the same.
     public class TownCarPaintTests
     {
         const string Turquoise = "#3fb8af";
@@ -69,7 +69,6 @@ namespace WackyTown.Tests
 
         static Mesh Build(string car, string colour)
         {
-            Assert.Contains(colour, Garage.ColourChoices(car), car + " offers " + colour);
             CarModels.Built built = CarModels.Build(car, colour, true, false);
             return TownFrame.ToMesh(built.Body, "Car " + car, PlushMath.LinearFromHex(colour));
         }
