@@ -115,7 +115,7 @@ namespace WackyTown.Game
                     // there when the car changes; the height keeps the same downward look
                     double want = GarageRadius(car);
                     garageRadius = garageRadius <= 0 ? want : garageRadius + (want - garageRadius) * (1 - Math.Exp(-6 * dt));
-                    Orbit(GameToUnity(GarageX, 1.0, GarageZ), garageRadius, garageRadius * (2.0 / 6.8), 0.22, dt, GarageCarAcross());
+                    Orbit(GameToUnity(GarageX, GarageLook, GarageZ), garageRadius, garageRadius * (2.0 / 6.8), 0.22, dt, GarageCarAcross());
                     view.DrawPreview(car, ColourOf(car), GarageX, GarageZ, -Math.PI / 2 + 0.5 + Math.Sin(time * 0.6) * 0.04);
                     break;
                 case Screen.Results:
@@ -466,14 +466,18 @@ namespace WackyTown.Game
         double garageRadius;   // the garage camera's distance from the car, eased towards GarageRadius
 
         // How far the garage's camera stands from the car: the car's footprint across its diagonal, seen from any side, fits in the 640 or so
-        // reference pixels between the arrows (at the 60 degree view, about 1.5 m of distance for each metre of car), and never closer than
-        // 7.4 m. The Puddle Jumper and the Zippy are at 7.4 m, the Hot Dog about 7.9 m and the Sundae about 8.9 m.
+        // reference pixels between the arrows with room to spare (at the 60 degree view, 1.65 m of distance for each metre of car), and never
+        // closer than 7.6 m. The Puddle Jumper is at about 7.8 m, the Zippy 8.1 m, the Hot Dog 8.6 m and the Sundae 9.7 m.
         public static double GarageRadius(string car)
         {
             CarSpec spec = CarSpec.Stock(car);
             double across = Math.Sqrt(spec.Length * spec.Length + spec.Width * spec.Width);
-            return Math.Max(7.4, 1.5 * across);
+            return Math.Max(7.6, 1.65 * across);
         }
+
+        // The height the garage's camera looks at, a little under the car's middle, so the car sits higher on the screen, clear of the
+        // colour swatches under it.
+        const double GarageLook = 0.8;
 
         // Where the garage's car sits across the screen: under the middle of the garage's left column. The menus' canvas always shows the
         // whole 1920 by 1080 reference screen and adds width on a wider screen, so the column's share of the width shrinks as the screen widens.

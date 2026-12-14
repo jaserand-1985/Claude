@@ -404,8 +404,8 @@ namespace WackyTown.Game
             sizing.preferredHeight = CardHeight;
             TMPro.TextMeshProUGUI text = card.GetComponentInChildren<TMPro.TextMeshProUGUI>();
             text.alignment = TMPro.TextAlignmentOptions.Left;
-            text.rectTransform.anchoredPosition = new Vector2(75f, 0f);
-            text.rectTransform.sizeDelta = new Vector2(770f, CardHeight - 24f);
+            text.rectTransform.anchoredPosition = new Vector2(60f, 0f);
+            text.rectTransform.sizeDelta = new Vector2(740f, CardHeight - 24f);   // 25 pixels clear of the card's right edge
             Image badge = UiKit.MakePanel(card.transform, "Number", red, Middle, new Vector2(-400f, 0f), new Vector2(112f, 112f));
             UiKit.Round(badge, 56f);
             UiKit.Headline(UiKit.MakeText(badge.transform, "Number text", Middle, new Vector2(0f, 3f), new Vector2(100f, 90f), 58,
