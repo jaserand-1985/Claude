@@ -1,0 +1,23 @@
+{
+  "name": "Wacky Town Rampage",
+  "short_name": "Wacky Town",
+  "description": "A plush open-town driving game: joyride, checkpoint races and beat the clock in Fluffington.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#7fc8f0",
+  "theme_color": "#7fc8f0",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

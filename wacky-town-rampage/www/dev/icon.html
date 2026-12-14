@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8"><title>icon render</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block}</style>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<script type="importmap">{"imports":{"three":"../lib/three.module.min.js","three/addons/":"../lib/addons/"}}</script>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+// Renders one plush car on a transparent background, for the app icon and splash screen.
+// ?car=jumper&size=1024&yaw=-0.7&cam=5.6,3.4,7.4&look=0,1.05,0&fov=30
+import * as THREE from 'three';
+import { makeFabricTexture, makeSignAtlas, createPlushMaterial, PLUSH_UNIFORMS } from '../js/fabric.js';
+import { Car, CARS } from '../js/vehicles.js';
+const q = new URLSearchParams(location.search);
+const S = +(q.get('size') || 1024);
+const canvas = document.getElementById('c');
+const r = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+r.setPixelRatio(1); r.setSize(S, S);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.05;
+r.setClearColor(0x000000, 0);
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+PLUSH_UNIFORMS.uFabTex.value = makeFabricTexture(r);
+PLUSH_UNIFORMS.uSignTex.value = makeSignAtlas();
+const mats = { plain: createPlushMaterial(), tint: createPlushMaterial({ tint: true }) };
+const scene = new THREE.Scene();
+// soft studio sky for image-based light
+const envScene = new THREE.Scene();
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 p; void main(){ float h = p.y; vec3 c = mix(vec3(0.95,0.9,0.82), vec3(0.55,0.75,0.95), smoothstep(0.0, 0.8, h)); c = mix(c, vec3(0.75,0.7,0.6), smoothstep(0.0,-0.4,h)); gl_FragColor = vec4(c, 1.0); }' })));
+const pm = new THREE.PMREMGenerator(r);
+scene.environment = pm.fromScene(envScene, 0.04).texture; scene.environmentIntensity = 0.9;
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(4, 9, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = sc.bottom = -6; sc.right = sc.top = 6; sc.near = 1; sc.far = 30; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+scene.add(sun, new THREE.HemisphereLight(0xdfeeff, 0xb0a080, 0.6));
+const fakeTown = { groundAt: (x, z, out = {}) => { out.h = 0; out.type = 'road'; return out; }, solid: { query: () => [] } };
+const type = q.get('car') || 'jumper';
+const car = new Car(type, fakeTown, mats, q.get('color') || CARS[type].color);
+car.place(0, 0, +(q.get('yaw') || -0.7));
+car.steerVis = +(q.get('steer') || 0.25); car.spin = 0.4;
+car.sync(0);
+for (const w of car.wheels) w.rotation.set(car.spin, w.userData.front ? car.steerVis : 0, 0, 'YXZ');
+scene.add(car.group);
+// a shadow catcher so the car sits on something
+const sh = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.28 }));
+sh.rotation.x = -Math.PI / 2; sh.receiveShadow = true; if (q.get('shadow') === '1') scene.add(sh);
+const blob = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 10, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); return t; })() }));
+blob.rotation.x = -Math.PI / 2; blob.position.y = 0.01; blob.scale.set(car.W * 1.5, car.L * 0.75, 1); blob.rotation.z = -car.heading; scene.add(blob);
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 30), 1, 0.1, 100);
+cam.position.set(...(q.get('cam') || '5.6,3.4,7.4').split(',').map(Number));
+cam.lookAt(new THREE.Vector3(...(q.get('look') || '0,1.05,0').split(',').map(Number)));
+PLUSH_UNIFORMS.uTime.value = 3;
+r.render(scene, cam);
+window.__ready = true;
+</script></body></html>

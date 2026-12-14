@@ -1,0 +1,9 @@
+{
+  "appId": "com.wackytown.rampage",
+  "appName": "Wacky Town Rampage",
+  "webDir": "www",
+  "backgroundColor": "#7fc8f0",
+  "android": {
+    "backgroundColor": "#7fc8f0"
+  }
+}

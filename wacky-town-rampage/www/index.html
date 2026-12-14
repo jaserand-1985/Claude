@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7fc8f0">
+<title>Wacky Town Rampage</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- loading -->
+<div id="loading" class="screen show felt-sky">
+  <div class="logo"><span class="l1">Wacky Town</span><span class="l2">Rampage</span></div>
+  <div class="bar stitch"><div id="loadFill"></div></div>
+  <div id="loadMsg">Threading needles...</div>
+</div>
+
+<!-- title -->
+<div id="title" class="screen">
+  <button id="bFull" class="mini stitch fsBtn" aria-label="Full screen" hidden><svg class="fs-in" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><svg class="fs-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></svg></button>
+  <div class="titleWrap">
+    <div class="logo big"><span class="l1">Wacky Town</span><span class="l2">Rampage</span><span class="tag">Welcome to Fluffington!</span></div>
+    <div class="menu">
+      <button class="btn red stitch" data-go="joyride">Joyride<small>Free roam, chaos and golden buttons</small></button>
+      <button class="btn blue stitch" data-go="race">Checkpoint Race<small>You against three rivals</small></button>
+      <button class="btn yellow stitch" data-go="clock">Beat the Clock<small>Every checkpoint before time runs out</small></button>
+      <button class="btn green stitch slim" data-go="settings">Settings</button>
+    </div>
+  </div>
+  <div class="foot" id="footNote">No townsfolk are harmed: everyone in Fluffington is stuffed with cotton.</div>
+  <div class="foot tip" id="appTip" hidden><span id="appTipText"></span><button id="appTipCopy">Copy link</button></div>
+  <div class="foot tip" id="updTip" hidden><span id="updTipText"></span><button id="updTipGo">Download</button></div>
+</div>
+
+<!-- course select -->
+<div id="courses" class="screen">
+  <h2 class="heading" id="courseTitle">Pick a course</h2>
+  <div class="gTabs" id="cTabs"><b data-tab="town" class="on">Town</b><b data-tab="stunt">Stunt Park</b></div>
+  <div id="courseList" class="cards"></div>
+  <button class="btn cream stitch back" data-go="title">Back</button>
+</div>
+
+<!-- garage -->
+<div id="garage" class="screen">
+  <div class="panel cream stitch garagePanel">
+    <h2 id="carName">Car</h2>
+    <div class="gTabs" id="gTabs"><b data-tab="car" class="on">Car</b><b data-tab="upg">Upgrades <i id="upgDot" hidden></i></b></div>
+    <div id="tabCar">
+      <p id="carBlurb"></p>
+      <p id="carSpecial"></p>
+      <div id="carStats"></div>
+      <div id="carColors"></div>
+    </div>
+    <div id="tabUpg" hidden>
+      <p class="bank">Points to spend: <b id="bankAmt">0</b></p>
+      <div id="upgList"></div>
+    </div>
+    <div class="carNav">
+      <button class="btn round red stitch" id="carPrev" aria-label="Previous car"><i class="tri l"></i></button>
+      <span id="carIdx">1 / 4</span>
+      <button class="btn round red stitch" id="carNext" aria-label="Next car"><i class="tri r"></i></button>
+    </div>
+  </div>
+  <div class="garageGo">
+    <button class="btn cream stitch" data-go="back">Back</button>
+    <button class="btn red stitch go" id="carGo">Let's go!</button>
+  </div>
+</div>
+
+<!-- settings -->
+<div id="settings" class="screen dim">
+  <div class="panel cream stitch">
+    <h2>Settings</h2>
+    <div class="opts">
+      <div class="opt"><span>Graphics</span><div class="seg" data-key="quality"><b data-v="auto">Auto</b><b data-v="high">High</b><b data-v="medium">Medium</b><b data-v="low">Low</b></div></div>
+      <div class="opt"><span>Steering</span><div class="seg" data-key="steering"><b data-v="buttons">Buttons</b><b data-v="tilt">Tilt phone</b></div></div>
+      <div class="opt"><span>Time of day</span><div class="seg" data-key="tod"><b data-v="day">Day</b><b data-v="sunset">Sunset</b><b data-v="night">Night</b></div></div>
+      <div class="opt"><span>Sound</span><div class="seg" data-key="sound"><b data-v="true">On</b><b data-v="false">Off</b></div></div>
+      <div class="opt"><span>Music</span><div class="seg" data-key="music"><b data-v="true">On</b><b data-v="false">Off</b></div></div>
+      <div class="opt"><span>Speed in</span><div class="seg" data-key="units"><b data-v="mph">MPH</b><b data-v="kmh">KM/H</b></div></div>
+    </div>
+    <p class="note" id="qualNote"></p>
+    <button class="btn red stitch" data-go="back">Done</button>
+    <div class="ver" id="ver">Web version</div>
+  </div>
+</div>
+
+<!-- bench: five taps on the version label in Settings -->
+<div id="benchMenu" class="screen dim">
+  <div class="panel cream stitch benchPanel">
+    <h2>Bench</h2>
+    <p class="note">The car drives a fixed loop by itself while the game measures every frame. Leave the phone alone until the results show.</p>
+    <div class="col">
+      <button class="btn red stitch" id="benchShort">Bench drive<small>2 minutes: 1 by day, 1 by night</small></button>
+      <button class="btn cream stitch" id="benchLong">Long run<small>20 minutes. Unplugged, on a table</small></button>
+      <button class="btn cream stitch" id="benchPerf">Perf overlay: Off</button>
+      <button class="btn cream stitch" id="benchBack">Back</button>
+    </div>
+    <p class="note benchDev" id="benchDev"></p>
+  </div>
+</div>
+
+<!-- bench results -->
+<div id="benchRes" class="screen dim">
+  <div class="panel cream stitch benchPanel">
+    <h2 id="benchResTitle">Bench results</h2>
+    <div class="benchDev" id="benchResDev"></div>
+    <div id="benchResBody"></div>
+    <div class="row">
+      <button class="btn red stitch" id="benchCopy">Copy results</button>
+      <button class="btn cream stitch" id="benchDone">Done</button>
+    </div>
+  </div>
+</div>
+<div id="benchTag" hidden></div>
+
+<!-- in-game HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTL" class="chip"></div>
+  <div id="hudTR">
+    <canvas id="map"></canvas>
+    <div class="hudBtns">
+      <button id="bPause" class="mini stitch" aria-label="Pause"><i class="pz"></i></button>
+      <button id="bCam" class="mini stitch" aria-label="Camera">CAM</button>
+      <button id="bFull2" class="mini stitch fsBtn" aria-label="Full screen" hidden><svg class="fs-in" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </div>
+  </div>
+  <div id="speedo"><span id="spd">0</span><small id="spdU">MPH</small></div>
+  <div id="heat"></div>
+  <div id="big"></div>
+  <div id="popups"></div>
+  <div id="bust"><span>Busted in...</span><div><i id="bustFill"></i></div></div>
+  <div id="abil" hidden><i id="abilFill"></i><span id="abilName"></span></div>
+  <div id="dmgBar" hidden><i id="dmgFill"></i><span>Stuffing</span></div>
+</div>
+<div id="toast"></div>
+
+<!-- touch controls -->
+<div id="touch" class="hidden">
+  <div class="pad sl" data-ctl="left"><i class="tri l"></i></div>
+  <div class="pad sr" data-ctl="right"><i class="tri r"></i></div>
+  <div class="pedal brake" data-ctl="brake"><span>Brake</span></div>
+  <div class="pedal gas" data-ctl="gas"><span>Gas</span></div>
+  <div class="pad drift" data-ctl="drift"><span>Drift</span></div>
+  <div class="pad horn" data-ctl="horn"><span>Honk</span></div>
+  <div class="pad abil" data-ctl="ability" id="abilPad"><span id="abilTouch">Jump</span></div>
+</div>
+
+<!-- pause -->
+<div id="pause" class="screen dim">
+  <div class="panel cream stitch">
+    <h2>Paused</h2>
+    <div class="col">
+      <button class="btn red stitch" data-act="resume">Keep driving</button>
+      <button class="btn cream stitch" data-act="reset">Unstick my car</button>
+      <button class="btn cream stitch" data-act="restart">Start over</button>
+      <button class="btn cream stitch" data-act="settings">Settings</button>
+      <button class="btn cream stitch" data-act="quit">Quit to menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- results -->
+<div id="results" class="screen dim">
+  <div class="panel cream stitch">
+    <h2 id="resTitle"></h2>
+    <div id="resSub"></div>
+    <div id="resBody"></div>
+    <div class="row">
+      <button class="btn red stitch" data-act="again">Go again</button>
+      <button class="btn cream stitch" data-act="quit">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

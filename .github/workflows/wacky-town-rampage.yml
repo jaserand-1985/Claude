@@ -1,0 +1,97 @@
+name: Build Wacky Town Rampage APK
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["wacky-town-rampage/**", ".github/workflows/wacky-town-rampage.yml"]
+  workflow_dispatch:
+  # The Release workflow builds the app through this one too, with a version number.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wacky-town-rampage
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+        with:
+          # the default list includes the retired 'tools' package, which makes sdkmanager fail
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      # A release build is stamped "1.2 abc1234" and its Android version name set to 1.2; any other build
+      # is stamped with just its commit.
+      - name: Stamp the build (shown in Settings and in the bench results)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sha=$(git rev-parse --short=7 HEAD)
+          if [ -n "$VERSION" ]; then
+            echo "$VERSION $sha" > www/build.txt
+            sed -i -E "s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+            grep -q "versionName \"$VERSION\"" android/app/build.gradle
+          else
+            echo "$sha" > www/build.txt
+          fi
+
+      # Graphics test builds install beside the main game (their own app id and name), so the two can be
+      # compared on the same phone and the main game's saved progress stays put.
+      - name: Graphics test builds get their own app id
+        if: startsWith(github.ref_name, 'claude/wacky-graphics') && !inputs.version
+        run: |
+          sed -i 's/applicationId "com.wackytown.rampage"/applicationId "com.wackytown.rampage.gfxtest"/' android/app/build.gradle
+          sed -i 's|<string name="app_name">Wacky Town</string>|<string name="app_name">Wacky Test</string>|' android/app/src/main/res/values/strings.xml
+          grep -q 'com.wackytown.rampage.gfxtest' android/app/build.gradle
+
+      - name: Install Capacitor and copy the game into the Android project
+        run: |
+          npm install --no-audit --no-fund
+          npx cap sync android
+
+      # Maven Central answers busy shared runners with "429 Too Many Requests"; the init script reads it
+      # through Google's public mirror of Maven Central instead (see tools/central-mirror.gradle).
+      - name: Build debug APK
+        working-directory: wacky-town-rampage/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --init-script ../tools/central-mirror.gradle
+          cp app/build/outputs/apk/debug/app-debug.apk ../WackyTownRampage.apk
+
+      - name: Upload APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WackyTownRampage-apk
+          path: wacky-town-rampage/WackyTownRampage.apk
+
+      # (a release build is published by the Release workflow instead)
+      - name: Publish APK to a release (direct download link)
+        if: ${{ !inputs.version }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wacky-latest-${{ github.ref_name }}
+          name: Wacky Town Rampage (${{ github.ref_name }})
+          prerelease: true
+          make_latest: false
+          files: wacky-town-rampage/WackyTownRampage.apk
+          body: |
+            Open this page on your Android phone, tap **WackyTownRampage.apk** to download it, then open the file to install.
+            Android will ask you to allow installs from your browser the first time.

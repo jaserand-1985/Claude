@@ -1,0 +1,81 @@
+name: Build Wacky Town Rampage for Windows
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["wacky-town-rampage/**", ".github/workflows/wacky-town-rampage-windows.yml"]
+  workflow_dispatch:
+  # The Release workflow builds the installer through this one too, with a version number.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: wacky-town-rampage/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # A release build is stamped "1.2 abc1234"; any other build is stamped with just its commit.
+      - name: Stamp the build (shown in Settings and in the bench results)
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sha=$(git rev-parse --short=7 HEAD)
+          if [ -n "$VERSION" ]; then echo "$VERSION $sha" > ../www/build.txt; else echo "$sha" > ../www/build.txt; fi
+
+      - name: Install Electron and the packager
+        run: npm ci --no-audit --no-fund
+
+      # Windows shows this in Installed apps; it wants three numbers, so 1.2 becomes 1.2.0.
+      - name: Give the installer the release's version number
+        if: ${{ inputs.version }}
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          v="$VERSION"
+          while [ "$(tr -cd . <<< "$v" | wc -c)" -lt 2 ]; do v="$v.0"; done
+          npm version "$v" --no-git-tag-version --allow-same-version
+
+      - name: Build the installer (the game copied in from ../www)
+        run: npm run dist
+
+      - name: Upload the installer as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WackyTownRampage-Windows
+          # latest.yml tells an installed release about a newer one (the Release workflow publishes it)
+          path: |
+            wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
+            wacky-town-rampage/desktop/dist/latest.yml
+
+      # (a release build is published by the Release workflow instead)
+      - name: Publish the installer to a release (direct download link)
+        if: ${{ !inputs.version }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wacky-pc-${{ github.ref_name }}
+          name: Wacky Town Rampage for Windows (${{ github.ref_name }})
+          prerelease: true
+          make_latest: false
+          files: wacky-town-rampage/desktop/dist/WackyTownRampage-Setup.exe
+          body: |
+            Download **WackyTownRampage-Setup.exe** on your Windows 10 or 11 PC and open it. It installs the game for
+            you (no admin needed), puts a Wacky Town Rampage icon on the desktop and in the Start menu, and starts it.
+            Windows may say "Windows protected your PC" because the game isn't signed: click **More info**, then
+            **Run anyway**. To update, download and run the newest one; your garage and settings are kept.
+            F11 switches full screen on and off.
