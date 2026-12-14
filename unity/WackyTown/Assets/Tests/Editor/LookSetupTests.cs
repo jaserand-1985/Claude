@@ -29,7 +29,11 @@ namespace WackyTown.Tests
             Assert.That(profile.components.Count, Is.EqualTo(4), "four overrides, with no empty slots or duplicates");
             foreach (VolumeComponent c in profile.components)
                 Assert.That(c, Is.Not.Null);
-            Assert.That(AssetDatabase.IsSubAsset(tone), Is.True, "the override is a sub-asset of the profile file");
+            // the overrides are in the profile file itself, so they come back when the Editor restarts
+            int saved = 0;
+            foreach (UnityEngine.Object o in AssetDatabase.LoadAllAssetsAtPath(LookSetup.ProfilePath))
+                if (o is VolumeComponent) saved++;
+            Assert.That(saved, Is.EqualTo(4), "the four overrides are sub-assets of the profile file on disk");
         }
 
         [Test]
