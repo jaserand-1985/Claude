@@ -18,6 +18,8 @@ namespace WackyTown.Game
         const double ArrowMaxHeight = 2.6;   // the pointer rises above the roof by at most this (updateArrow's min(H, 2.6))
         const string ColourName = "_PlushInstanceColour";
         public const float PointerOpacity = 0.7f;   // modes.js's arrowMat.opacity
+        public const float EdgeOpacity = 0.6f;      // the ink edge round the pointer, drawn just before it
+        const double EdgeGrow = 1.16;                // how much bigger the ink edge is than the pointer, across its face
 
         // One model in the marks: its mesh, where it is (a game-frame matrix), and whether it is drawn (the object's visible flag). The marks
         // receive no shadows, as in modes.js (mk sets only castShadow); the pointer casts none either.
@@ -33,7 +35,7 @@ namespace WackyTown.Game
         readonly Material plush;     // the marks' plain material
         readonly Material tinted;    // the same plush, with the instance colour (PLUSH_TINT), for the balloons
         readonly List<Piece> pieces = new List<Piece>();
-        readonly Piece checkpoint, next, finish, start, arrow;
+        readonly Piece checkpoint, next, finish, start, arrow, arrowEdge;
         readonly Mesh balloonMesh;
         readonly Matrix4x4[] balloonMatrices = new Matrix4x4[2];
         readonly Vector4[] balloonColours = new Vector4[2];   // instance 0 is yellow (the checkpoint being raced for), instance 1 white
@@ -41,7 +43,8 @@ namespace WackyTown.Game
         int balloons;                // how many balloons are drawn: 0, 1 or 2
         double arrowYaw;             // the pointer's heading, smoothed towards the next checkpoint (kept from one race to the next, as WorldMarks is)
 
-        public RaceMarks(Material plush, Material tinted, Material pointer)
+        // pointerEdge is the see-through material for the pointer's ink edge; it draws before the pointer (its render queue is one less).
+        public RaceMarks(Material plush, Material tinted, Material pointer, Material pointerEdge)
         {
             this.plush = plush;
             this.tinted = tinted;
@@ -53,6 +56,10 @@ namespace WackyTown.Game
             next = Add(checkpointGate);
             finish = Add(finishGate);
             start = Add(startGate);
+            // the ink edge first, so the orange pointer is drawn over it and reads against a busy street
+            arrowEdge = Add(TownFrame.ToMesh(RaceModels.Arrow(RaceModels.Ink), "Race pointer edge"));
+            arrowEdge.Mat = pointerEdge != null ? pointerEdge : pointer;
+            arrowEdge.Shadows = ShadowCastingMode.Off;
             arrow = Add(TownFrame.ToMesh(RaceModels.Arrow(), "Race pointer"));
             arrow.Mat = pointer;
             arrow.Shadows = ShadowCastingMode.Off;
@@ -93,6 +100,8 @@ namespace WackyTown.Game
             start.M = PlushMath.TRS(s.X, s.Y, s.Z, s.Yaw);
             start.Visible = true;
             UpdateMarks(state, 0, time, cameraX, cameraZ);
+            // the pointer waits for GO: over the grid it would lie across the rival beside the player
+            if (!state.Started) arrow.Visible = arrowEdge.Visible = false;
         }
 
         // The marks for one frame, and their drawing. The marks follow the race once it has started (RaceMode.update does nothing with them
@@ -140,7 +149,7 @@ namespace WackyTown.Game
             finish.Visible = false;
             if (race.Done)
             {
-                arrow.Visible = false;
+                arrow.Visible = arrowEdge.Visible = false;
                 balloons = 0;
                 return;
             }
@@ -148,7 +157,7 @@ namespace WackyTown.Game
             if (hasNext) Place(nextIsLast ? finish : next, nxt);
             SetBalloons(cur, hasNext ? (TownCheckpoint?)nxt : null, time);
             if (race.Pointer != null) UpdateArrow(dt, race.Pointer, cur.X, cur.Z, time, cameraX, cameraZ);
-            else arrow.Visible = false;
+            else arrow.Visible = arrowEdge.Visible = false;
         }
 
         // WorldMarks.placeGate: a gate stands at the checkpoint, turned to its road.
@@ -191,6 +200,9 @@ namespace WackyTown.Game
             double[] turn = PlushMath.Mul(PlushMath.RotationY(view),
                 PlushMath.Mul(PlushMath.RotationX(-0.6), PlushMath.RotationY(Mathx.WrapAngle(arrowYaw - view))));
             arrow.M = PlushMath.Mul(PlushMath.Translation(px, py, pz), PlushMath.Mul(turn, Scale(0.6, 0.42, 0.82)));
+            // the edge: the same arrow, a little larger across its face (the model lies flat, so its face is x and z) and as thick
+            arrowEdge.Visible = true;
+            arrowEdge.M = PlushMath.Mul(PlushMath.Translation(px, py, pz), PlushMath.Mul(turn, Scale(0.6 * EdgeGrow, 0.42, 0.82 * EdgeGrow)));
         }
 
         Piece Add(Mesh mesh)

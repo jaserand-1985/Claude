@@ -179,11 +179,13 @@ namespace WackyTown.Game
         }
 
         // Gives an Image the rounded plate, with corners of the given radius in reference pixels (a pill when it is half the height).
+        // Corners over 34 pixels take the big plate, so a round badge or a large card stays crisp on a 1440p or 4K screen.
         public static void Round(Image image, float radius)
         {
-            image.sprite = PlateSprite;
+            bool big = radius > 34f;
+            image.sprite = big ? BigPlateSprite : PlateSprite;
             image.type = Image.Type.Sliced;
-            image.pixelsPerUnitMultiplier = (PlateRadius + 1f) / Mathf.Max(radius, 1f);
+            image.pixelsPerUnitMultiplier = ((big ? BigPlateRadius : PlateRadius) + 1f) / Mathf.Max(radius, 1f);
         }
 
         // A heading in the web game's display font, with the headline material's outline and shadow; it shrinks to fit its box.
@@ -241,9 +243,11 @@ namespace WackyTown.Game
         }
 
         const int PlateSize = 64, PlateRadius = 30;
+        const int BigPlateSize = 256, BigPlateRadius = 126;
         const int IconSize = 128;
 
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Sprite plateSprite;
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Sprite bigPlateSprite;
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Sprite fadeSprite;
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Dictionary<int, Sprite> stitchSprites;
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Dictionary<string, Sprite> iconSprites;
@@ -276,6 +280,17 @@ namespace WackyTown.Game
             {
                 if (plateSprite == null) plateSprite = MakeSprite("Felt plate", PlateSize, PlateSize, FeltShapes.Plate(PlateSize, PlateRadius), PlateRadius + 1f, false);
                 return plateSprite;
+            }
+        }
+
+        // the same plate at four times the size, with mipmaps, for the larger corners: it is only ever drawn smaller than it is
+        public static Sprite BigPlateSprite
+        {
+            get
+            {
+                if (bigPlateSprite == null)
+                    bigPlateSprite = MakeSprite("Felt plate (big)", BigPlateSize, BigPlateSize, FeltShapes.Plate(BigPlateSize, BigPlateRadius), BigPlateRadius + 1f, true);
+                return bigPlateSprite;
             }
         }
 

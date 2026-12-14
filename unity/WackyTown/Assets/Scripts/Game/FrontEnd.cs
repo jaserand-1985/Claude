@@ -111,8 +111,11 @@ namespace WackyTown.Game
                     if (settingsFrom == Screen.Title) OrbitTitle(dt); // the title's camera goes on behind the settings
                     break;
                 case Screen.Garage:
-                    // a little closer than main.js's 8.2 m, as the car now has half the screen to itself
-                    Orbit(GameToUnity(GarageX, 1.0, GarageZ), 6.8, 2.0, 0.22, dt, GarageCarAcross());
+                    // the camera stands back far enough for this car to fit between the arrows from any side (GarageRadius), and eases
+                    // there when the car changes; the height keeps the same downward look
+                    double want = GarageRadius(car);
+                    garageRadius = garageRadius <= 0 ? want : garageRadius + (want - garageRadius) * (1 - Math.Exp(-6 * dt));
+                    Orbit(GameToUnity(GarageX, 1.0, GarageZ), garageRadius, garageRadius * (2.0 / 6.8), 0.22, dt, GarageCarAcross());
                     view.DrawPreview(car, ColourOf(car), GarageX, GarageZ, -Math.PI / 2 + 0.5 + Math.Sin(time * 0.6) * 0.04);
                     break;
                 case Screen.Results:
@@ -382,7 +385,7 @@ namespace WackyTown.Game
                 CarName = stock.Name,
                 Blurb = Garage.CarBlurb(car),
                 Special = "<b>Special: " + Garage.AbilityName(stock.Ability) + ".</b> " + Garage.AbilityBlurb(stock.Ability)
-                          + " (Q: use it any time, and half full does half as much)",
+                          + " <b>" + DriveInput.SpecialHow() + ".</b> " + Garage.AbilityUse(stock.Ability),
                 CarIndex = (Array.IndexOf(cars, car) + 1).ToString(CultureInfo.InvariantCulture) + " / " + cars.Length.ToString(CultureInfo.InvariantCulture),
                 Bank = "Points to spend: <b>" + HudFormat.Points(bank) + "</b>",
                 Colour = ColourOf(car),
@@ -460,6 +463,18 @@ namespace WackyTown.Game
             }
         }
 
+        double garageRadius;   // the garage camera's distance from the car, eased towards GarageRadius
+
+        // How far the garage's camera stands from the car: the car's footprint across its diagonal, seen from any side, fits in the 640 or so
+        // reference pixels between the arrows (at the 60 degree view, about 1.5 m of distance for each metre of car), and never closer than
+        // 7.4 m. The Puddle Jumper and the Zippy are at 7.4 m, the Hot Dog about 7.9 m and the Sundae about 8.9 m.
+        public static double GarageRadius(string car)
+        {
+            CarSpec spec = CarSpec.Stock(car);
+            double across = Math.Sqrt(spec.Length * spec.Length + spec.Width * spec.Width);
+            return Math.Max(7.4, 1.5 * across);
+        }
+
         // Where the garage's car sits across the screen: under the middle of the garage's left column. The menus' canvas always shows the
         // whole 1920 by 1080 reference screen and adds width on a wider screen, so the column's share of the width shrinks as the screen widens.
         float GarageCarAcross()
@@ -502,28 +517,60 @@ namespace WackyTown.Game
             for (int i = 0; i + 1 < args.Length; i++)
                 if (args[i] == "-shots") shotFolder = args[i + 1];
             if (shotFolder == null) return;
-            tour = new (double, Action)[]
+            // The title waits eight seconds, so the town has loaded and lit up behind it. Each car in the garage is shown in turn (a car
+            // step later, the camera has turned on), and back to the first. The joyride is caught with its opening tip up and again
+            // later; a checkpoint race in its countdown, at GO and under way; Beat the Clock under way; and the title again at the end.
+            string firstCar = car;
+            var steps = new List<(double, Action)>
             {
-                (4.0, () => SaveShot(shotFolder, "01-title")),
+                (8.0, () => Shot("01-title")),
                 (0.3, () => PickMode("race")),
-                (1.6, () => SaveShot(shotFolder, "02-courses-town")),
+                (1.6, () => Shot("02-courses-town")),
                 (0.3, () => { tourStuntTab = stuntTab; ShowCourseTab(true); }),
-                (1.2, () => SaveShot(shotFolder, "03-courses-stunt-park")),
+                (1.2, () => Shot("03-courses-stunt-park")),
                 (0.3, () => { ShowCourseTab(tourStuntTab); ToTitle(); PickMode("joyride"); }),
-                (2.5, () => SaveShot(shotFolder, "04-garage-car")),
+                (2.5, () => Shot("04-garage-car-" + car)),
                 (0.3, () => ShowTab(true)),
-                (1.2, () => SaveShot(shotFolder, "05-garage-upgrades")),
-                (0.3, () => { ShowTab(false); ToTitle(); ShowSettings(); }),
-                (1.2, () => SaveShot(shotFolder, "06-settings")),
-                (0.3, () => { CloseSettings(); PickMode("joyride"); Launch(); }),
-                (7.0, () => SaveShot(shotFolder, "07-driving")),
-                (0.3, () => Pause()),
-                (1.2, () => SaveShot(shotFolder, "08-pause")),
-                (1.5, () => { Debug.Log("Wacky Town: the screenshot tour is done."); Application.Quit(); }),
+                (1.2, () => Shot("05-garage-upgrades")),
+                (0.3, () => { ShowTab(false); ChangeCar(1); }),
             };
+            for (int k = 1; k < PlayerCars().Length; k++)
+            {
+                steps.Add((2.0, () => Shot("04-garage-car-" + car)));
+                steps.Add((0.3, () => ChangeCar(1)));
+            }
+            steps.AddRange(new (double, Action)[]
+            {
+                (0.3, () => { if (car != firstCar) ChangeCar(1); ToTitle(); ShowSettings(); }),
+                (1.2, () => Shot("06-settings")),
+                (0.3, () => { CloseSettings(); PickMode("joyride"); Launch(); }),
+                (2.5, () => Shot("07-driving-tip")),
+                (4.5, () => Shot("08-driving")),
+                (0.3, () => Pause()),
+                (1.2, () => Shot("09-pause")),
+                (0.3, () => { view.SetPaused(false); ToTitle(); tourStuntTab = stuntTab; stuntTab = false; PickMode("race"); PickCourse(0); Launch(); }),
+                (1.5, () => Shot("10-race-countdown")),
+                (2.6, () => Shot("11-race-go")),
+                (4.0, () => Shot("12-race")),
+                (0.3, () => { ToTitle(); PickMode("clock"); PickCourse(0); Launch(); }),
+                (8.0, () => Shot("13-beat-the-clock")),
+                (0.3, () => { ToTitle(); stuntTab = tourStuntTab; }),
+                (5.0, () => Shot("14-title-again")),
+                (1.5, () => { Debug.Log("Wacky Town: the screenshot tour is done."); Application.Quit(); }),
+            });
+            tour = steps.ToArray();
             tourStep = 0;
             tourWait = tour[0].wait;
             Debug.Log("Wacky Town: the screenshot tour has begun; its pictures go to " + shotFolder);
+        }
+
+        // A tour picture, named for its step, the window's size and the build, so pictures from different runs can sit side by side.
+        void Shot(string name)
+        {
+            string build = Application.buildGUID;
+            string id = string.IsNullOrEmpty(build) ? "editor" : build.Substring(0, Math.Min(8, build.Length));
+            SaveShot(shotFolder, name + "_" + UnityEngine.Screen.width.ToString(CultureInfo.InvariantCulture) + "x" +
+                                 UnityEngine.Screen.height.ToString(CultureInfo.InvariantCulture) + "_" + id);
         }
 
         void Tour(float dt)

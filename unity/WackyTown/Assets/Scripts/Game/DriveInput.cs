@@ -12,6 +12,53 @@ namespace WackyTown.Game
     // and with the old Input Manager, whichever the project has switched on.
     public static class DriveInput
     {
+        // What the player last drove with, so the prompts can name their own controls: the special is Q on the keyboard, the left bumper
+        // on a gamepad, and its own button on a touch screen.
+        public enum Device { Keyboard, Gamepad, Touch }
+
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static bool deviceKnown;
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Device device;
+
+        public static Device LastDevice
+        {
+            get
+            {
+                if (!deviceKnown)
+                {
+                    deviceKnown = true;
+                    device = Application.isMobilePlatform ? Device.Touch : Device.Keyboard;
+#if ENABLE_INPUT_SYSTEM
+                    if (!Application.isMobilePlatform && Keyboard.current == null && Gamepad.current != null) device = Device.Gamepad;
+#endif
+                }
+                return device;
+            }
+        }
+
+        static void Used(Device d)
+        {
+            deviceKnown = true;
+            device = d;
+        }
+
+        // The special's control, as a prompt shows it: "Q", "LB", or "" on a touch screen (its button is on the screen, with the name).
+        public static string SpecialKey()
+        {
+            switch (LastDevice)
+            {
+                case Device.Gamepad: return "LB";
+                case Device.Touch: return "";
+                default: return "Q";
+            }
+        }
+
+        // How to use the special, in words: "Press Q", "Press LB", or "Tap the special's button".
+        public static string SpecialHow()
+        {
+            string key = SpecialKey();
+            return key.Length > 0 ? "Press " + key : "Tap the special's button";
+        }
+
         // The drive's keys for this frame: the keyboard, the gamepad and the touch controls (touch may be null, for none).
         public static DriveKeys Read(TouchControls touch)
         {
@@ -20,6 +67,7 @@ namespace WackyTown.Game
             Keyboard kb = Keyboard.current;
             if (kb != null)
             {
+                if (kb.anyKey.wasPressedThisFrame) Used(Device.Keyboard);
                 k.Gas = kb.upArrowKey.isPressed || kb.wKey.isPressed;
                 k.Brake = kb.downArrowKey.isPressed || kb.sKey.isPressed;
                 k.Left = kb.leftArrowKey.isPressed || kb.aKey.isPressed;
@@ -31,8 +79,13 @@ namespace WackyTown.Game
             Gamepad pad = Gamepad.current;
             if (pad != null)
             {
-                GamepadMap.Apply(ref k, pad.leftStick.x.ReadValue(), pad.leftTrigger.ReadValue(), pad.rightTrigger.ReadValue(),
-                                 pad.buttonSouth.ReadValue(), pad.buttonEast.ReadValue(), pad.buttonWest.ReadValue(), pad.rightShoulder.ReadValue());
+                float stick = pad.leftStick.x.ReadValue(), lt = pad.leftTrigger.ReadValue(), rt = pad.rightTrigger.ReadValue();
+                float south = pad.buttonSouth.ReadValue(), east = pad.buttonEast.ReadValue(), west = pad.buttonWest.ReadValue();
+                float bumper = pad.rightShoulder.ReadValue();
+                if (Mathf.Abs(stick) > 0.5f || lt > 0.3f || rt > 0.3f || south > 0.5f || east > 0.5f || west > 0.5f || bumper > 0.5f ||
+                    pad.leftShoulder.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame)
+                    Used(Device.Gamepad);
+                GamepadMap.Apply(ref k, stick, lt, rt, south, east, west, bumper);
                 if (pad.leftShoulder.wasPressedThisFrame) k.Ability = true;
                 if (pad.buttonNorth.wasPressedThisFrame) k.Horn = true;
             }
@@ -44,6 +97,9 @@ namespace WackyTown.Game
             k.Handbrake = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.LeftShift);
             k.Ability = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.N);
             k.Horn = Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.E);
+            if (k.Gas || k.Brake || k.Left || k.Right || k.Handbrake || k.Ability || k.Horn) Used(Device.Keyboard);
+            for (KeyCode b = KeyCode.JoystickButton0; b <= KeyCode.JoystickButton7; b++)
+                if (Input.GetKeyDown(b)) Used(Device.Gamepad);
             // A gamepad through the old Input Manager: the stick is the Horizontal axis (Unity's own dead zone applies first), and the buttons
             // are numbered as Windows has them: A and B drive, X and the right bumper hand-brake, Y is the horn and the left bumper the special.
             // The triggers need the new Input System.
@@ -57,6 +113,7 @@ namespace WackyTown.Game
             if (touch != null)
             {
                 TouchPads pads = touch.Pads;
+                if (pads.Left || pads.Right || pads.Gas || pads.Brake || pads.Drift || pads.HornPressed || pads.AbilityPressed) Used(Device.Touch);
                 k.Left |= pads.Left;
                 k.Right |= pads.Right;
                 k.Gas |= pads.Gas;

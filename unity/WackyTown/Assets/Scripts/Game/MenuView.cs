@@ -187,7 +187,7 @@ namespace WackyTown.Game
             // the list's foot fades into the card, so a card cut off there reads as more to scroll to
             Image listFoot = UiKit.MakePanel(coursesPanel, "Course list foot", cream, Middle, new Vector2(0f, -105f - 340f + 35f), new Vector2(1000f, 70f));
             listFoot.sprite = UiKit.FadeSprite;
-            cardsContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 0, 70); // the last card can scroll clear of the fade
+            cardsContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(30, 30, 12, 70); // room for a card to grow on hover; the last can scroll clear of the fade
             BackCorner(coursesSafe, "Courses back");
 
             // ---- the garage, in two columns: the car on the left (FrontEnd's camera puts it there), with its name, the arrows to change it,
@@ -198,6 +198,12 @@ namespace WackyTown.Game
             RectTransform nameHolder = UiKit.MakeHolder(garageSafe, "Car name holder", Middle, Middle, new Vector2(GarageLeft, 405f), new Vector2(860f, 130f));
             carName = UiKit.Headline(UiKit.MakeText(nameHolder, "Car name", Middle, Vector2.zero, new Vector2(860f, 130f), 100,
                                                     TMPro.TextAlignmentOptions.Center, red));
+            // the car's number (1 / 4) on a small dark pill just under its name, where it reads with the name and stays clear of the car
+            Image indexPill = UiKit.MakePanel(nameHolder, "Car index pill", new Color(ink.r, ink.g, ink.b, 0.62f), Middle, new Vector2(0f, -98f),
+                                              new Vector2(150f, 56f));
+            UiKit.Round(indexPill, 28f);
+            carIndexText = UiKit.UseDisplayFont(UiKit.MakeText(indexPill.transform, "Car index", Middle, new Vector2(0f, 2f), new Vector2(140f, 52f), 36,
+                                                               TMPro.TextAlignmentOptions.Center, cream));
             UiKit.Motion(nameHolder.gameObject, new Vector2(-240f, 0f), 0.05f, 0.5f);
 
             RectTransform arrows = UiKit.MakeHolder(garageSafe, "Car arrows", Middle, Middle, new Vector2(GarageLeft, -20f), new Vector2(880f, 120f));
@@ -207,9 +213,8 @@ namespace WackyTown.Game
                                  () => { if (OnCar != null) OnCar(1); }, 55f);
             UiKit.Motion(arrows.gameObject, Vector2.zero, 0.25f, 0.4f, 0.85f);
 
-            RectTransform colours = UiKit.MakeHolder(garageSafe, "Car colours", Middle, Middle, new Vector2(GarageLeft, -255f), new Vector2(700f, 200f));
-            carIndexText = UiKit.Headline(UiKit.MakeText(colours, "Car index", Middle, new Vector2(0f, 55f), new Vector2(240f, 60f), 44,
-                                                         TMPro.TextAlignmentOptions.Center, white));
+            // the colours, low in the column, under the car (the garage's camera keeps the car above them)
+            RectTransform colours = UiKit.MakeHolder(garageSafe, "Car colours", Middle, Middle, new Vector2(GarageLeft, -280f), new Vector2(700f, 200f));
             for (int k = 0; k < Swatches; k++)
             {
                 int slot = k;

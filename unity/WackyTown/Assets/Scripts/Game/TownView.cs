@@ -124,7 +124,7 @@ namespace WackyTown.Game
         readonly List<PieceModel> pieceModels = new List<PieceModel>();
         readonly List<WheelView> wheels = new List<WheelView>();
         Mesh countryside;
-        Material plush, tinted, pointer;
+        Material plush, tinted, pointer, pointerEdge;
         Mesh goldenButton;           // the joyride's golden button, made the first time it is drawn
         Texture2D contactShadows;
         MaterialPropertyBlock block;
@@ -154,6 +154,8 @@ namespace WackyTown.Game
             plush = PlushCar.CreateMaterial();
             tinted = PlushCar.CreateMaterial();
             pointer = PlushCar.CreateSeeThroughMaterial(RaceMarks.PointerOpacity);
+            pointerEdge = PlushCar.CreateSeeThroughMaterial(RaceMarks.EdgeOpacity);
+            if (pointerEdge != null) pointerEdge.renderQueue = pointer != null ? pointer.renderQueue - 1 : 3001;
             if (plush == null || tinted == null || pointer == null)
             {
                 Debug.LogError("TownView: no plush material, so the town is not drawn.");
@@ -559,7 +561,7 @@ namespace WackyTown.Game
                 chase.Town = townChase;
                 chase.PlayerCar = () => game != null ? game.Player : null;
             }
-            raceMarks = new RaceMarks(plush, tinted, pointer);
+            raceMarks = new RaceMarks(plush, tinted, pointer, pointerEdge);
             hud.OnAgain = () => { if (front != null) front.Again(); };
             hud.OnMenu = () => { if (front != null) front.ToTitle(); };
         }
@@ -987,8 +989,9 @@ namespace WackyTown.Game
             wheelMirrored = PlushCar.ToMesh(PlushMesh.From(CarModels.Wheel()).InUnityFrame(true).MirrorZ(false), "Car wheel mirrored");
         }
 
-        // The plush parts of a kind of car, from the game's own geometry (CarModels), built once and in the town's frame. A kind with no
-        // model yet has none, so its cars are not drawn.
+        // The plush parts of a kind of car, from the game's own geometry (CarModels), built once and in the town's frame. The panels
+        // that take the paint (the body, the roof, the stripes) get the chosen colour multiplied in, as the track's cars do; the tyres,
+        // the windows and the trim keep their own. A kind with no model yet has none, so its cars are not drawn.
         CarParts CarPartsOf(string type, string colour)
         {
             string key = type + "|" + (colour ?? "");
@@ -997,8 +1000,9 @@ namespace WackyTown.Game
             parts = null;
             if (CarModels.IsPorted(type))
             {
-                CarModels.Built built = CarModels.Build(type, colour ?? CarModels.DefaultColour(type), true, false);
-                parts = new CarParts { Body = TownFrame.ToMesh(built.Body, "Car " + type), WheelX = built.WheelX, WheelZ = built.WheelZ, Wr = built.Wr };
+                string paint = colour ?? CarModels.DefaultColour(type);
+                CarModels.Built built = CarModels.Build(type, paint, true, false);
+                parts = new CarParts { Body = TownFrame.ToMesh(built.Body, "Car " + type, PlushMath.LinearFromHex(paint)), WheelX = built.WheelX, WheelZ = built.WheelZ, Wr = built.Wr };
             }
             carMeshes[key] = parts;
             return parts;
@@ -1252,6 +1256,8 @@ namespace WackyTown.Game
             Discard(contactShadows);
             Discard(plush);
             Discard(tinted);
+            Discard(pointer);
+            Discard(pointerEdge);
             Discard(countryside);
             foreach (CarParts parts in carMeshes.Values) if (parts != null) Discard(parts.Body);
             Discard(wheelPlain);

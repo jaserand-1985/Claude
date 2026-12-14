@@ -133,5 +133,17 @@ namespace WackyTown.Tests
             Garage.Earn(store, 1260);
             Assert.AreEqual(1560, store.Bank);
         }
+
+        // The garage's car page says how each player car's special is used: the jump only from the ground, and more charge does more.
+        [Test]
+        public void EverySpecialSaysHowItIsUsed()
+        {
+            Assert.AreEqual("Jump when grounded. More charge means more height.", Garage.AbilityUse("jump"));
+            foreach (string car in new[] { "jumper", "zippy", "sundae", "hotdog" })
+            {
+                string use = Garage.AbilityUse(CarSpec.Stock(car).Ability);
+                Assert.IsTrue(use.Contains("More charge"), car + ": " + use);
+            }
+        }
     }
 }

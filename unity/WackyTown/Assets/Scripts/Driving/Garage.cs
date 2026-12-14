@@ -223,6 +223,19 @@ namespace WackyTown.Driving
             }
         }
 
+        // How the special is used (Car.UseAbility), for the garage's car page: when it goes off, and what more charge does.
+        public static string AbilityUse(string kind)
+        {
+            switch (kind)
+            {
+                case "jump": return "Jump when grounded. More charge means more height.";
+                case "nitro": return "Use it with some charge. More charge means a longer boost.";
+                case "grip": return "Use it with some charge. More charge means longer grip.";
+                case "shock": return "Use it with some charge. More charge means a bigger blast.";
+                default: throw new ArgumentException("No special called " + kind);
+            }
+        }
+
         // The colours a car can be painted in (CAR_COLORS in ui.js); the first is its own colour.
         public static string[] ColourChoices(string car)
         {

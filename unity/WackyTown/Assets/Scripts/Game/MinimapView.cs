@@ -11,8 +11,8 @@ namespace WackyTown.Game
     // The joyride's minimap in uGUI, as minimap.js draws it: a round felt map that turns with the car. The base picture comes from
     // Town/Minimap.cs, painted by MinimapRaster.cs, and it turns under a circular mask about the car's point. Each frame places the marks
     // from the same numbers the check compares (Minimap.Frame), with the arrow and the stitched rim fixed on top. The picture is not
-    // antialiased. The stars and the arrow are sprites with a larger copy behind them for the outline, so the map is close to the canvas,
-    // not pixel-identical to it.
+    // antialiased; the sprites are (four by four samples a pixel), and a thin ink edge round the disc hides the mask's hard edge. The stars
+    // and the arrow are sprites with a larger copy behind them for the outline, so the map is close to the canvas, not pixel-identical to it.
     public sealed class MinimapView
     {
         public const float Width = 300f;   // the map's width on screen, in reference pixels
@@ -31,7 +31,8 @@ namespace WackyTown.Game
         readonly RectTransform marks;
         readonly List<DotPair> dots = new List<DotPair>();
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();   // the textures and sprites this view made, freed with it
-        readonly Sprite discSprite, starSprite, arrowSprite, rimSprite;
+        readonly Sprite discSprite, maskSprite, starSprite, arrowSprite, rimSprite, edgeSprite;
+        const float ArrowSize = 23f;       // the car's arrow across, in reference pixels (minimap.js's is 16; larger reads at a glance)
 
         public MinimapView(Transform parent, TownLayout layout, IList<TownLandmark> landmarks)
         {
@@ -40,6 +41,12 @@ namespace WackyTown.Game
 
             // the sprites: a disc and a star, both of radius one unit; the arrow in the minimap's units (16 px across); the rim's dashes
             discSprite = MakeSprite(64, 2.0 / 64.0, (x, y) => x * x + y * y <= 1.0);
+            maskSprite = MakeSprite(256, 2.0 / 256.0, (x, y) => x * x + y * y <= 1.0);   // the map's own disc, finer than the dots'
+            edgeSprite = MakeSprite(512, Width / 512.0, (x, y) =>
+            {
+                double d = Math.Sqrt(x * x + y * y);
+                return d <= r && d >= r - 4;                  // a thin ink edge, four units wide, on the disc's edge
+            });
             double[] star = Minimap.StarPoints(0, 0, 1);
             starSprite = MakeSprite(64, 1.0 / 32.0, (x, y) => InsidePolygon(star, x, y));
             double[] arrow = { 0, -8, 6, 6, 0, 3, -6, 6 };
@@ -64,7 +71,7 @@ namespace WackyTown.Game
 
             // the felt, which is also the mask: children show only inside the disc
             Image felt = root.AddComponent<Image>();
-            felt.sprite = discSprite;
+            felt.sprite = maskSprite;
             felt.color = Parse("#7cbf6c");
             felt.raycastTarget = false;
             root.AddComponent<Mask>().showMaskGraphic = true;
@@ -88,12 +95,13 @@ namespace WackyTown.Game
             marks.anchorMin = marks.anchorMax = new Vector2(0.5f, 0.5f);
             marks.anchoredPosition = Vector2.zero;
 
-            Image arrowBack = MakeImage("Arrow outline", root.transform, arrowSprite, Parse("#2a2d43"), new Vector2(18f, 18f),
+            Image arrowBack = MakeImage("Arrow outline", root.transform, arrowSprite, Parse("#2a2d43"), new Vector2(ArrowSize + 4f, ArrowSize + 4f),
                                         new Vector2(0f, -0.22f * r));
-            Image arrowFront = MakeImage("Arrow", root.transform, arrowSprite, Parse("#fff6e0"), new Vector2(16f, 16f),
+            Image arrowFront = MakeImage("Arrow", root.transform, arrowSprite, Parse("#fff6e0"), new Vector2(ArrowSize, ArrowSize),
                                          new Vector2(0f, -0.22f * r));
             Image rim = MakeImage("Rim", root.transform, rimSprite, Parse("rgba(255,246,224,0.9)"), new Vector2((float)(2 * ringR), (float)(2 * ringR)),
                                   Vector2.zero);
+            Image edge = MakeImage("Edge", root.transform, edgeSprite, Parse("rgba(42,45,67,0.85)"), new Vector2(Width, Width), Vector2.zero);
         }
 
         // minimap.js draw(car, marks, t): the picture turned to the car, then its marks, drawn in the order the frame gives them
@@ -212,20 +220,30 @@ namespace WackyTown.Game
 
         // A white sprite with the shape filled in: the image's colour tints it. unitsPerPixel is how many of the shape's units a texel spans,
         // with y pointing down as the canvas does.
+        // A white sprite whose alpha is the share of each pixel inside the shape, from four by four samples, so its edges are smooth.
         Sprite MakeSprite(int size, double unitsPerPixel, Func<double, double, bool> inside)
         {
+            const int Samples = 4;
             var bytes = new byte[size * size * 4];
             for (int j = 0; j < size; j++)
             {
-                double up = (j + 0.5 - size / 2.0) * unitsPerPixel;
                 for (int i = 0; i < size; i++)
                 {
-                    double x = (i + 0.5 - size / 2.0) * unitsPerPixel;
+                    int hits = 0;
+                    for (int sj = 0; sj < Samples; sj++)
+                    {
+                        double up = (j + (sj + 0.5) / Samples - size / 2.0) * unitsPerPixel;
+                        for (int si = 0; si < Samples; si++)
+                        {
+                            double x = (i + (si + 0.5) / Samples - size / 2.0) * unitsPerPixel;
+                            if (inside(x, -up)) hits++;
+                        }
+                    }
                     int k = (j * size + i) * 4;
                     bytes[k] = 255;
                     bytes[k + 1] = 255;
                     bytes[k + 2] = 255;
-                    bytes[k + 3] = (byte)(inside(x, -up) ? 255 : 0);
+                    bytes[k + 3] = (byte)((hits * 255 + Samples * Samples / 2) / (Samples * Samples));
                 }
             }
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);

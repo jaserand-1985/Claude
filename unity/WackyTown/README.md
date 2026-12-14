@@ -67,7 +67,7 @@ The setup also makes the menus' fonts (**Wacky Town > Make the menu fonts**, `Sc
 
 The menus are felt cards and buttons drawn in code (`UiKit`, `FeltShapes`, `MenuMotion`, `PlushButtonFeel`): rounded plates with stitched edges and soft shadows, drawn icons, and pieces that bounce in when a screen shows. They are laid out on a 1920 by 1080 screen that is always shown whole, with extra room on wider or taller screens, inside a phone's safe area.
 
-Pictures of the game: **F12** saves one to `Pictures\Wacky Town`. Started with `-shots <folder>` (for example `WackyTown.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -shots C:\Shots`), the game shows the title, both course lists, both garage pages, the settings, a drive and its pause menu in turn, saves a picture of each in the folder, and quits.
+Pictures of the game: **F12** saves one to `Pictures\Wacky Town`. Started with `-shots <folder>` (for example `WackyTown.exe -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -shots C:\Shots`), the game shows the title (after eight seconds, once the town is lit), both course lists, each car in the garage and the upgrades page, the settings, a joyride with its opening tip and later, its pause menu, a checkpoint race in its countdown, at GO and under way, Beat the Clock, and the title again, saves a picture of each in the folder, and quits. Each picture's name carries the window's size and the build's id, so runs can sit side by side.
 
 ## Known limits
 

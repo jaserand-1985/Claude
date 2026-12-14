@@ -105,7 +105,7 @@ namespace WackyTown.Driving
             g.SetInputEnabled(true);
             g.CopsEnabled = true;
             g.Big("Joyride!", "go");
-            g.Later(1.6, () => g.Toast("Smash stuff for points, find the golden buttons, and keep away from the Fuzz!"));
+            g.Later(1.6, () => g.Toast("Smash props and collect golden buttons. Stay ahead of the Fuzz!"));
         }
 
         // add(pts, label, colour): the points, with the combo, go to the score, to the garage's bank, and to the best.

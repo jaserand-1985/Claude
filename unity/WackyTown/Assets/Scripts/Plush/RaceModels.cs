@@ -86,13 +86,17 @@ namespace WackyTown.Plush
             return b;
         }
 
+        public const string ArrowColour = "#ffad1f";
+        public const string Ink = "#2a2d43";   // the dark of the menus' lettering, for the pointer's edge
+
         // modes.js buildArrow: the pointer, an arrow in the ground's plane with its head along +z, extruded with a bevel. Its outline is the one
         // ExtrudeGeometry has once it has reversed the shape (clockwise, without the repeated end point), and its triangles are the ones
         // ShapeUtils.triangulateShape gives for that outline (indices into it). Then the extrusion moves back 0.16 along z and lies flat.
-        public static PlushBuilder Arrow()
+        // The colour is modes.js's orange, or the ink for the edge drawn round it.
+        public static PlushBuilder Arrow(string colour = ArrowColour)
         {
             var b = new PlushBuilder();
-            PlushStyle felt = PlushStyle.Make("#ffad1f", FabKind.Felt, PatKind.None, null, SeamKind.None, 0.6);
+            PlushStyle felt = PlushStyle.Make(colour, FabKind.Felt, PatKind.None, null, SeamKind.None, 0.6);
             double[][] outline =
             {
                 new[] { -0.34, -0.9 }, new[] { -0.34, 0.15 }, new[] { -0.85, 0.15 }, new[] { 0, 1.1 },

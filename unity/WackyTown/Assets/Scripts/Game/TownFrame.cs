@@ -9,10 +9,11 @@ namespace WackyTown.Game
     // (PlushMesh.MirrorZ), and a game matrix M becomes S M S, where S mirrors z. A copy then stands where its game copy does.
     public static class TownFrame
     {
-        // A mesh from a builder, in Unity's frame. Its triangles are turned round, as the game's culling needs.
-        public static Mesh ToMesh(PlushBuilder builder, string name)
+        // A mesh from a builder, in Unity's frame. Its triangles are turned round, as the game's culling needs. With a paint (linear
+        // RGB), the panels that take a tint are painted with it, and the rest keep their colours.
+        public static Mesh ToMesh(PlushBuilder builder, string name, double[] paint = null)
         {
-            return PlushCar.ToMesh(PlushMesh.From(builder).MirrorZ(false), name);
+            return PlushCar.ToMesh(PlushMesh.From(builder, paint).MirrorZ(false), name);
         }
 
         // A game matrix (sixteen elements, column by column) in Unity's frame: S M S. The mirror changes the sign of every entry

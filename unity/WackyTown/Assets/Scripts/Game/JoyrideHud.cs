@@ -20,6 +20,8 @@ namespace WackyTown.Game
         const int MaxPopups = 4;
         const float BigLife = 1.8f;
         const float ToastLife = 3.2f;
+        const float ToastMaxWidth = 1100f;   // the tip's patch at its widest: clear of the minimap on the left and the popups on the right
+        const float ScoreLinesHeight = 200f, ScoreTwoLinesHeight = 148f;   // the score patch, for three lines and for two
         const float BustWidth = 300f;
 
         sealed class PopupLine
@@ -39,8 +41,9 @@ namespace WackyTown.Game
         float bigLeft, toastLeft, blink;
         bool dmgLow;
         readonly UnityEngine.UI.Image dmgBack, dmgFill;
-        readonly UnityEngine.UI.Image abilBack, abilFill;
+        readonly UnityEngine.UI.Image abilBack, abilFill, abilReady;
         readonly TMPro.TextMeshProUGUI abilLabel;
+        readonly UnityEngine.UI.Image toastPatch, scorePatch;
         bool pauseTapped, cameraTapped; // the pause and camera buttons, tapped since their owner last took them
         const float MiniSize = 110f;    // style.css's .mini: 11 units across, on the 1080-high reference screen
         static readonly Color Ink = new Color(0.165f, 0.176f, 0.263f, 1f);
@@ -65,7 +68,8 @@ namespace WackyTown.Game
             hudTop = top;
 
             // the score (or the race's place, checkpoint and time) and the speed, on dark felt patches with light stitches
-            UiKit.MakeCard(top, "Score patch", Patch, new Vector2(0, 1), new Vector2(32, -28), new Vector2(560, 200), PatchStitches, 34f, 9f);
+            scorePatch = UiKit.MakeCard(top, "Score patch", Patch, new Vector2(0, 1), new Vector2(32, -28), new Vector2(560, ScoreLinesHeight),
+                                        PatchStitches, 34f, 9f);
             UiKit.MakeCard(top, "Speed patch", Patch, new Vector2(1, 1), new Vector2(-32, -28), new Vector2(340, 112), PatchStitches, 34f, 9f);
             // ui.js: #bPause and #bCam go to main.js's 'pause' and 'camera' actions, as Escape and C do
             MiniButton(top, "Pause button", "pause", 1, () => pauseTapped = true);
@@ -81,8 +85,13 @@ namespace WackyTown.Game
                                  TMPro.TextAlignmentOptions.MidlineRight);
             bigText = UiKit.UseDisplayFont(MakeText(top, "Banner", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120),
                                                     new Vector2(1400, 160), 100, TMPro.TextAlignmentOptions.Center));
-            toastText = MakeText(top, "Toast", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(1500, 80), 40,
-                                 TMPro.TextAlignmentOptions.Center);
+            // the tip: on a dark felt patch at the bottom middle, under the special's bar, which grows to fit its words (two lines at most)
+            toastPatch = UiKit.MakeCard(top, "Toast patch", Patch, new Vector2(0.5f, 0), new Vector2(0, 26), new Vector2(ToastMaxWidth, 92),
+                                        PatchStitches, 30f, 8f);
+            toastText = MakeText(toastPatch.transform, "Toast", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                                 new Vector2(ToastMaxWidth - 64f, 80f), 34, TMPro.TextAlignmentOptions.Center);
+            toastText.textWrappingMode = TMPro.TextWrappingModes.Normal;
+            toastPatch.gameObject.SetActive(false);
             bustBack = MakeBar(top, "Bust back", new Color(0.1f, 0.1f, 0.12f, 0.6f), new Vector2(BustWidth, 16));
             bustFill = MakeBar(top, "Bust fill", new Color(0.9f, 0.27f, 0.37f, 1f), new Vector2(0, 16));
             UiKit.Round(bustBack, 8f);
@@ -120,7 +129,10 @@ namespace WackyTown.Game
             abilFill.rectTransform.anchorMin = new Vector2(0f, 0f);
             abilFill.rectTransform.anchorMax = new Vector2(0f, 1f);
             abilLabel = MakeText(abilBack.transform, "Ability label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                                 Vector2.zero, new Vector2(260f, 54f), 31, TMPro.TextAlignmentOptions.Center);
+                                 Vector2.zero, new Vector2(220f, 54f), 31, TMPro.TextAlignmentOptions.Center);
+            // a star at the bar's right end when the special is full, so ready does not rest on the colour alone
+            abilReady = UiKit.MakeIcon(abilBack.transform, "Ability ready", "star", new Vector2(104f, 0f), new Vector2(40f, 40f), Color.white);
+            abilReady.gameObject.SetActive(false);
             abilBack.gameObject.SetActive(false);
 
             // the race's results (ui.js results and #results): a cream panel over the town, hidden until a race ends
@@ -184,11 +196,18 @@ namespace WackyTown.Game
             RebuildPopups();
         }
 
-        // ui.js toast(text): the message at the bottom, for 3.2 s.
+        // ui.js toast(text): the message at the bottom, for 3.2 s, on a patch that fits it: one line if it can, two at most.
         public void Toast(string text)
         {
+            toastPatch.gameObject.SetActive(true);
             toastText.text = text;
             toastLeft = ToastLife;
+            float inner = ToastMaxWidth - 64f;
+            Vector2 one = toastText.GetPreferredValues(text, 10000f, 0f);
+            float width = Mathf.Min(inner, one.x);
+            Vector2 wrapped = toastText.GetPreferredValues(text, width, 0f);
+            toastText.rectTransform.sizeDelta = new Vector2(width + 2f, wrapped.y);
+            ((RectTransform)toastPatch.transform).sizeDelta = new Vector2(width + 64f, wrapped.y + 30f);
         }
 
         // The speed as the HUD writes it: the car's forward speed in metres a second, in miles an hour (2.237) or km/h (3.6), rounded as ui.js
@@ -205,6 +224,7 @@ namespace WackyTown.Game
             string combo = hud.Combo > 1.01
                 ? " <size=60%><color=#e84a5f>x" + hud.Combo.ToString("F1", CultureInfo.InvariantCulture) + "</color></size>"
                 : "";
+            SetScoreLines(3);
             scoreText.text = "Score " + ((long)hud.Score).ToString(CultureInfo.InvariantCulture) + combo + "\n" +
                              "Buttons " + hud.Buttons + "/" + hud.Of + "\n" +
                              "Best " + ((long)hud.Best).ToString(CultureInfo.InvariantCulture);
@@ -243,8 +263,9 @@ namespace WackyTown.Game
             }
         }
 
-        // ui.js abilityHud: the special's bar, shown for a car that has one. It fills as the special charges, goes green once it is full and
-        // ready, and orange while it is going off. The label is the desktop's: the key (Q) and the special's short name.
+        // ui.js abilityHud: the special's bar, shown for a car that has one. It fills as the special charges, goes green with a star once it
+        // is full and ready, and orange while it is going off. The label is the control the player last drove with (Q, or LB on a gamepad;
+        // a touch screen has the special's own button) and the special's short name.
         public void Ability(Car car)
         {
             CarAbility a = car != null ? car.Abil : null;
@@ -256,7 +277,9 @@ namespace WackyTown.Game
             abilFill.color = live ? new Color(1f, 0.541f, 0.239f, 1f)
                 : ready ? new Color(0.561f, 0.839f, 0.706f, 1f)
                 : new Color(0.949f, 0.757f, 0.306f, 1f);
-            abilLabel.text = "Q · " + ShortName(a.Kind);
+            string key = DriveInput.SpecialKey();
+            abilLabel.text = key.Length > 0 ? key + " · " + ShortName(a.Kind) : ShortName(a.Kind);
+            abilReady.gameObject.SetActive(ready);
         }
 
         // vehicles.js ABILITIES' short names, as the bar shows them.
@@ -317,8 +340,11 @@ namespace WackyTown.Game
                 ? "Place <color=#e84a5f>" + hud.Pos.ToString(CultureInfo.InvariantCulture) + "</color><size=60%>/" +
                   hud.Of.ToString(CultureInfo.InvariantCulture) + "</size>\n"
                 : "";
-            scoreText.text = place + "Checkpoint " + hud.Cp.ToString(CultureInfo.InvariantCulture) + "<size=60%>/" +
-                             hud.Cps.ToString(CultureInfo.InvariantCulture) + "</size>\n" + (clock ? "Time left " : "Time ") + time;
+            string checkpoint = "Checkpoint " + hud.Cp.ToString(CultureInfo.InvariantCulture) + "<size=60%>/" +
+                                hud.Cps.ToString(CultureInfo.InvariantCulture) + "</size>";
+            // Beat the Clock leads with the time left, which is what the player is racing; a race leads with the place
+            scoreText.text = clock ? "Time left " + time + "\n" + checkpoint : place + checkpoint + "\nTime " + time;
+            SetScoreLines(place.Length > 0 ? 3 : 2);
             speedText.text = SpeedText(speed);
             fuzzText.text = "";
             bustBack.gameObject.SetActive(false);
@@ -417,7 +443,11 @@ namespace WackyTown.Game
             if (toastLeft > 0)
             {
                 toastLeft -= dt;
-                if (toastLeft <= 0) toastText.text = "";
+                if (toastLeft <= 0)
+                {
+                    toastText.text = "";
+                    toastPatch.gameObject.SetActive(false);
+                }
             }
             bool changed = false;
             for (int i = popups.Count - 1; i >= 0; i--)
@@ -430,6 +460,14 @@ namespace WackyTown.Game
                 }
             }
             if (changed) RebuildPopups();
+        }
+
+        // The score patch fits the mode's lines: three for the joyride and a race, two for Beat the Clock. Its width stays as it is.
+        void SetScoreLines(int lines)
+        {
+            float height = lines >= 3 ? ScoreLinesHeight : ScoreTwoLinesHeight;
+            RectTransform rect = (RectTransform)scorePatch.transform;
+            if (Mathf.Abs(rect.sizeDelta.y - height) > 0.5f) rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
         }
 
         // Takes the HUD off the screen.
