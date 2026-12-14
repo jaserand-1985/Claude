@@ -291,12 +291,14 @@ namespace WackyTown.Game
             menu.ShowSettings(SettingLines());
         }
 
-        // The six settings as the screen shows them: each one's label, its choices with their words, and the choice that is on.
+        // The settings as the screen shows them: each one's label, its choices with their words, and the choice that is on. Steering
+        // (buttons or tilt) is left off the screen until tilt steering is ported, as it changes nothing yet; it stays saved.
         MenuView.SettingLine[] SettingLines()
         {
-            string[] keys = GameSettings.Keys();
-            var lines = new MenuView.SettingLine[keys.Length];
-            for (int k = 0; k < keys.Length; k++)
+            var keys = new List<string>(GameSettings.Keys());
+            keys.Remove(GameSettings.Steering);
+            var lines = new MenuView.SettingLine[keys.Count];
+            for (int k = 0; k < keys.Count; k++)
             {
                 string key = keys[k];
                 string[] choices = GameSettings.Choices(key);

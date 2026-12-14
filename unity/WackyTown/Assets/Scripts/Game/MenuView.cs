@@ -113,6 +113,7 @@ namespace WackyTown.Game
 
         // the settings screen: each row's label, its buttons, their plates and words, and the key and choices each row is for
         readonly TMPro.TextMeshProUGUI[] settingLabel = new TMPro.TextMeshProUGUI[SettingRows];
+        readonly Image[] settingRows = new Image[SettingRows];
         readonly Button[,] settingButtons = new Button[SettingRows, SettingOptions];
         readonly Image[,] settingPlates = new Image[SettingRows, SettingOptions];
         readonly TMPro.TextMeshProUGUI[,] settingTexts = new TMPro.TextMeshProUGUI[SettingRows, SettingOptions];
@@ -129,8 +130,8 @@ namespace WackyTown.Game
 
             // ---- the title: the logo, a card for each way to play, and Settings (and Quit, on a computer) along the foot
             title = UiKit.MakeGroup(top, "Title");
-            UiKit.MakeFade(title.transform, "Title shade below", true, 620f, new Color(ink.r, ink.g, ink.b, 0.6f));
-            UiKit.MakeFade(title.transform, "Title shade above", false, 320f, new Color(ink.r, ink.g, ink.b, 0.3f));
+            UiKit.MakeFade(title.transform, "Title shade below", true, 500f, new Color(ink.r, ink.g, ink.b, 0.4f));
+            UiKit.MakeFade(title.transform, "Title shade above", false, 280f, new Color(ink.r, ink.g, ink.b, 0.18f));
             Transform titleSafe = UiKit.MakeSafeGroup(title.transform, "Title safe area").transform;
 
             RectTransform logo = UiKit.MakeHolder(titleSafe, "Logo", Middle, Middle, new Vector2(0f, 265f), new Vector2(1400f, 300f));
@@ -183,6 +184,10 @@ namespace WackyTown.Game
             stuntTabButton = UiKit.MakeButton(coursesPanel, "Tab stunt park", new Vector2(178f, 290f), new Vector2(350f, 72f), paper, ink,
                                               "Stunt Park", 38, () => { if (OnCourseTab != null) OnCourseTab(true); }, 36f);
             cardsScroll = UiKit.MakeScroll(coursesPanel, "Course list", new Vector2(0f, -105f), new Vector2(1000f, 680f), out cardsContent);
+            // the list's foot fades into the card, so a card cut off there reads as more to scroll to
+            Image listFoot = UiKit.MakePanel(coursesPanel, "Course list foot", cream, Middle, new Vector2(0f, -105f - 340f + 35f), new Vector2(1000f, 70f));
+            listFoot.sprite = UiKit.FadeSprite;
+            cardsContent.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(0, 0, 0, 70); // the last card can scroll clear of the fade
             BackCorner(coursesSafe, "Courses back");
 
             // ---- the garage, in two columns: the car on the left (FrontEnd's camera puts it there), with its name, the arrows to change it,
@@ -327,8 +332,9 @@ namespace WackyTown.Game
             for (int r = 0; r < SettingRows; r++)
             {
                 float y = 290f - 104f * r;
-                UiKit.Round(UiKit.MakePanel(settingsPanel, "Setting row " + (r + 1), new Color(ink.r, ink.g, ink.b, 0.06f), Middle, new Vector2(0f, y),
-                                            new Vector2(1000f, 92f)), 46f);
+                settingRows[r] = UiKit.MakePanel(settingsPanel, "Setting row " + (r + 1), new Color(ink.r, ink.g, ink.b, 0.06f), Middle, new Vector2(0f, y),
+                                                 new Vector2(1000f, 92f));
+                UiKit.Round(settingRows[r], 46f);
                 settingLabel[r] = UiKit.MakeText(settingsPanel, "Setting label " + (r + 1), Middle, new Vector2(-320f, y), new Vector2(320f, 84f), 36,
                                                  TMPro.TextAlignmentOptions.Left, ink);
                 for (int o = 0; o < SettingOptions; o++)
@@ -343,7 +349,7 @@ namespace WackyTown.Game
             }
             UiKit.MakeText(settingsPanel, "Settings note", Middle, new Vector2(0f, -335f), new Vector2(980f, 80f), 26,
                            TMPro.TextAlignmentOptions.Center, new Color(ink.r, ink.g, ink.b, 0.8f)).text =
-                "Steering is saved, but not used yet. Sound and music play now. Graphics and time of day change only the sky and its fog.";
+                "Changes are saved as soon as you pick them.";
             UiKit.MakeButton(settingsPanel, "Settings done", new Vector2(0f, -432f), new Vector2(320f, 96f), red, white, "Done", 48, Back, 48f);
 
             HideAll();
@@ -468,8 +474,24 @@ namespace WackyTown.Game
         public void ShowSettings(SettingLine[] lines)
         {
             Show(settings);
-            for (int r = 0; r < lines.Length && r < SettingRows; r++)
+            int count = Math.Min(lines.Length, SettingRows);
+            float firstY = 290f - (SettingRows - count) * 52f; // fewer rows sit in the middle of the space for six
+            for (int r = 0; r < SettingRows; r++)
             {
+                bool used = r < count;
+                settingRows[r].gameObject.SetActive(used);
+                settingLabel[r].gameObject.SetActive(used);
+                if (!used)
+                {
+                    settingKeys[r] = null;
+                    settingChoices[r] = null;
+                    for (int o = 0; o < SettingOptions; o++) settingButtons[r, o].gameObject.SetActive(false);
+                    continue;
+                }
+                float y = firstY - 104f * r;
+                ((RectTransform)settingRows[r].transform).anchoredPosition = new Vector2(0f, y);
+                RectTransform labelRect = settingLabel[r].rectTransform;
+                labelRect.anchoredPosition = new Vector2(labelRect.anchoredPosition.x, y);
                 SettingLine line = lines[r];
                 settingKeys[r] = line.Key;
                 settingChoices[r] = line.Choices;
@@ -482,7 +504,7 @@ namespace WackyTown.Game
                     if (!shown) continue;
                     RectTransform rect = (RectTransform)settingButtons[r, o].transform;
                     rect.sizeDelta = new Vector2(width, 72f);
-                    rect.anchoredPosition = new Vector2(SettingsLeft + width / 2f + o * (width + 14f), rect.anchoredPosition.y);
+                    rect.anchoredPosition = new Vector2(SettingsLeft + width / 2f + o * (width + 14f), y);
                     // the label's box follows the button's width
                     settingTexts[r, o].rectTransform.sizeDelta = new Vector2(width - 28f, 72f - 14f);
                     bool on = string.Equals(line.Choices[o], line.Current, StringComparison.Ordinal);

@@ -190,11 +190,26 @@ namespace WackyTown.Game
         // Without the font assets (Wacky Town > Make the menu fonts) it keeps the default font.
         public static TMPro.TextMeshProUGUI Headline(TMPro.TextMeshProUGUI text)
         {
-            if (DisplayFont != null) text.font = DisplayFont;
-            if (HeadlineMaterial != null) text.fontSharedMaterial = HeadlineMaterial;
+            UseDisplayFont(text);
             text.enableAutoSizing = true;
             text.fontSizeMax = text.fontSize;
             text.fontSizeMin = text.fontSize * 0.5f;
+            return text;
+        }
+
+        // The display font with the headline's outline and shadow, without shrinking to fit: for numbers that change every frame (the HUD's).
+        public static TMPro.TextMeshProUGUI UseDisplayFont(TMPro.TextMeshProUGUI text)
+        {
+            if (DisplayFont != null) text.font = DisplayFont;
+            if (HeadlineMaterial != null) text.fontSharedMaterial = HeadlineMaterial;
+            return text;
+        }
+
+        // The body font with a thin ink outline and a soft shadow, for text over the town (the HUD's), which has no plate behind it.
+        public static TMPro.TextMeshProUGUI UseOutlinedBody(TMPro.TextMeshProUGUI text)
+        {
+            if (BodyFont != null) text.font = BodyFont;
+            if (BodyOutlineMaterial != null) text.fontSharedMaterial = BodyOutlineMaterial;
             return text;
         }
 
@@ -236,11 +251,13 @@ namespace WackyTown.Game
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static TMPro.TMP_FontAsset displayFont;
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static TMPro.TMP_FontAsset bodyFont;
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Material headlineMaterial;
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup] static Material bodyOutlineMaterial;
 
         // the web game's fonts, made by Wacky Town > Make the menu fonts; null until they are made
         public static TMPro.TMP_FontAsset DisplayFont { get { LoadFonts(); return displayFont; } }
         public static TMPro.TMP_FontAsset BodyFont { get { LoadFonts(); return bodyFont; } }
         public static Material HeadlineMaterial { get { LoadFonts(); return headlineMaterial; } }
+        public static Material BodyOutlineMaterial { get { LoadFonts(); return bodyOutlineMaterial; } }
 
         static void LoadFonts()
         {
@@ -249,6 +266,7 @@ namespace WackyTown.Game
             displayFont = Resources.Load<TMPro.TMP_FontAsset>("Fonts/LuckiestGuy SDF");
             bodyFont = Resources.Load<TMPro.TMP_FontAsset>("Fonts/Fredoka SDF");
             headlineMaterial = Resources.Load<Material>("Fonts/LuckiestGuy SDF Headline");
+            bodyOutlineMaterial = Resources.Load<Material>("Fonts/Fredoka SDF Outline");
         }
 
         // a white rounded square, nine-sliced, for plates and cards

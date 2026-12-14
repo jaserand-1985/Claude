@@ -64,8 +64,8 @@ namespace WackyTown.Game
         }
 
         // The icons' names: star (Joyride), flag (Checkpoint Race), clock (Beat the Clock), gear (Settings), left and right (arrows and
-        // Back), and cross (Quit).
-        public static readonly string[] IconNames = { "star", "flag", "clock", "gear", "left", "right", "cross" };
+        // Back), cross (Quit), and pause and camera (the HUD's buttons).
+        public static readonly string[] IconNames = { "star", "flag", "clock", "gear", "left", "right", "cross", "pause", "camera" };
 
         // An icon, size by size pixels, in a puffy plush style: round ends and soft corners. Null for a name it does not know.
         public static byte[] Icon(string name, int size)
@@ -102,6 +102,10 @@ namespace WackyTown.Game
                     return (x, y) => Math.Min(Segment(x, y, 0.22f, 0.55f, -0.3f, 0f), Segment(x, y, -0.3f, 0f, 0.22f, -0.55f)) - 0.14f;
                 case "right":
                     return (x, y) => Math.Min(Segment(x, y, -0.22f, 0.55f, 0.3f, 0f), Segment(x, y, 0.3f, 0f, -0.22f, -0.55f)) - 0.14f;
+                case "pause":
+                    return (x, y) => Math.Min(RoundRect(x + 0.25f, y, 0.14f, 0.5f, 0.1f), RoundRect(x - 0.25f, y, 0.14f, 0.5f, 0.1f));
+                case "camera":
+                    return Camera;
                 case "cross":
                     return (x, y) => Math.Min(Segment(x, y, -0.5f, -0.5f, 0.5f, 0.5f), Segment(x, y, -0.5f, 0.5f, 0.5f, -0.5f)) - 0.13f;
                 default:
@@ -135,6 +139,16 @@ namespace WackyTown.Game
             float hand = Segment(x, y, 0f, cy, 0.25f, cy + 0.33f) - 0.07f;
             float pin = Length(x, y - cy) - 0.12f;
             return Math.Min(Math.Min(Math.Min(ring, button), Math.Min(stem, hand)), pin);
+        }
+
+        // A camera: a rounded body with a lens cut into it and the viewfinder's bump on top.
+        static float Camera(float x, float y)
+        {
+            float body = RoundRect(x, y + 0.1f, 0.74f, 0.46f, 0.16f);
+            float bump = RoundRect(x + 0.26f, y - 0.42f, 0.22f, 0.12f, 0.06f);
+            float lens = Length(x, y + 0.1f);
+            float shape = Math.Max(body, -(lens - 0.3f));   // the ring round the lens is cut out
+            return Math.Min(Math.Min(shape, lens - 0.16f), bump);
         }
 
         // A cog with eight rounded teeth and a hole.

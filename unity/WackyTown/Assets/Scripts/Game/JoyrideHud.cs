@@ -43,6 +43,10 @@ namespace WackyTown.Game
         readonly TMPro.TextMeshProUGUI abilLabel;
         bool pauseTapped, cameraTapped; // the pause and camera buttons, tapped since their owner last took them
         const float MiniSize = 110f;    // style.css's .mini: 11 units across, on the 1080-high reference screen
+        static readonly Color Ink = new Color(0.165f, 0.176f, 0.263f, 1f);
+        static readonly Color Patch = new Color(0.165f, 0.176f, 0.263f, 0.62f);           // the dark felt behind the score and the speed
+        static readonly Color PatchStitches = new Color(1f, 0.965f, 0.878f, 0.45f);       // cream stitches on it
+        readonly Transform hudTop;      // the safe area, which holds everything on the HUD
 
         // the race's results screen, on a canvas of its own, so that the HUD can go while it shows
         const int ResultRows = 4;   // the most rows in a results table: the four racers
@@ -54,34 +58,35 @@ namespace WackyTown.Game
 
         public JoyrideHud()
         {
-            root = new GameObject("Joyride HUD", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
-            Canvas canvas = root.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 10;
-            UnityEngine.UI.CanvasScaler scaler = root.GetComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            root.AddComponent<UnityEngine.UI.GraphicRaycaster>(); // for the pause and camera buttons; the rest of the HUD takes no clicks
+            // The canvas always shows the whole 1920 by 1080 reference screen (a wider or taller one adds room), and the HUD sits in the
+            // safe area, clear of a phone's notch.
+            root = UiKit.MakeCanvas("Joyride HUD", 10, true, true); // raycast for the pause and camera buttons; the rest takes no clicks
+            Transform top = UiKit.MakeSafeGroup(root.transform, "HUD safe area").transform;
+            hudTop = top;
 
-            Transform top = root.transform;
+            // the score (or the race's place, checkpoint and time) and the speed, on dark felt patches with light stitches
+            UiKit.MakeCard(top, "Score patch", Patch, new Vector2(0, 1), new Vector2(32, -28), new Vector2(560, 200), PatchStitches, 34f, 9f);
+            UiKit.MakeCard(top, "Speed patch", Patch, new Vector2(1, 1), new Vector2(-32, -28), new Vector2(340, 112), PatchStitches, 34f, 9f);
             // ui.js: #bPause and #bCam go to main.js's 'pause' and 'camera' actions, as Escape and C do
-            MiniButton(top, "Pause button", "II", 1, () => pauseTapped = true);
-            MiniButton(top, "Camera button", "CAM", 0, () => cameraTapped = true);
-            scoreText = MakeText(top, "Score", new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -40), new Vector2(700, 240), 44,
-                                 TMPro.TextAlignmentOptions.TopLeft);
-            fuzzText = MakeText(top, "Fuzz", new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -270), new Vector2(700, 60), 36,
+            MiniButton(top, "Pause button", "pause", 1, () => pauseTapped = true);
+            MiniButton(top, "Camera button", "camera", 0, () => cameraTapped = true);
+            scoreText = UiKit.UseDisplayFont(MakeText(top, "Score", new Vector2(0, 1), new Vector2(0, 1), new Vector2(64, -46), new Vector2(520, 170), 42,
+                                                      TMPro.TextAlignmentOptions.TopLeft));
+            scoreText.lineSpacing = -8f;
+            fuzzText = MakeText(top, "Fuzz", new Vector2(0, 1), new Vector2(0, 1), new Vector2(48, -246), new Vector2(700, 60), 36,
                                 TMPro.TextAlignmentOptions.TopLeft);
-            speedText = MakeText(top, "Speed", new Vector2(1, 1), new Vector2(1, 1), new Vector2(-48, -40), new Vector2(420, 120), 60,
-                                 TMPro.TextAlignmentOptions.TopRight);
+            speedText = UiKit.UseDisplayFont(MakeText(top, "Speed", new Vector2(1, 1), new Vector2(1, 1), new Vector2(-60, -44), new Vector2(300, 90), 64,
+                                                      TMPro.TextAlignmentOptions.TopRight));
             popupText = MakeText(top, "Popups", new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-48, 0), new Vector2(760, 420), 40,
                                  TMPro.TextAlignmentOptions.MidlineRight);
-            bigText = MakeText(top, "Banner", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120), new Vector2(1400, 160),
-                               96, TMPro.TextAlignmentOptions.Center);
+            bigText = UiKit.UseDisplayFont(MakeText(top, "Banner", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 120),
+                                                    new Vector2(1400, 160), 100, TMPro.TextAlignmentOptions.Center));
             toastText = MakeText(top, "Toast", new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 60), new Vector2(1500, 80), 40,
                                  TMPro.TextAlignmentOptions.Center);
             bustBack = MakeBar(top, "Bust back", new Color(0.1f, 0.1f, 0.12f, 0.6f), new Vector2(BustWidth, 16));
             bustFill = MakeBar(top, "Bust fill", new Color(0.9f, 0.27f, 0.37f, 1f), new Vector2(0, 16));
+            UiKit.Round(bustBack, 8f);
+            UiKit.Round(bustFill, 8f);
             bustBack.rectTransform.anchorMin = bustBack.rectTransform.anchorMax = bustBack.rectTransform.pivot = new Vector2(0, 1);
             bustBack.rectTransform.anchoredPosition = new Vector2(48, -320);
             bustFill.rectTransform.anchorMin = bustFill.rectTransform.anchorMax = bustFill.rectTransform.pivot = new Vector2(0, 1);
@@ -90,11 +95,13 @@ namespace WackyTown.Game
             bustFill.gameObject.SetActive(false);
 
             // the damage bar: a pill over the bottom centre, with the stuffing left as its fill (ui.js damageHud and #dmgBar)
-            dmgBack = MakeBar(top, "Damage back", new Color(0.165f, 0.176f, 0.263f, 0.35f), new Vector2(200f, 34f));
+            dmgBack = MakeBar(top, "Damage back", Patch, new Vector2(200f, 34f));
+            UiKit.Round(dmgBack, 17f);
             dmgBack.rectTransform.anchorMin = dmgBack.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             dmgBack.rectTransform.pivot = new Vector2(0.5f, 0f);
             dmgBack.rectTransform.anchoredPosition = new Vector2(0f, 190f);
             dmgFill = MakeBar(dmgBack.transform, "Damage fill", new Color(0.561f, 0.839f, 0.706f, 1f), Vector2.zero);
+            UiKit.Round(dmgFill, 17f);
             dmgFill.rectTransform.anchorMin = new Vector2(0f, 0f);
             dmgFill.rectTransform.anchorMax = new Vector2(1f, 1f);
             TMPro.TextMeshProUGUI label = MakeText(dmgBack.transform, "Damage label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
@@ -103,11 +110,13 @@ namespace WackyTown.Game
             dmgBack.gameObject.SetActive(false);
 
             // the specials' bar: a long pill under the damage bar, filled as the special charges (ui.js abilityHud and #abil)
-            abilBack = MakeBar(top, "Ability back", new Color(0.165f, 0.176f, 0.263f, 0.35f), new Vector2(260f, 54f));
+            abilBack = MakeBar(top, "Ability back", Patch, new Vector2(260f, 54f));
+            UiKit.Round(abilBack, 27f);
             abilBack.rectTransform.anchorMin = abilBack.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             abilBack.rectTransform.pivot = new Vector2(0.5f, 0f);
             abilBack.rectTransform.anchoredPosition = new Vector2(0f, 130f);
             abilFill = MakeBar(abilBack.transform, "Ability fill", new Color(0.949f, 0.757f, 0.306f, 1f), Vector2.zero);
+            UiKit.Round(abilFill, 27f);
             abilFill.rectTransform.anchorMin = new Vector2(0f, 0f);
             abilFill.rectTransform.anchorMax = new Vector2(0f, 1f);
             abilLabel = MakeText(abilBack.transform, "Ability label", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
@@ -115,29 +124,26 @@ namespace WackyTown.Game
             abilBack.gameObject.SetActive(false);
 
             // the race's results (ui.js results and #results): a cream panel over the town, hidden until a race ends
-            resultsRoot = new GameObject("Race results", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
-            Canvas resultsCanvas = resultsRoot.GetComponent<Canvas>();
-            resultsCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            resultsCanvas.sortingOrder = 20;
-            UnityEngine.UI.CanvasScaler resultsScaler = resultsRoot.GetComponent<UnityEngine.UI.CanvasScaler>();
-            resultsScaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            resultsScaler.referenceResolution = new Vector2(1920f, 1080f);
-            resultsScaler.matchWidthOrHeight = 0.5f;
-
-            resultsPanel = MakeBar(resultsRoot.transform, "Results panel", new Color(1f, 0.965f, 0.878f, 0.96f), new Vector2(1000f, 860f));
-            resultsPanel.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
-            resultsPanel.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            resultsPanel.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            // a felt card like the menus', on a canvas of its own, with a shade over the town
+            resultsRoot = UiKit.MakeCanvas("Race results", 20, true, true);
+            UiKit.MakePanel(resultsRoot.transform, "Results shade", new Color(0.05f, 0.05f, 0.1f, 0.4f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                            new Vector2(8000f, 6000f));
+            Transform resultsSafe = UiKit.MakeSafeGroup(resultsRoot.transform, "Results safe area").transform;
+            RectTransform resultsHolder = UiKit.MakeHolder(resultsSafe, "Results holder", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                                                           new Vector2(1000f, 860f));
+            resultsPanel = UiKit.MakeCard(resultsHolder, "Results panel", new Color(1f, 0.965f, 0.878f, 0.97f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                                          new Vector2(1000f, 860f), new Color(Ink.r, Ink.g, Ink.b, 0.35f));
+            UiKit.Motion(resultsHolder.gameObject, new Vector2(0f, -60f), 0f, 0.45f, 0.85f);
             Transform panel = resultsPanel.transform;
             var anchorTop = new Vector2(0.5f, 1f);
-            resultsTitle = MakeText(panel, "Results title", anchorTop, anchorTop, new Vector2(0f, -50f), new Vector2(940f, 90f), 66,
-                                    TMPro.TextAlignmentOptions.Center);
+            resultsTitle = UiKit.Headline(MakeText(panel, "Results title", anchorTop, anchorTop, new Vector2(0f, -50f), new Vector2(940f, 90f), 70,
+                                                   TMPro.TextAlignmentOptions.Center, UiKit.Hex("#e84a5f")));
             resultsSub = MakeText(panel, "Results course", anchorTop, anchorTop, new Vector2(0f, -140f), new Vector2(940f, 50f), 36,
-                                  TMPro.TextAlignmentOptions.Center);
-            resultsTime = MakeText(panel, "Results time", anchorTop, anchorTop, new Vector2(0f, -200f), new Vector2(940f, 140f), 110,
-                                   TMPro.TextAlignmentOptions.Center);
+                                  TMPro.TextAlignmentOptions.Center, Ink);
+            resultsTime = UiKit.UseDisplayFont(MakeText(panel, "Results time", anchorTop, anchorTop, new Vector2(0f, -200f), new Vector2(940f, 140f), 110,
+                                                        TMPro.TextAlignmentOptions.Center, UiKit.Hex("#f2c14e")));
             resultsNote = MakeText(panel, "Results note", anchorTop, anchorTop, new Vector2(0f, -344f), new Vector2(940f, 100f), 36,
-                                   TMPro.TextAlignmentOptions.Center);
+                                   TMPro.TextAlignmentOptions.Center, Ink);
             resultsPos = new TMPro.TextMeshProUGUI[ResultRows];
             resultsName = new TMPro.TextMeshProUGUI[ResultRows];
             resultsRowTime = new TMPro.TextMeshProUGUI[ResultRows];
@@ -145,21 +151,20 @@ namespace WackyTown.Game
             {
                 float y = -460f - k * 64f;
                 resultsPos[k] = MakeText(panel, "Row place " + (k + 1), anchorTop, anchorTop, new Vector2(-300f, y), new Vector2(80f, 60f), 38,
-                                         TMPro.TextAlignmentOptions.Right);
+                                         TMPro.TextAlignmentOptions.Right, Ink);
                 resultsName[k] = MakeText(panel, "Row name " + (k + 1), anchorTop, anchorTop, new Vector2(-190f, y), new Vector2(420f, 60f), 38,
-                                          TMPro.TextAlignmentOptions.Left);
+                                          TMPro.TextAlignmentOptions.Left, Ink);
                 resultsRowTime[k] = MakeText(panel, "Row time " + (k + 1), anchorTop, anchorTop, new Vector2(300f, y), new Vector2(260f, 60f), 38,
-                                             TMPro.TextAlignmentOptions.Right);
+                                             TMPro.TextAlignmentOptions.Right, Ink);
             }
             var anchorBottom = new Vector2(0.5f, 0f);
             resultsEarned = MakeText(panel, "Results earned", anchorBottom, anchorBottom, new Vector2(0f, 50f), new Vector2(940f, 60f), 38,
-                                     TMPro.TextAlignmentOptions.Center);
+                                     TMPro.TextAlignmentOptions.Center, Ink);
             // the results' buttons: Go again, and Menu (ui.js's #results buttons, again and quit)
-            resultsRoot.AddComponent<UnityEngine.UI.GraphicRaycaster>();
             UiKit.MakeButton(resultsPanel.transform, "Results again", new Vector2(-200f, -310f), new Vector2(360f, 90f), UiKit.Hex("#e84a5f"),
-                             new Color(1f, 1f, 1f, 1f), "Go again", 44, () => { if (OnAgain != null) OnAgain(); });
+                             new Color(1f, 1f, 1f, 1f), "Go again", 44, () => { if (OnAgain != null) OnAgain(); }, 45f);
             UiKit.MakeButton(resultsPanel.transform, "Results menu", new Vector2(200f, -310f), new Vector2(300f, 90f), UiKit.Hex("#fff6e0"),
-                             UiKit.Hex("#2a2d43"), "Menu", 44, () => { if (OnMenu != null) OnMenu(); });
+                             UiKit.Hex("#2a2d43"), "Menu", 44, () => { if (OnMenu != null) OnMenu(); }, 45f);
             resultsRoot.SetActive(false);
         }
 
@@ -186,11 +191,12 @@ namespace WackyTown.Game
             toastLeft = ToastLife;
         }
 
-        // The speed as the HUD writes it: the car's forward speed in metres a second, in miles an hour (2.237) or km/h (3.6), rounded as ui.js rounds it.
+        // The speed as the HUD writes it: the car's forward speed in metres a second, in miles an hour (2.237) or km/h (3.6), rounded as ui.js
+        // rounds it, with the units smaller than the number.
         string SpeedText(double speed)
         {
             long number = (long)System.Math.Floor(System.Math.Abs(speed) * (KmH ? 3.6 : 2.237) + 0.5);
-            return number.ToString(CultureInfo.InvariantCulture) + (KmH ? " km/h" : " mph");
+            return number.ToString(CultureInfo.InvariantCulture) + (KmH ? "<size=50%> km/h</size>" : "<size=50%> mph</size>");
         }
 
         // ui.js updateHud for the joyride: the numbers, the Fuzz and the bust meter. speed is the car's forward speed in metres a second.
@@ -283,13 +289,12 @@ namespace WackyTown.Game
             return tapped;
         }
 
-        // One of style.css's .mini buttons: a cream plate with ink lettering, in the row at the top right under the speed (place 0 is the
-        // right-hand one). A row, not the web's column, keeps them clear of the touch special's pad on a wide phone. The web's are round;
-        // these are square, as the port has no round sprite yet.
-        static void MiniButton(Transform parent, string name, string label, int place, System.Action onClick)
+        // One of style.css's .mini buttons: a round cream felt button with an ink icon, in the row at the top right under the speed (place 0
+        // is the right-hand one). A row, not the web's column, keeps them clear of the touch special's pad on a wide phone.
+        static void MiniButton(Transform parent, string name, string icon, int place, System.Action onClick)
         {
-            UnityEngine.UI.Button button = UiKit.MakeButton(parent, name, Vector2.zero, new Vector2(MiniSize, MiniSize), UiKit.Hex("#fff6e0"),
-                                                            UiKit.Hex("#2a2d43"), label, 36, onClick);
+            UnityEngine.UI.Button button = UiKit.MakeIconButton(parent, name, icon, Vector2.zero, new Vector2(MiniSize, MiniSize), UiKit.Hex("#fff6e0"),
+                                                                UiKit.Hex("#2a2d43"), "", 36, onClick, MiniSize * 0.5f);
             RectTransform rect = (RectTransform)button.transform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
             rect.anchoredPosition = new Vector2(-48f - place * (MiniSize + 8f), -170f);
@@ -367,7 +372,7 @@ namespace WackyTown.Game
         // Adds the minimap in the corner, over the town's layout and its landmarks.
         public void AddMap(TownLayout layout, IList<TownLandmark> landmarks)
         {
-            map = new MinimapView(root.transform, layout, landmarks);
+            map = new MinimapView(hudTop, layout, landmarks);
         }
 
         // The map is on for the town and for a stunt race (with its own picture, from SetMapBase), and off where no race or town is shown.
@@ -444,8 +449,16 @@ namespace WackyTown.Game
         }
 
         // A line of text, anchored to a corner or an edge: the anchor is set first, then the pivot, then the position (ui-ugui's order).
+        // White text over the town has the body font with a thin outline and shadow; text on the results' cream card is ink, in the plain
+        // body font.
         TMPro.TextMeshProUGUI MakeText(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size,
                                        int fontSize, TMPro.TextAlignmentOptions alignment)
+        {
+            return UiKit.UseOutlinedBody(MakeText(parent, name, anchor, pivot, position, size, fontSize, alignment, Color.white));
+        }
+
+        TMPro.TextMeshProUGUI MakeText(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 position, Vector2 size,
+                                       int fontSize, TMPro.TextAlignmentOptions alignment, Color colour)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -458,10 +471,11 @@ namespace WackyTown.Game
             TMPro.TextMeshProUGUI text = go.AddComponent<TMPro.TextMeshProUGUI>();
             text.fontSize = fontSize;
             text.alignment = alignment;
-            text.color = Color.white;
+            text.color = colour;
             text.richText = true;
             text.raycastTarget = false;
             text.text = "";
+            if (UiKit.BodyFont != null) text.font = UiKit.BodyFont;
             return text;
         }
 
