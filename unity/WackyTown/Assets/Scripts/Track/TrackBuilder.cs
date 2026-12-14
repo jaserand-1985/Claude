@@ -15,7 +15,7 @@ namespace WackyTown.Tracks
     {
         public double S;     // distance along the track where the gap starts
         public double Len;   // metres without road
-        public double V;     // speed a car should leave at
+        public double V;     // speed a car should leave at, for the gravity the track was built with
     }
 
     public struct FrameInfo
@@ -62,7 +62,12 @@ namespace WackyTown.Tracks
     {
         const double D2R = Math.PI / 180.0;
         const double Ramp = 0.22;     // turns ease in and out over this share of their length
-        public const double DefaultGravity = 15.0;
+        // The web game's gravity (GRAV in trackride.js, 15 m/s^2). The stunt tracks' gap speeds (a G piece's v) were set for it.
+        public const double DesignGravity = 15.0;
+        // The gravity the port's stunt tracks drive with: real gravity, chosen over the web game's 15 so that a hump throws the car at
+        // lower speeds (about 0.81 times the web game's). A track built with any gravity keeps the web game's shape: each gap's speed
+        // is scaled by sqrt(g / DesignGravity), which leaves its arc (g / v^2) as it was. The parity checks build with 15.
+        public const double DefaultGravity = 9.81;
 
         static double SStep(double x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
         static double SStepD(double x) => (x <= 0 || x >= 1) ? 0 : 6 * x * (1 - x);
@@ -118,7 +123,8 @@ namespace WackyTown.Tracks
                         return (2 * Math.PI * (1 - Shape * Math.Cos(2 * Math.PI * x))) / Len;
                     case 'G':
                         // a projectile's path bends down by g cos(pitch) / v^2 per metre, v slowing as it climbs
-                        return (-Gravity * Math.Cos(th)) / Math.Max(25, V2 - 2 * Gravity * (y - Y0));
+                        // (the floor of 25 m^2/s^2 is the web game's, scaled with the gravity so the arc keeps its shape)
+                        return (-Gravity * Math.Cos(th)) / Math.Max(25 * Gravity / DesignGravity, V2 - 2 * Gravity * (y - Y0));
                     default:
                         return HasPitch ? ((PitchTarget - Th0) * SStepD(x)) / Len : 0;
                 }
@@ -167,7 +173,7 @@ namespace WackyTown.Tracks
                     pr.Kind = 'G';
                     pr.Len = p.len;
                     pr.Gravity = g;
-                    pr.V2 = p.v * p.v;
+                    pr.V2 = p.v * p.v * (g / DesignGravity); // the gap's speed for this gravity (see DefaultGravity)
                     pr.Y0 = st.Y;
                     break;
                 default:
@@ -225,7 +231,7 @@ namespace WackyTown.Tracks
                 PieceData p = def.pieces[pi];
                 if (p.t == "CP") { cps.Add(sig); continue; }
                 if (p.t == "FIN") { finish = sig; continue; }
-                if (p.t == "G") gaps.Add(new GapInfo { S = sig, Len = p.len, V = p.v });
+                if (p.t == "G") gaps.Add(new GapInfo { S = sig, Len = p.len, V = p.v * Math.Sqrt(g / DesignGravity) });
 
                 Program pr = MakeProgram(p, st, hwDef, g, def.rails);
                 int n = Math.Max(1, (int)Math.Ceiling(pr.Len / 0.2));
