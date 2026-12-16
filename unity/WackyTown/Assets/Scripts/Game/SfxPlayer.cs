@@ -26,6 +26,24 @@ namespace WackyTown.Game
         }
 
         AudioContext ctx;
+        internal bool MixTour { get; private set; }
+        MixCapture capture;
+
+        internal void BeginCapture()
+        {
+            if(!MixTour) return;
+            var buffer=new MixCapture(ctx.SampleRate);
+            lock(ctx.Sync) capture=buffer;
+        }
+
+        internal void SaveCapture(string folder)
+        {
+            MixCapture finished;
+            lock(ctx.Sync) { finished=capture; capture=null; }
+            if(finished==null) { Debug.LogError("Mix test failed, no capture"); return; }
+            finished.Save(folder);
+        }
+
         Sfx sfx;
         readonly List<PendingTimer> timers = new List<PendingTimer>();
         readonly System.Random random = new System.Random();
@@ -48,6 +66,8 @@ namespace WackyTown.Game
             };
             sfx.ClearTimeout = id => timers.RemoveAll(t => t.Id == id);
             AudioSource source = GetComponent<AudioSource>();
+            MixTour=FrontEnd.GraphicsTourFolder()!=null && Array.IndexOf(Environment.GetCommandLineArgs(),"-mixShots")>=0;
+            source.ignoreListenerPause=MixTour;
             source.clip = AudioClip.Create("Sound silence", rate, 1, rate, false);
             source.loop = true;
             source.Play();
@@ -65,7 +85,16 @@ namespace WackyTown.Game
         void OnAudioFilterRead(float[] data, int channels)
         {
             if (ctx == null) return;
-            lock (ctx.Sync) ctx.Render(data, channels, data.Length / channels);
+            lock (ctx.Sync)
+            {
+                ctx.Render(data,channels,data.Length/channels);
+                if(MixTour)
+                {
+                    capture?.Append(data,channels,sfx);
+                    // This explicit tour records our own synth only and stays silent.
+                    Array.Clear(data,0,data.Length);
+                }
+            }
         }
 
         void Update()

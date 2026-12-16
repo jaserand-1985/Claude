@@ -113,10 +113,11 @@ namespace WackyTown.Game
             if (state != specialState)
             {
                 specialState = state;
-                special.Image.color = state == 2 ? Rgba(255, 138, 61, 0.9f) : state == 1 ? Rgba(242, 193, 78, 0.9f) : Rgba(255, 243, 220, 0.45f);
+                special.Image.color = state == 2 ? Rgba(65, 42, 72, 0.85f) : state == 1 ? Rgba(242, 193, 78, 0.9f) : Rgba(255, 243, 220, 0.45f);
                 specialLabel.color = state == 2 ? new Color(1f, 1f, 1f, 1f) : Ink;
             }
-            specialFill.fillAmount = live || ready ? 0f : (float)Math.Min(1, Math.Max(0, a.Charge));
+            specialFill.color = live ? Rgba(255, 138, 61, .94f) : Rgba(242, 193, 78, .85f);
+            specialFill.fillAmount = ready ? 0f : (float)a.Meter;
 
             string name = JoyrideHud.ShortName(a.Kind);
             if (name != specialName)

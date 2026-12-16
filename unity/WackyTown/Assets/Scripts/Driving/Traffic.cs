@@ -17,6 +17,12 @@ namespace WackyTown.Driving
     // other, honk when they are in the way, and slide and spin when they are shoved. They drive the town's own lanes and junctions.
     public sealed class Traffic
     {
+        public bool PassClosed;
+        readonly List<GroundPoint> west = new List<GroundPoint>(), east = new List<GroundPoint>();
+        readonly List<GroundPoint> north=new List<GroundPoint>();
+        readonly int localCount;
+        List<GroundPoint> circuit;
+        const int ThroughCount=18;
         const double LANE = 3; // the lane's offset from the road's centre line (traffic.js's LANE)
 
         public readonly TownLayout Layout;
@@ -54,7 +60,13 @@ namespace WackyTown.Driving
             Kinds = TrafficKinds.All();
             double wsum = 0;
             foreach (TrafficKind kd in Kinds) wsum += kd.Weight;
-            for (int i = 0; i < count; i++)
+            if(layout.WestGround!=null && count>0) BuildCircuit(west);
+            if(layout.EastRoad!=null && count>0) BuildCircuit(east);
+            if(layout.HighGround!=null && count>0) BuildCircuit(north);
+            localCount=count;
+            circuit=west.Count>0?west:east;
+            int through = circuit.Count > 0 ? ThroughCount : 0;
+            for (int i = 0; i < count + through; i++)
             {
                 double r = ((i * 0.6180339887) % 1) * wsum;
                 int k = 0;
@@ -65,6 +77,11 @@ namespace WackyTown.Driving
                 }
                 var c = new TrafficCar(k, Kinds[k]);
                 c.Colour = Kinds[k].Colours[i % Kinds[k].Colours.Length];
+                if (i >= count)
+                {
+                    c.Phase = "pass";
+                    c.S = (i-count+.31)*circuit.Count/through;
+                }
                 Cars.Add(c);
             }
         }
@@ -72,14 +89,23 @@ namespace WackyTown.Driving
         // traffic.js's reset: every car starts off the road, and each is then spawned 30 to 200 m from the player.
         public void Reset(double px, double pz)
         {
+            SelectCircuit(px,pz);
             foreach (TrafficCar c in Cars) c.State = "off";
-            foreach (TrafficCar c in Cars) Spawn(c, px, pz, 30, 200, false);
+            foreach (TrafficCar c in Cars)
+            {
+                if (c.Phase == "pass") Resume(c, px, pz);
+                else if (!PassClosed) Spawn(c, px, pz, 30, 200, false);
+            }
         }
 
         // traffic.js's update: dt seconds of driving at game time t, with the player at (px, pz). hasCamera: whether there is a camera,
         // so that spawns keep out of view (InView). dyn: the things traffic should stop for (the player's car, rivals and cops).
         public void Update(double dt, double t, double px, double pz, bool hasCamera, List<Body> dyn)
         {
+            if (PassClosed) return;
+            // Share a single fleet. Change loops only once the old loop is
+            // completely beyond draw range, with hysteresis across Wacky Town.
+            SelectCircuit(px,pz);
             grid.Clear();
             foreach (TrafficCar c in Cars)
             {
@@ -91,20 +117,47 @@ namespace WackyTown.Driving
             {
                 if (c.State == "off")
                 {
-                    if (spawns++ < 2) Spawn(c, px, pz, 90, 210, hasCamera);
+                    if (c.Phase == "pass")
+                    {
+                        if ((c.T -= dt) <= 0) Resume(c, px, pz);
+                        continue;
+                    }
+                    if (Math.Abs(pz)<=TownLayout.HALF+210 && Math.Abs(px) <= TownLayout.HALF+210 && spawns++ < 2) Spawn(c, px, pz, 90, 210, hasCamera);
                     continue;
                 }
                 c.T += dt;
                 double dx = c.Pos.X - px, dz = c.Pos.Z - pz;
                 double dist2 = dx * dx + dz * dz;
                 // recycle cars that are far away (or long-parked wrecks out of sight)
-                if (dist2 > 235 * 235 || (c.State == "parked" && dist2 > 70 * 70 && !InView(c.Pos.X, c.Pos.Y, c.Pos.Z)))
+                if ((dist2 > 235 * 235 && (c.Phase != "pass" || c.State != "drive")) || (c.State == "parked" && dist2 > 70 * 70 && !InView(c.Pos.X, c.Pos.Y, c.Pos.Z)))
                 {
                     c.State = "off";
+                    c.T = 0;
                     continue;
                 }
                 if (c.State == "drive") Drive(c, dt, t);
                 else Loose(c, dt);
+            }
+        }
+
+        void SelectCircuit(double x,double z)
+        {
+            var next=north.Count>0 && (z< -3510 || circuit==north && z< -3000) ? north :
+                x>340 && east.Count>0 ? east : x< -340 && west.Count>0 ? west :
+                circuit==north ? (west.Count>0?west:east) : circuit;
+            if(next==circuit) return;
+            bool changeRegion=next==north || circuit==north;
+            circuit=next;
+            // Reuse the city pool on the longer northern circuit, then return it
+            // before a driver arrives back at the original street grid.
+            int first=circuit==north?0:localCount;
+            for(int i=changeRegion?0:first;i<Cars.Count;i++)
+            {
+                var car=Cars[i];
+                car.State="off";
+                car.T=0;
+                car.Phase=i>=first?"pass":"lane";
+                car.S=i>=first?(i-first+.31)*circuit.Count/(Cars.Count-first):0;
             }
         }
 
@@ -123,6 +176,43 @@ namespace WackyTown.Driving
 
         // traffic.js's drive: one car's step. The speed comes from the lane, the lights and the cars ahead; then the car moves along
         // its lane, or along its junction curve.
+        // A stop line refers to the front bumper. Through traffic follows sampled
+        // routes instead of lane nodes, but passes the same town intersections.
+        double StopDistance(TrafficCar c, double t)
+        {
+            TownNode node;
+            double remaining;
+            string axis;
+            if(c.Phase=="lane")
+            {
+                node=c.B;
+                remaining=c.LaneLen-c.S;
+                axis=c.A.I==node.I?"z":"x";
+            }
+            else if(c.Phase=="pass" && Math.Abs(c.Pos.X)<=TownLayout.HALF+30)
+            {
+                int i=TownLayout.JsRound(c.Pos.X/TownLayout.P)+TownLayout.N/2;
+                int j=TownLayout.JsRound(c.Pos.Z/TownLayout.P)+TownLayout.N/2;
+                if(i<0 || j<0 || i>TownLayout.N || j>TownLayout.N) return double.PositiveInfinity;
+                node=Layout.NodeAt(i,j);
+                if(node==null) return double.PositiveInfinity;
+                double dx=node.X-c.Pos.X,dz=node.Z-c.Pos.Z;
+                double fx=JsMath.Sin(c.Heading),fz=JsMath.Cos(c.Heading);
+                if(Math.Abs(dx*fz-dz*fx)>TownLayout.HR) return double.PositiveInfinity;
+                remaining=dx*fx+dz*fz-TownLayout.HR;
+                axis=Math.Abs(fx)>.7?"x":"z";
+            }
+            else return double.PositiveInfinity;
+            if(node.Deg<3 || remaining<=0) return double.PositiveInfinity;
+            string light=TownLayout.Signal(node,axis,t);
+            // PlushFabric paints the stop bar 3.5 to 4 metres before the junction.
+            double gap=remaining-c.L*.5-4.55;
+            if(gap<-.1 && c.Speed>.4) return double.PositiveInfinity; // already committed
+            if(light=="g" || (light=="a" && gap<c.Speed*c.Speed/11+.15*c.Speed))
+                return double.PositiveInfinity;
+            return Math.Max(0,gap);
+        }
+
         void Drive(TrafficCar c, double dt, double t)
         {
             double vt = c.Cruise;
@@ -131,17 +221,32 @@ namespace WackyTown.Driving
             {
                 double rem = c.LaneLen - c.S;
                 vt = Math.Min(vt, Math.Sqrt(turnV * turnV + 2 * 3.5 * Math.Max(0, rem)));
-                if (c.B.Deg >= 3)
+            }
+            else if (c.Phase == "pass")
+            {
+                // Slow down into the two block loops before the tight turns.
+                if(circuit==north)
                 {
-                    string sig = TownLayout.Signal(c.B, c.A.I == c.B.I ? "z" : "x", t);
-                    if (sig == "r" || (sig == "a" && rem > 7))
-                    {
-                        if (rem > -0.5) vt = Math.Min(vt, rem < 0.6 ? 0 : Math.Sqrt(2 * 4.5 * Math.Max(0, rem - 0.6)));
-                    }
+                    double s=-c.Pos.Z;
+                    if(s<4230 || s>5740 || c.Pos.X>0 && s>5050 && s<5250) vt=6.5;
                 }
+                else if(circuit==east)
+                {
+                    if(c.Pos.X<265 || c.Pos.X>1750 || Math.Abs(c.Pos.Z)>6 && (c.Pos.X<307 || c.Pos.X>1580))
+                        vt=6.5;
+                }
+                else if (-c.Pos.X < 265 || -c.Pos.X > 1225 || Math.Abs(c.Pos.Z) > 6 && (-c.Pos.X < 307 || -c.Pos.X > 1050))
+                    vt = 6.5;
             }
             else vt = turnV;
 
+            double stop=StopDistance(c,t);
+            bool waiting=!double.IsPositiveInfinity(stop);
+            if(waiting)
+            {
+                vt=Math.Min(vt,stop<.1?0:Math.Sqrt(9*stop));
+                c.GhostT=0;
+            }
             // queue behind whatever is ahead
             double fx = JsMath.Sin(c.Heading), fz = JsMath.Cos(c.Heading);
             double look = 7 + c.Speed * 1.3 + c.L * 0.5;
@@ -184,7 +289,7 @@ namespace WackyTown.Driving
                         c.HonkT = 3 + random() * 2;
                     }
                 }
-                else if (c.WaitT > 5)
+                else if (!waiting && c.WaitT > 5 && !(by is TrafficCar leader && leader.State=="drive"))
                 {
                     c.GhostT = 2.5;
                     c.WaitT = 0;
@@ -195,6 +300,13 @@ namespace WackyTown.Driving
             double acc = vt > c.Speed ? 3.2 : (by != null && block < 6 ? 14 : 7.5);
             c.Speed = vt > c.Speed ? Math.Min(vt, c.Speed + acc * dt) : Math.Max(vt, c.Speed - acc * dt);
             double adv = c.Speed * dt;
+            if(waiting && adv>=stop){adv=stop;c.Speed=0;}
+            if(by!=null && block>=0 && adv>block){adv=block;c.Speed=0;}
+            if (c.Phase == "pass")
+            {
+                MovePass(c, adv, dt);
+                return;
+            }
             if (c.Phase == "lane")
             {
                 c.S += adv;
@@ -221,6 +333,123 @@ namespace WackyTown.Driving
             PlaceOnLane(c, dt);
             c.Roll = Mathx.Clamp(-c.YawRate * c.Speed * 0.004, -0.08, 0.08);
             c.Pitch = 0;
+        }
+
+        // A continuous right-hand circuit. Positions measured in game coordinates,
+        // with one sample per metre on the straights and quadratic corner fillets.
+        void BuildCircuit(List<GroundPoint> circuit)
+        {
+            void Line(double x, double z)
+            {
+                var a = circuit[circuit.Count-1];
+                int n = (int)Math.Ceiling(Mathx.Hypot2(x-a.X, z-a.Z));
+                for (int i=1; i<=n; i++) circuit.Add(new GroundPoint(a.X+(x-a.X)*i/n, a.Z+(z-a.Z)*i/n));
+            }
+            void Bend(double x, double z, double endX, double endZ)
+            {
+                var a = circuit[circuit.Count-1];
+                for (int i=1; i<=10; i++)
+                {
+                    double t=i*.1, s=1-t;
+                    circuit.Add(new GroundPoint(a.X*s*s+2*x*t*s+endX*t*t, a.Z*s*s+2*z*t*s+endZ*t*t));
+                }
+            }
+            if(circuit==north)
+            {
+                // Keep right through the high pass, round the stalls, and return
+                // on the other side. The two ends loop around separate blocks.
+                const double lane=2.4;
+                for(int s=4052;s<5796;s++) circuit.Add(new GroundPoint(HighRoute.X(s)+lane,-s));
+                var route=MarketRoad.Line;
+                void MarketPoint(int i,int dir)
+                {
+                    var a=route[Math.Max(0,i-1)];var b=route[Math.Min(route.Length-1,i+1)];
+                    double dx=b.x-a.x,ds=b.s-a.s;
+                    double scale=dir*lane/Mathx.Hypot2(dx,ds);
+                    Line(route[i].x+ds*scale,-route[i].s+dx*scale);
+                }
+                int split=0;
+                for(int i=0;i<route.Length;i++)
+                {
+                    if(split==0 && route[i].x==188 && route[i].s==5190) split=i;
+                    MarketPoint(i,1);
+                }
+                for(int i=split-1;i>=0;i--) MarketPoint(i,-1);
+                for(int s=5795;s>=4109;s--) circuit.Add(new GroundPoint(HighRoute.X(s)-lane,-s));
+                Bend(9.6,-4102.4,3,-4102.4);
+                Line(-37,-4102.4); Bend(-44.4,-4102.4,-44.4,-4095);
+                Line(-44.4,-4051); Bend(-44.4,-4043.6,-37,-4043.6);
+                Line(7,-4043.6); Bend(14.4,-4043.6,14.4,-4051);
+                return;
+            }
+            if(circuit==east)
+            {
+                for(int x=307;x<=1767;x++) circuit.Add(new GroundPoint(x,Layout.EastRoad(x)+LANE));
+                Bend(1773,3,1773,9);
+                Line(1773,55); Bend(1773,61,1767,61);
+                Line(1593,61); Bend(1587,61,1587,55);
+                Line(1587,3); Bend(1587,-3,1581,-3);
+                for(int x=1580;x>=249;x--) circuit.Add(new GroundPoint(x,Layout.EastRoad(x)-LANE));
+                Bend(243,-3,243,-9);
+                Line(243,-51); Bend(243,-57,249,-57);
+                Line(291,-57); Bend(297,-57,297,-51);
+                Line(297,-3); Bend(297,3,303,3);
+                Line(306,3);
+                return;
+            }
+            for (int u=307; u<=1239; u++) circuit.Add(new GroundPoint(-u, WestRoute.Center(u)-LANE));
+            Bend(-1245,-3,-1245,-9);
+            Line(-1245,-51); Bend(-1245,-57,-1239,-57);
+            Line(-1065,-57); Bend(-1059,-57,-1059,-51);
+            Line(-1059,-3); Bend(-1059,3,-1053,3);
+            for (int u=1052; u>=249; u--) circuit.Add(new GroundPoint(-u, WestRoute.Center(u)+LANE));
+            Bend(-243,3,-243,9);
+            Line(-243,51); Bend(-243,57,-249,57);
+            Line(-291,57); Bend(-297,57,-297,51);
+            Line(-297,3); Bend(-297,-3,-303,-3);
+            Line(-306,-3);
+        }
+
+        void Resume(TrafficCar c, double px, double pz)
+        {
+            if (PassClosed) return;
+            c.Speed = c.Cruise = c.Kind == 3 ? 12 : 14;
+            c.Roll = c.WaitT = c.GhostT = 0;
+            c.Events.Clear();
+            for (int n=0; n<24; n++)
+            {
+                MovePass(c, 0, 0);
+                if (Mathx.Hypot2(c.Pos.X-px,c.Pos.Z-pz)>90 &&
+                    !Cars.Exists(o => o!=c && o.State!="off" && Mathx.Hypot2(c.Pos.X-o.Pos.X,c.Pos.Z-o.Pos.Z)<20))
+                {
+                    c.State = "drive";
+                    c.T = 0;
+                    return;
+                }
+                c.S = (c.S+197)%circuit.Count;
+            }
+            c.T = 2;
+        }
+
+        void MovePass(TrafficCar c, double distance, double dt)
+        {
+            int i = (int)c.S;
+            var a = circuit[i];
+            var b = circuit[(i+1)%circuit.Count];
+            double length = Mathx.Hypot2(b.X-a.X,b.Z-a.Z);
+            c.S = (c.S + distance/length)%circuit.Count;
+            i = (int)c.S;
+            a = circuit[i];
+            b = circuit[(i+1)%circuit.Count];
+            double x = a.X+(b.X-a.X)*(c.S-i), z = a.Z+(b.Z-a.Z)*(c.S-i);
+            double h = Math.Atan2(b.X-a.X,b.Z-a.Z);
+            c.YawRate = dt>0 ? WrapAngle(h-c.Heading)/dt : 0;
+            c.Heading = h;
+            c.Pos.Set(x,Layout.GroundAt(x,z).H,z);
+            c.Vel.Set(Math.Sin(h)*c.Speed,0,Math.Cos(h)*c.Speed);
+            double rise = circuit==east || circuit==north ? Layout.GroundAt(a.X,a.Z).H-Layout.GroundAt(b.X,b.Z).H :
+                WestRoute.Grade(-a.X)-WestRoute.Grade(-b.X);
+            c.Pitch = Math.Atan2(rise, Mathx.Hypot2(b.X-a.X,b.Z-a.Z));
         }
 
         // traffic.js's loose: a shoved car slides and spins, bumps the walls (WallPush), and comes to rest, dazed, then parked.

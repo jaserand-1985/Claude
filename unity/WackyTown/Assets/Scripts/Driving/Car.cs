@@ -58,6 +58,10 @@ namespace WackyTown.Driving
         public string Kind;
         public double Charge = 1;
         public double Active;
+        public double FullDuration;
+        // A partial activation must begin at the amount actually spent.
+        public double Meter => Math.Max(0, Math.Min(1,
+            Active > 0 && FullDuration > 0 ? Active / FullDuration : Charge));
         public int Lvl;
     }
 
@@ -86,6 +90,9 @@ namespace WackyTown.Driving
         public Vec3 Pos, Vel;
         public double Heading, YawRate, Vy, Air, SlopeVy;
         public bool OnGround = true;
+        // Unity supplies this wheel state in left-front, left-rear, right-front, right-rear order.
+        public float[] WheelTravel;
+        public int WheelContacts, Placement;
         public double Steer, Throttle, Brake;
         public bool Handbrake;
         public double Speed, Slip;
@@ -157,7 +164,7 @@ namespace WackyTown.Driving
         // Engine, brakes, drag, tyres and steering on the road. vf, vl: speed forward and to the right; gripMul: how
         // well the road (here, how hard it presses the tyres) holds them; drag: extra drag. Leaves the new speeds in
         // Vf and Vl, and sets YawRate and Slip.
-        public void Drive(double dt, double vf, double vl, double gripMul, double drag)
+        public void Drive(double dt, double vf, double vl, double gripMul, double drag, bool trackDrift = false)
         {
             CarSpec s = Spec;
             double a = 0;
@@ -196,11 +203,13 @@ namespace WackyTown.Driving
             // at speed the tyres can only turn the car as fast as their grip allows (with some arcade slack)
             double yawMax = Math.Min(s.Steer * steerScale * YawBoost, spd > 1 ? 3.2 * s.Grip * surfGrip * 9.8 / spd : 99);
             double target = Steer * yawMax * (vf < -0.3 ? -1 : 1);
-            if (Handbrake && spd > 5) target *= 1.55;
+            if (Handbrake && spd > 5) target *= trackDrift ? 1.3175 : 1.55;
             // a battered car pulls one way and then the other
             double wob = Mathx.Clamp((Dmg - 0.5) * 2, 0, 1);
             if (wob > 0 && spd > 3) target += JsMath.Sin(WobT * 2.1) * JsMath.Sin(WobT * 0.37 + 1) * wob * 0.22 * s.Steer * steerScale;
-            YawRate = Mathx.Damp(YawRate, target, Handbrake ? 6 : 11, dt);
+            // Faster turn-in and centering on track. Town and reference steering are unchanged.
+            double response = trackDrift ? (Math.Abs(Steer) < .04 ? 31 : 20) : (Handbrake ? 6 : 11);
+            YawRate = Mathx.Damp(YawRate, target, response, dt);
             Vf = vf;
             Vl = vl;
         }
@@ -241,8 +250,8 @@ namespace WackyTown.Driving
                     SquashV += 5;
                     PitchV -= 2;
                     break;
-                case "nitro": A.Active = 2.6 * k * p; break;
-                case "grip": A.Active = 4 * k * p; break;
+                case "nitro": A.FullDuration = 2.6 * k; A.Active = A.FullDuration * p; break;
+                case "grip": A.FullDuration = 4 * k; A.Active = A.FullDuration * p; break;
                 case "shock": SquashV -= 6 * Math.Max(p, 0.3); break;
                 default: return false;
             }

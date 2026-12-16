@@ -34,6 +34,25 @@ namespace WackyTown.Game
         readonly List<Body> stopFor = new List<Body>(); // what traffic stops for: nothing yet, until the player's car is in the town
         readonly System.Random rng = new System.Random();
         double clock;
+
+        // Controlled player tour. Advance the same timer that drives the signal shader and AI.
+        internal void JunctionPreview(double phase,bool reset)
+        {
+            var map=traffic.Layout;
+            var light=map.NearestNode(0,0);
+            clock=(phase+18-light.Phase)%18;
+            if(!reset) return;
+            for(int i=0;i<2;i++)
+            {
+                var car=traffic.Cars[i];
+                car.State="drive"; car.Phase="lane"; car.Turn="straight";
+                car.A=map.NearestNode(-60,0); car.B=light; car.C=map.NearestNode(60,0);
+                car.S=31-i*14; car.LaneLen=48;
+                car.Heading=Math.PI/2; car.LastHeading=null; car.Speed=10;
+                car.GhostT=0; car.WaitT=0; car.Cruise=12;
+                car.Pos.Set(-54+car.S,0,3);
+            }
+        }
         bool started;
 
         public TrafficView(TownLayout layout, TownBuilder town, Material tinted)
@@ -100,8 +119,10 @@ namespace WackyTown.Game
                 traffic.Reset(px, pz);
             }
             double step = Math.Min(dt, 0.1);
-            clock += step;
-            traffic.Update(step, clock, px, pz, true, dyn ?? stopFor);
+            if(!traffic.PassClosed) clock=(clock+step)%(2*TownLayout.HalfCycle);
+            Shader.SetGlobalVector("_TownSignal",new Vector4((float)clock,(float)TownLayout.GreenEnd,
+                (float)TownLayout.AmberEnd,(float)TownLayout.HalfCycle));
+            if(step>0) traffic.Update(step, clock, px, pz, true, dyn ?? stopFor);
             // a splash is the river's spray, which the town draws (main.js: F.splash); the honks and the thuds are for the sound
             foreach (TrafficEvent e in traffic.Events)
             {

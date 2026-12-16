@@ -12,16 +12,16 @@ namespace WackyTown.Game
         public const string Quality = "quality";   // graphics: auto, high, medium or low
         public const string Steering = "steering"; // buttons or tilt
         public const string TimeOfDay = "tod";     // day, sunset or night
+        public const string Weather = "weather";
         public const string Sound = "sound";       // true or false
         public const string Music = "music";       // true or false
-        public const string Units = "units";       // mph or kmh
 
         const string KeyPrefix = "wt.";
 
         // the settings in the order the screen lists them
         public static string[] Keys()
         {
-            return new[] { Quality, Steering, TimeOfDay, Sound, Music, Units };
+            return new[] { Quality, Steering, TimeOfDay, Weather, Sound, Music };
         }
 
         // a setting's label on the screen
@@ -32,9 +32,10 @@ namespace WackyTown.Game
                 case Quality: return "Graphics";
                 case Steering: return "Steering";
                 case TimeOfDay: return "Time of day";
+                case Weather: return "Weather";
                 case Sound: return "Sound";
                 case Music: return "Music";
-                default: return "Speed in";
+                default: return key;
             }
         }
 
@@ -45,10 +46,11 @@ namespace WackyTown.Game
             {
                 case Quality: return new[] { "auto", "high", "medium", "low" };
                 case Steering: return new[] { "buttons", "tilt" };
-                case TimeOfDay: return new[] { "day", "sunset", "night" };
+                case TimeOfDay: return new[] { "cycle", "day", "sunset", "night" };
+                case Weather: return new[] { "changing", "clear", "storm" };
                 case Sound:
                 case Music: return new[] { "true", "false" };
-                default: return new[] { "mph", "kmh" };
+                default: return Array.Empty<string>();
             }
         }
 
@@ -63,13 +65,16 @@ namespace WackyTown.Game
                 case "low": return "Low";
                 case "buttons": return "Buttons";
                 case "tilt": return "Tilt phone";
+                case "cycle": return "Cycle";
+                case "changing": return "Auto";
+                case "clear": return "Clear";
+                case "storm": return "Storm";
                 case "day": return "Day";
                 case "sunset": return "Sunset";
                 case "night": return "Night";
                 case "true": return "On";
                 case "false": return "Off";
-                case "mph": return "MPH";
-                default: return "KM/H";
+                default: return choice;
             }
         }
 
@@ -80,8 +85,8 @@ namespace WackyTown.Game
             {
                 case Quality: return "auto";
                 case Steering: return "buttons";
-                case TimeOfDay: return "day";
-                case Units: return "mph";
+                case TimeOfDay: return "cycle";
+                case Weather: return "changing";
                 default: return "true";
             }
         }
@@ -96,12 +101,6 @@ namespace WackyTown.Game
         public static void Set(string key, string choice)
         {
             PlayerPrefs.SetString(KeyPrefix + key, choice);
-        }
-
-        // the speed is shown in km/h rather than in miles an hour
-        public static bool KmH
-        {
-            get { return Get(Units) == "kmh"; }
         }
     }
 }

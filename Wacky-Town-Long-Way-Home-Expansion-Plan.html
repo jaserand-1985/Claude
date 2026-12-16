@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Wacky Town • The long way home</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf4e5;color:#153443;font:17px/1.55 'Segoe UI',sans-serif}main{max-width:1080px;margin:auto;padding:34px 5% 80px}h1,h2,h3,p{margin:0 0 .6em}h1,h2{font-family:Georgia,serif;letter-spacing:-.035em;line-height:1.08}h1{font-size:clamp(42px,6vw,76px)}h2{font-size:clamp(29px,4vw,43px);margin-top:1.15em}h3{font-size:20px}small,.tag{font:bold 12px/1.6 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.14em;color:#a34032}.tag{display:block;margin-bottom:14px}a{color:#00635c;text-underline-offset:4px}nav{display:flex;flex-wrap:wrap;gap:10px 24px;border-top:1px solid #b8c6bb;padding:13px 0;font-weight:650}.map{background:#143341;border-radius:24px;color:#fff3d8;overflow:hidden;margin:12px 0 20px}.map svg{width:100%;display:block}.map p{margin:0;padding:12px 24px 20px;font-size:14px}.map text{font:600 18px 'Segoe UI',sans-serif;fill:#fff5de;text-anchor:middle;paint-order:stroke;stroke:#143341;stroke-width:5px;stroke-linejoin:round}.map a:hover text,.map a:focus text{fill:#ffbc63;text-decoration:underline}.map .label{font:bold 13px 'Segoe UI',sans-serif;letter-spacing:2px;fill:#9ed4ca}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:14px}article,details{background:#fffdf6;border:1px solid #d6ddce;border-radius:16px;padding:18px 21px;break-inside:avoid}article:target,details:target,#orbit:target{outline:3px solid #e18a39}summary{cursor:pointer;color:#00635c;font-weight:700}li{margin:7px 0}ol,ul{padding-left:1.25em}details{margin:10px 0}details p{margin-top:12px}article p:last-child{margin-bottom:0}.callout{background:#dcefe8;border-left:5px solid #16847b;padding:17px 20px;border-radius:0 14px 14px 0;margin:18px 0}.muted{font-size:15px;color:#485e66}footer{border-top:1px solid #c8cbbc;margin-top:30px;padding-top:15px}code{font-size:.92em} @media(max-width:600px){.map{overflow:auto}.map svg{min-width:630px}} @media print{body{background:white;font-size:11pt}main{padding:0}nav{display:none}.map{print-color-adjust:exact}h2{break-after:avoid}}
+</style></head><body><main id="top">
+<span class="tag">Wacky Town Rampage · Design proposal 01 · December 16, 2026</span>
+<h1>The long way home</h1>
+<p style="font-size:1.22em">Drive out of a snow globe, take the wrong turn through a haunted forest, and catch the last rocket off the coast.</p>
+<nav><a href="#roads">Road trips</a><a href="#tracks">20 new stunt tracks</a><a href="#orbit">Planet race</a><a href="#unity">Unity plan</a><a href="#start">First session</a></nav>
+<div class="map">
+<svg viewBox="0 0 880 460" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+<title id="title">Proposed Wacky Town road network</title><desc id="desc">Existing roads in cream radiate west to Pine Falls, east to Sunset Cove and north to Summit City. Proposed roads connect the towns into two loops, with a spaceport off Sunset Cove.</desc>
+<defs><pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1.4" fill="#376070"/></pattern>
+<g id="pine" fill="#35685f"><path d="M0 0l-10 18h6l-10 15h28L4 18h6Z"/><path d="M0 0l-6 11 7 -3 5 3Z" fill="#98c7ba"/></g>
+<g id="star" fill="#ffcc70"><path d="M0 -15L4 -4 15 0 4 4 0 15 -4 4 -15 0 -4 -4Z"/></g></defs>
+<rect width="880" height="460" fill="url(#grid)"/>
+<path d="M697 0Q632 113 709 193T674 325T665 460H880V0" fill="#1b4b61"/>
+<path d="M270 166l62-94 44 57 35-37 62 76Z" fill="#305264"/><path d="M310 105l22-33 30 39-28-10-8 10Z" fill="#a6c9ca"/>
+<use href="#pine" x="67" y="183"/><use href="#pine" x="94" y="197"/><use href="#pine" x="218" y="215"/><use href="#pine" x="247" y="201"/><use href="#pine" x="186" y="191"/>
+<g fill="none" stroke-linecap="round" stroke-width="7">
+<path stroke="#fae7b6" d="M143 302C230 250 262 352 343 309Q392 282 430 309C511 350 558 241 675 302M430 309Q481 267 432 223T473 162Q515 138 482 107"/>
+<path stroke="#ef937d" stroke-dasharray="12 11" d="M482 107C540 68 438 30 305 53Q246 65 209 114"/>
+<path stroke="#b9a6ff" stroke-dasharray="12 11" d="M209 114C123 126 199 213 143 302"/>
+<path stroke="#66d3bd" stroke-dasharray="12 11" d="M143 302C162 392 318 347 369 399S598 429 675 302"/>
+<path stroke="#ffca6d" stroke-dasharray="12 11" d="M675 302Q754 281 755 202T803 109"/>
+<path stroke="#b9a6ff" stroke-width="3" stroke-dasharray="4 7" d="M209 114Q49 88 143 302"/>
+</g>
+<g fill="#fcebc2" stroke="#143341" stroke-width="4"><circle cx="143" cy="302" r="10"/><circle cx="675" cy="302" r="10"/><circle cx="430" cy="309" r="13"/><circle cx="432" cy="223" r="9"/><circle cx="482" cy="107" r="10"/></g>
+<text x="143" y="333">Pine Falls</text><text x="430" y="343">Wacky Town</text><text x="675" y="332">Sunset Cove</text><text x="525" y="227">Juniper Ridge</text><text x="558" y="111">Summit City</text>
+<a href="#christmas"><circle cx="305" cy="53" r="10" fill="#ef937d"/><text x="298" y="31">Christmas Town</text></a>
+<a href="#hollow"><circle cx="209" cy="114" r="10" fill="#b9a6ff"/><text x="158" y="90">Frightlight Hollow</text></a>
+<a href="#bay"><circle cx="369" cy="399" r="10" fill="#66d3bd"/><text x="369" y="437">Lantern Bay</text></a>
+<a href="#orbit"><use href="#star" x="755" y="202"/><text x="744" y="179">Starport</text><circle cx="803" cy="77" r="25" fill="#efa15f"/><ellipse cx="803" cy="77" rx="46" ry="10" transform="rotate(-20 803 77)" fill="none" stroke="#ffe0a4" stroke-width="4"/><text x="746" y="32">Planet Run</text></a>
+<text class="label" x="451" y="183">SKYLINE PASS</text><text class="label" x="73" y="41">N ↑</text>
+</svg>
+<p>Solid roads exist in Highland 0.1.2. Dashed routes are proposals. Select a new destination to explore it. Schematic, with distances still to be surveyed.</p></div>
+<section id="roads"><h2>One trip, two ways home</h2>
+<p>From Wacky Town, climb Skyline Pass to Summit City. Continue into Christmas Town, descend through the Hollow, then follow Pine Falls back home. Aim for 20–30 minutes of continuous driving on the northern loop, with optional overlooks, races and shortcuts. Time the route at normal driving speeds before committing to mileage.</p>
+<div class="grid">
+<article id="christmas"><small>01 · Summit City to Christmas Town · 5–7 mi</small><h3>Follow the mail train</h3><p>A red train disappears into a cliff. The road climbs above the tracks, passes behind a frozen waterfall and comes out on a suspension bridge. Far below, the train runs around a town wrapped in lights. A giant windup tree turns in the square.</p><p>Choose the fast railway tunnel or the exposed ridge. Meet the same train again at the station. At night the headlights reveal stitched snowflakes in the guard posts.</p></article>
+<article id="hollow"><small>02 · Christmas Town to Pine Falls · 7–10 mi</small><h3>Frightlight Hollow</h3><p>Snow gives way to moss and fog. Two giant eyes appear between the trees. A sleepy plush monster yawns, lifts its chin and reveals a road under its beard. Its silhouette is visible from the bend before the reveal.</p><p>Choose the old covered bridges through town or a faster cliff bypass. Little lint bats flee the horn. Creature animation always leaves a clear lane. A nearby mill provides the race start.</p></article>
+<article id="bay"><small>03 · Pine Falls to Sunset Cove · 8–12 mi</small><h3>Lantern Bay</h3><p>Follow the river from the waterfall to a salt marsh. Cross a string of low causeways as a lantern festival lights up the water. Drift under huge paper fish, then climb a headland where the familiar Sunset Cove lighthouse appears across the bay.</p><p>Take the waterfront through town or pass high above it on a long viaduct. This southern loop keeps a return trip from repeating the highway.</p></article>
+<article><small>04 · Sunset Cove · 2–3 mi spur</small><h3>Starport at the end of the pier</h3><p>A launch gantry is visible offshore from the lighthouse. Drive across a tidal causeway to the hangar and line up inside a toy rocket. The player chooses whether to launch. Time trials also start directly from the race menu.</p><p>Use the short launch sequence to switch to a dedicated space course. Keep the parked car and return point for Joyride.</p></article>
+</div>
+<div class="callout"><strong>Seven new road races, taking the total from 7 to 14.</strong> Mail Train Chase, Frozen Falls Descent, Midnight at the Mill, Covered Bridge Dash, Lantern Festival, Last Rocket and the full Northern Grand Tour. Give each its own start, checkpoints and payoff. Keep the timer optional when exploring.</div></section><section id="tracks"><h2>From 20 to 40 stunt tracks</h2>
+<p>Four sets of five original courses. The first in each set teaches a move. The fifth combines the set's hardest ideas. Keep the existing courses, IDs, medals and handling intact. Give each new challenge a visible landing and an instant retry from a checkpoint with enough run-up.</p>
+<details open="open"><summary>01–05 · Christmas Town</summary><ol>
+<li><b>Ribbon Rush</b> — a wrapping ribbon unrolls ahead of a banked descent.</li>
+<li><b>Parcel Sorter</b> — choose a high conveyor or a fast chute and rejoin above the sorting floor.</li>
+<li><b>Ornament Orbit</b> — spiraling glass road around a giant spinning bauble.</li>
+<li><b>Sleigh Transfer</b> — jump between parallel sleigh runners above the town square.</li>
+<li><b>Shake the Globe</b> — race down the inside of a snow globe while a whole toy village tips around the track.</li></ol></details>
+<details open="open"><summary>06–10 · Frightlight Hollow</summary><ol start="6">
+<li><b>Bat in the Attic</b> — follow a flock through a moonlit roof gap.</li>
+<li><b>Under the Bed</b> — thread a forest of furniture legs, then ride a giant slipper up the wall.</li>
+<li><b>Monster Mouth</b> — jump through a plush yawn onto a rolling tongue. Keep the mouth clear on every attempt.</li>
+<li><b>Cobweb Catapult</b> — a trampoline web throws the car to a second web high in the rafters.</li>
+<li><b>Midnight Laundry</b> — enter a spinning washer, follow the drum and escape through a sock tunnel.</li></ol></details>
+<details open="open"><summary>11–15 · Lantern Bay and the coast</summary><ol start="11">
+<li><b>Skipping Stones</b> — bounce across broad lily pads with a safer long line around the edges.</li>
+<li><b>Kite String</b> — climb a twisting ribbon over a parade of giant fish kites.</li>
+<li><b>Ship in a Bottle</b> — corkscrew through the neck and land on a tiny ship's deck.</li>
+<li><b>Wave Machine</b> — surf over a storm swell on a series of fixed, steeply banked ramps.</li>
+<li><b>Drain the Ocean</b> — plunge around a whirlpool and launch out through a lighthouse lens.</li></ol></details>
+<details open="open"><summary>16–20 · Space</summary><ol start="16">
+<li><b>Rocket Sled</b> — a vertical catapult above the coast crests into a launch rail.</li>
+<li><b>Crater Skipper</b> — leap from rim to rim on the Moon with a marked low-gravity arc.</li>
+<li><b>Red Dust Rally</b> — weave between Martian dust devils, then drop into a canyon.</li>
+<li><b>Ring Weaver</b> — change lanes across three ribbons of Saturn's rings, each banked a different way.</li>
+<li><b>Planet Run</b> — the complete eight-planet race below.</li></ol></details></section>
+<section id="orbit"><h2>Planet Run</h2>
+<p><b>One continuous race, one clock, eight planetary gates.</b> Launch from Earth, dive toward the Sun, then race outward. Aim for 6–8 minutes. Each gate saves a checkpoint, so missing Neptune never costs the entire run.</p>
+<div class="grid"><article><small>Earth → Venus → Mercury → Mars</small><h3>The slingshot</h3><p>Blast through the clouds above Sunset Cove. Drop through a glowing Venus cloud tunnel. Skim Mercury's day-night boundary, then take a banked slingshot past the Sun. Clear the Mars canyon in one long jump.</p></article>
+<article><small>Jupiter → Saturn → Uranus → Neptune</small><h3>The outer sprint</h3><p>Wall-ride the rim of Jupiter's storm. Leap between Saturn's rings, thread a sideways ice loop at Uranus, then plunge through blue lightning to a finish line stitched into an aurora above Neptune.</p></article></div>
+<p class="callout">Make the scale feel enormous by moving the sky and distant planets around short, local track sections. Use a bright seam on the road to mark changes in gravity. Keep steering predictable and offer a steady horizon option. Try the Saturn transfer first. If the landing is hard to read, fix it before building seven more worlds.</p></section>
+<section id="unity"><h2>How to build it in Unity</h2>
+<p class="muted">Planning only. The local Highland 0.1.2 project uses URP 17.7.0. The starting counts come from StuntCourses.cs and TownCourses.cs. TownView.cs creates EastValley, WestPass and HighPass together. HighPass.cs creates two terrain tiles. TrackBuilder.cs already samples paths and stores gaps and checkpoints.</p>
+<ol>
+<li><b>Keep the world connected.</b> Start with one new terrain tile beyond Summit City. Load detailed props, sound and traffic ahead of the driver. Keep a cheap skyline for distant landmarks. Test an <a href="https://docs.unity3d.com/6000.0/Documentation/ScriptReference/SceneManagement.SceneManager.LoadSceneAsync.html">asynchronously loaded additive scene</a> against incremental creation in the existing generator. Measure the cost of activation. Keep the next road and collisions ready before the player arrives, including at maximum boost. Test instant U-turns and fast travel.</li>
+<li><b>Use one road path for everything.</b> Derive the asphalt, markings, guardrails, collision, signs, AI lanes, map and distance readings from the same samples. Preserve off-road access. Test every edge in both directions. Check the exact rendered terrain at tunnel portals. Before scaling up, test faraway wheel stability, particles and camera jitter. Shift the local simulation origin only if measurements require it.</li>
+<li><b>Make places recognizable from miles away.</b> Give every region a silhouette, color palette, ambient sound and moving landmark. Use <a href="https://docs.unity3d.com/6000.7/Documentation/Manual/urp/Volumes.html">local URP volumes</a> to blend the color grade. Keep snow, rain and grip tied to the existing weather model. Use pooled particles for small effects and animated rigs for the plush creatures. Give each creature a sound or reaction the driver can trigger.</li>
+<li><b>Build stunts around the existing car.</b> Extend the course library with measured launch speeds and alternate lines. Start with stable collision geometry while scenery moves. Isolate low gravity to flagged sections of space races. Test each car, both camera views, restart velocity and checkpoint order. Preserve personal bests and add filters so 40 tracks stay easy to browse.</li>
+<li><b>Scale by what the player sees.</b> On Low, reduce distant detail, shadow distance, reflections and secondary effects. Preserve visible road edges, readable jumps and the same collision geometry. On High, add denser trees, richer snow, extra lights and water reflections where affordable. Use <a href="https://docs.unity3d.com/6000.0/Documentation/Manual/Profiler.html">Unity Profiler</a> on a Windows player to compare CPU, GPU, memory and long frames at the same locations.</li>
+</ol>
+<p class="muted">Proposed performance targets include 1080p at 60 fps on the RTX 2060 SUPER and a scalable 30 fps option on an older test GPU. Compare clear noon, a night storm and the busiest town entrance. Repeat the loop three times to check memory growth. The linked Unity references describe available tools. Local scene generation, integration and performance still need prototypes.</p></section>
+<section id="start"><h2>First build session</h2>
+<div class="callout"><b>Start with the view from the bridge.</b> From Summit City, drive roughly one mile through snow-covered trees and a short tunnel. On exit, see a bright little town reflected in the ice below. A red train crosses beneath the bridge and points the way down. Build enough of the town to sell that first view. Save the street grid for the next pass.</div>
+<ul><li>Back up both local projects. Record a Highland 0.1.2 performance baseline and inspect the current northern boundary, minimap and route limits.</li>
+<li>Try the road at full speed, stop on the bridge, turn around and return. Check both shoulders, cockpit visibility, tunnel clearance, pavement seams, weather and reloads. Keep screenshots and repeatable timings.</li>
+<li>When the route is stable, build Ribbon Rush as the first new track. Test the wildest jump with the slowest car and a fast car before decorating the full course.</li>
+<li>Then finish Christmas Town, close the northern loop through Frightlight Hollow, extend the coast, and build the spaceport. Test Saturn early to establish the feel of Planet Run.</li></ul>
+</section><footer class="muted">Local design notes for Jason and Claude · All new names, distances and performance goals are proposals. No game changes or scheduled work. <a href="#top">Back to map ↑</a></footer></main></body></html>

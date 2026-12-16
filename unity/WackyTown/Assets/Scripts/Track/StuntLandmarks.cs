@@ -61,6 +61,7 @@ namespace WackyTown.Tracks
                         break;
                 }
             }
+            if(def.id==RibbonRush.Id) RibbonRush.Decorate(landmarks,tr);
             return landmarks;
         }
 

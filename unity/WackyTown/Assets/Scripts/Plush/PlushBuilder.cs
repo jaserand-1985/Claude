@@ -14,7 +14,7 @@ namespace WackyTown.Plush
     {
         public const int None = 0, Windows = 1, Stripes = 2, Quilt = 3, Bricks = 4, Shingles = 5, Dots = 6, CarWin = 7,
             Road = 8, Cobble = 9, Sign = 10, Checker = 11, Clock = 12, Patchwork = 13, Water = 14, Signal = 15, Lamp = 16,
-            Button = 17, Siren = 18;
+            Button = 17, Siren = 18, Foliage = 19, Highway = 20;
     }
 
     // The seam kinds of fabric.js.
@@ -28,6 +28,14 @@ namespace WackyTown.Plush
     {
         // Set on the style that leaves a face out, as plushgeo.js does with faces: { py: false }. See SkipFace.
         public bool Skipped;
+
+        internal PlushStyle ForWind(double[] sway)
+        {
+            var copy=(PlushStyle)MemberwiseClone();
+            copy.Pat=PatKind.Foliage;
+            copy.Pp=sway;
+            return copy;
+        }
 
         public static PlushStyle SkipFace()
         {
@@ -176,6 +184,25 @@ namespace WackyTown.Plush
         public bool Far;
 
         public int VCount { get { return Pos.Count / 3; } }
+
+        // Bake a root, inverse height and tip bend into existing panel attributes.
+        // Only the specified plant changes. Other shapes may share its original dye.
+        public void Wind(int first,double ground,double height,double bend)
+        {
+            double[] sway={ground,1/Math.Max(.01,height),bend,0};
+            PlushStyle last=null,tag=null;
+            for(int i=first;i<VCount;i++)
+            {
+                var source=Styles[i];
+                if(source.Pat!=PatKind.None) continue;
+                if(last!=source)
+                {
+                    last=source;
+                    tag=source.ForWind(sway);
+                }
+                Styles[i]=tag;
+            }
+        }
 
         int Vert(double[] p, double[] n, double s, double t, double pw, double ph, PlushStyle S, double[] m, double[] nm)
         {

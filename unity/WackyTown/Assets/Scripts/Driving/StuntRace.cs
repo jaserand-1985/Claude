@@ -160,6 +160,12 @@ namespace WackyTown.Driving
 
         // One fixed step, in the order main.js runs a frame: the player's keys, the race's rules, the stunt track's own
         // step (the pull-up after the line, the falls and the returns), the cars, then the bumps between them.
+        public Action<double> VehicleStep;
+        public void VehicleImpact(Car a, Car b, double impulse)
+        {
+            Crash(Racers.FindIndex(r => r.Car == a), Racers.FindIndex(r => r.Car == b), impulse);
+        }
+
         public void Step(double dt)
         {
             ApplyPlayerInput();
@@ -174,9 +180,10 @@ namespace WackyTown.Driving
             for (int i = 0; i < Racers.Count; i++)
             {
                 if (Racers[i].Car.WreckT > 0) Wrecked(i, dt);
-                else Racers[i].Car.Step(dt);
+                else if (VehicleStep == null) Racers[i].Car.Step(dt);
             }
-            Bumps();
+            if (VehicleStep == null) Bumps();
+            else VehicleStep(dt);
             TakeCarEvents();
         }
 
@@ -437,6 +444,30 @@ namespace WackyTown.Driving
             b.Car.TakeHit(impulse / b.Car.Mass, (1.1 - 0.2 * (1 - share)) * (b.Me ? 0.7 : 1));
         }
 
+        // Preserve a banked rider's road frame. Only the short pop is normal
+        // to the road. Horizontal impulse falls off with true 3D distance.
+        void SprinkleBlast(Car source, CarEvent e)
+        {
+            double strength = e.K * Math.Max(.3, e.P);
+            foreach (RaceRacer rival in Racers)
+            {
+                Car c = rival.Car;
+                if (c == source || rival.Done || rival.Rider.Fell || c.WreckT > 0) continue;
+                double dx = c.Pos.X-source.Pos.X, dz = c.Pos.Z-source.Pos.Z, dy = c.Pos.Y-source.Pos.Y;
+                double d = Math.Sqrt(dx*dx + dy*dy + dz*dz);
+                if (d < .01 || d >= 17*strength) continue;
+                double kick = 24*strength*(1-d/(17*strength))/Math.Max(.6,c.Mass);
+                c.Vel.X += dx/d*kick;
+                c.Vel.Z += dz/d*kick;
+                if (rival.Rider.Grounded)
+                {
+                    c.OnGround = false;
+                    c.Vy = Math.Min(7, 2+kick*.3);
+                    c.Air = 0;
+                }
+            }
+        }
+
         // The car events of this frame. The player's go to the camera. A big air time and a wreck are events for the screen.
         void TakeCarEvents()
         {
@@ -445,6 +476,7 @@ namespace WackyTown.Driving
                 RaceRacer r = Racers[i];
                 foreach (CarEvent e in r.Car.Events)
                 {
+                    if (e.T == "ability" && e.Kind == "shock") SprinkleBlast(r.Car, e);
                     if (r.Me) PlayerCarEvents.Add(e);
                     else RivalCarEvents.Add(new RaceCarEvent { Racer = i, E = e, At = r.Car.Pos });
                     if (e.T == "land" && r.Me && e.Air > 1.1)

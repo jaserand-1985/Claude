@@ -199,7 +199,8 @@ namespace WackyTown.Tests
         [Test]
         public void TheStuntCoursesMatchTheGame()
         {
-            Assert.AreEqual(20, StuntCourses.All().Length);
+            Assert.AreEqual(21, StuntCourses.All().Length);
+            Assert.AreEqual("Ribbon Rush",StuntCourses.Find("ribbonrush").Name);
             StuntCourse loom = StuntCourses.Find("loom");
             Assert.AreEqual("Loop-de-Loom", loom.Name);
             Assert.AreEqual(1, loom.Tier);

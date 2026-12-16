@@ -37,7 +37,7 @@ namespace WackyTown.Game
             public string[] Choices, Names;
         }
 
-        const float CardHeight = 190f; // a course's card in the list: its name, its blurb (up to three lines) and its meta line
+        const float CardHeight = 206f; // a course's card in the list: its name, its blurb (up to three lines) and its meta line
         const int MeterSlots = 4;      // speed, pickup, handling and heft
         const int UpgradeRows = 4;     // engine, acceleration, handling and special
         const int Swatches = 5;        // the most colours a car has
@@ -80,6 +80,22 @@ namespace WackyTown.Game
         public Action<string> OnBuy;         // an upgrade's button, by its id
         public Action<bool> OnTab;           // true: the upgrades tab; false: the car tab
         public Action OnResume, OnRestart, OnUnstick, OnQuit;
+        public Action OnGraphicsPage;
+        public bool Advanced;
+        readonly TMPro.TextMeshProUGUI pageTitle, pageToggle, pageNote, counter;
+        float fpsElapsed;
+        int fpsFrames;
+        public void CountFrame(float dt)
+        {
+            if(counter.gameObject.activeSelf!=ScenicGraphics.Counter) counter.gameObject.SetActive(ScenicGraphics.Counter);
+            if(!ScenicGraphics.Counter) return;
+            fpsFrames++;
+            fpsElapsed+=dt;
+            if(fpsElapsed<.5f) return;
+            counter.text=Mathf.RoundToInt(fpsFrames/fpsElapsed)+" FPS";
+            fpsElapsed=0;
+            fpsFrames=0;
+        }
         public Action OnSettings;                // Settings, from the title or from the pause menu
         public Action<string, string> OnSetting; // a choice picked on the settings: the setting's key, then the choice
 
@@ -164,10 +180,13 @@ namespace WackyTown.Game
             UiKit.MakeIconButton(quitCorner, "Quit", "cross", Vector2.zero, new Vector2(220f, 88f), cream, ink, "Quit", 40, Application.Quit, 44f);
             UiKit.Motion(quitCorner.gameObject, new Vector2(0f, -140f), 0.6f, 0.45f);
 #endif
-            TMPro.TextMeshProUGUI foot = UiKit.MakeText(titleSafe, "Foot", BottomMiddle, new Vector2(0f, 62f), new Vector2(1100f, 44f), 26,
+            var footPlate=UiKit.MakePanel(titleSafe,"Title footnote",new Color(.09f,.08f,.16f,.74f),
+                                             BottomMiddle,new Vector2(0f,76f),new Vector2(956f,56f));
+            UiKit.Round(footPlate,28f);
+            TMPro.TextMeshProUGUI foot = UiKit.MakeText(footPlate.transform, "Foot", Middle, Vector2.zero, new Vector2(918f, 44f), 25,
                                                         TMPro.TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.85f));
             foot.text = "No townsfolk are harmed: everyone in Fluffington is stuffed with cotton.";
-            UiKit.Motion(foot.gameObject, Vector2.zero, 0.8f, 0.6f);
+            UiKit.Motion(footPlate.gameObject, Vector2.zero, 0.8f, 0.6f);
 
             // ---- the course list (checkpoint race or beat the clock): the town's courses or the Stunt Park's, on two tabs
             courses = UiKit.MakeGroup(top, "Courses");
@@ -249,10 +268,10 @@ namespace WackyTown.Game
                                                  new Vector2(0f, 80f), new Vector2(720f, 140f));
             UiKit.Round(specialPatch, 26f);
             UiKit.MakeIcon(specialPatch.transform, "Special icon", "star", new Vector2(-305f, 0f), new Vector2(72f, 72f), red);
-            carSpecial = UiKit.MakeText(specialPatch.transform, "Special", Middle, new Vector2(45f, 0f), new Vector2(600f, 128f), 28,
+            carSpecial = UiKit.MakeText(specialPatch.transform, "Special", Middle, new Vector2(45f, 0f), new Vector2(600f, 130f), 25,
                                         TMPro.TextAlignmentOptions.Left, ink);
             carSpecial.enableAutoSizing = true;
-            carSpecial.fontSizeMax = 28f;
+            carSpecial.fontSizeMax = 25f;
             carSpecial.fontSizeMin = 18f;
             for (int m = 0; m < MeterSlots; m++)
             {
@@ -282,10 +301,10 @@ namespace WackyTown.Game
                 UiKit.Round(UiKit.MakePanel(upgradesTab.transform, "Upgrade row " + (u + 1), paper, Middle, new Vector2(0f, y), new Vector2(740f, 114f)), 26f);
                 upgradeName[u] = UiKit.MakeText(upgradesTab.transform, "Upgrade name " + (u + 1), Middle, new Vector2(-180f, y + 24f),
                                                 new Vector2(360f, 50f), 36, TMPro.TextAlignmentOptions.Left, ink);
-                upgradeWhat[u] = UiKit.MakeText(upgradesTab.transform, "Upgrade what " + (u + 1), Middle, new Vector2(-170f, y - 24f),
-                                                new Vector2(380f, 46f), 24, TMPro.TextAlignmentOptions.Left, ink);
+                upgradeWhat[u] = UiKit.MakeText(upgradesTab.transform, "Upgrade what " + (u + 1), Middle, new Vector2(-102f, y - 26f),
+                                                new Vector2(502f, 52f), 21, TMPro.TextAlignmentOptions.Left, ink);
                 upgradeWhat[u].enableAutoSizing = true;
-                upgradeWhat[u].fontSizeMax = 24f;
+                upgradeWhat[u].fontSizeMax = 21f;
                 upgradeWhat[u].fontSizeMin = 16f;
                 for (int p = 0; p < Pips; p++)
                 {
@@ -332,8 +351,8 @@ namespace WackyTown.Game
             RectTransform settingsHolder = UiKit.MakeHolder(settingsSafe, "Settings holder", Middle, Middle, Vector2.zero, new Vector2(1100f, 1000f));
             Transform settingsPanel = UiKit.MakeCard(settingsHolder, "Settings panel", cream, Middle, Vector2.zero, new Vector2(1100f, 1000f), stitches).transform;
             UiKit.Motion(settingsHolder.gameObject, new Vector2(0f, -40f), 0f, 0.35f, 0.9f);
-            UiKit.Headline(UiKit.MakeText(settingsPanel, "Settings heading", Middle, new Vector2(0f, 410f), new Vector2(1000f, 100f), 80,
-                                          TMPro.TextAlignmentOptions.Center, red)).text = "Settings";
+            pageTitle=UiKit.Headline(UiKit.MakeText(settingsPanel, "Settings heading", Middle, new Vector2(0f, 410f), new Vector2(1000f, 100f), 80,
+                                          TMPro.TextAlignmentOptions.Center, red));
             for (int r = 0; r < SettingRows; r++)
             {
                 float y = 290f - 104f * r;
@@ -352,10 +371,15 @@ namespace WackyTown.Game
                     settingButtons[r, o].gameObject.SetActive(false);
                 }
             }
-            UiKit.MakeText(settingsPanel, "Settings note", Middle, new Vector2(0f, -335f), new Vector2(980f, 80f), 26,
-                           TMPro.TextAlignmentOptions.Center, new Color(ink.r, ink.g, ink.b, 0.8f)).text =
-                "Changes are saved as soon as you pick them.";
-            UiKit.MakeButton(settingsPanel, "Settings done", new Vector2(0f, -432f), new Vector2(320f, 96f), red, white, "Done", 48, Back, 48f);
+            pageNote=UiKit.MakeText(settingsPanel,"Device",Middle,new Vector2(0f,-330f),new Vector2(994f,70f),26,
+                TMPro.TextAlignmentOptions.Center,ink);
+            var toggle=UiKit.MakeButton(settingsPanel,"Graphics page",new Vector2(-190,-425),new Vector2(490,88),
+                paper,ink,"Graphics options",38,()=>OnGraphicsPage?.Invoke(),44f);
+            pageToggle=toggle.GetComponentInChildren<TMPro.TextMeshProUGUI>();
+            UiKit.MakeButton(settingsPanel,"Settings done",new Vector2(277,-425),new Vector2(320,88),red,white,"Done",44,Back,44f);
+            counter=UiKit.Headline(UiKit.MakeText(top,"Frame rate",new Vector2(.5f,1),new Vector2(0,-28),new Vector2(230,46),
+                28,TMPro.TextAlignmentOptions.Center,white));
+            counter.gameObject.SetActive(false);
 
             HideAll();
         }
@@ -369,6 +393,8 @@ namespace WackyTown.Game
 
         // The course list: the heading (the race or the clock), the tab that is on, and one card for each line, made as the list grows. A
         // card's text is rich text; its click is OnCourse with its place in the list.
+        internal void ScrollToLastCourse() => cardsScroll.verticalNormalizedPosition = 0f;
+
         public void ShowCourses(string heading, bool stuntTab, IList<string> cardLines)
         {
             Show(courses);
@@ -479,6 +505,10 @@ namespace WackyTown.Game
         public void ShowSettings(SettingLine[] lines)
         {
             Show(settings);
+            pageTitle.text=Advanced?"Graphics options":"Settings";
+            pageToggle.text=Advanced?"General settings":"Graphics options";
+            pageNote.text=Advanced ? ScenicGraphics.Device+"   /   "+ScenicGraphics.Tier.ToUpperInvariant()+" base preset" :
+                "Picking a graphics preset resets the graphics options.";
             int count = Math.Min(lines.Length, SettingRows);
             float firstY = 290f - (SettingRows - count) * 52f; // fewer rows sit in the middle of the space for six
             for (int r = 0; r < SettingRows; r++)
@@ -563,7 +593,7 @@ namespace WackyTown.Game
             Image badge = UiKit.MakePanel(card.transform, "Badge", cream, Middle, new Vector2(0f, 82f), new Vector2(172f, 172f));
             UiKit.Round(badge, 86f);
             UiKit.MakeIcon(badge.transform, "Icon", icon, Vector2.zero, new Vector2(112f, 112f), colour);
-            UiKit.Headline(UiKit.MakeText(card.transform, "Name", Middle, new Vector2(0f, -48f), new Vector2(400f, 76f), 54,
+            UiKit.Headline(UiKit.MakeText(card.transform, "Name", Middle, new Vector2(0f, -48f), new Vector2(404f, 72f), 46,
                                           TMPro.TextAlignmentOptions.Center, white)).text = name;
             UiKit.MakeText(card.transform, "Blurb", Middle, new Vector2(0f, -125f), new Vector2(380f, 80f), 28,
                            TMPro.TextAlignmentOptions.Center, labelColour).text = blurb;

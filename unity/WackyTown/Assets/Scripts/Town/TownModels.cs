@@ -31,14 +31,17 @@ namespace WackyTown.Town
 
             var canopy = new PlushBuilder();
             canopy.Sphere(new SphereOpts { R = 1, W = 11, H = 7, Style = PlushStyle.Make("#ffffff", FabKind.Terry, PatKind.None, null, SeamKind.None, 0.75, 3) });
+            canopy.Wind(0,-1.45,2.45,.23);
             list.Add(new TownModel { Name = "canopy", Geometry = canopy });
 
             var canopyTop = new PlushBuilder();
             canopyTop.Sphere(new SphereOpts { R = 1, W = 8, H = 5, Style = PlushStyle.Make("#ffffff", FabKind.Terry, PatKind.None, null, SeamKind.None, 0.75, 3) });
+            canopyTop.Wind(0,-1.45,2.45,.23);
             list.Add(new TownModel { Name = "canopyTop", Geometry = canopyTop });
 
             var apple = new PlushBuilder();
             apple.Sphere(new SphereOpts { R = 0.24, W = 5, H = 3, Style = PlushStyle.Make("#ffffff", FabKind.Felt, PatKind.None, null, SeamKind.None, 1, 3) });
+            apple.Wind(0,-1.45,2.45,.23);
             list.Add(new TownModel { Name = "apple", Geometry = apple });
 
             var pineBase = new PlushBuilder();
@@ -53,6 +56,7 @@ namespace WackyTown.Town
 
             var pineLayer = new PlushBuilder();
             pineLayer.Sphere(new SphereOpts { R = 1, Sy = 0.75, W = 9, H = 5, TopOnly = false, Style = PlushStyle.Make("#ffffff", FabKind.Knit, PatKind.None, null, SeamKind.None, 0.7, 3) });
+            pineLayer.Wind(0,-1.45,2.45,.23);
             list.Add(new TownModel { Name = "pineLayer", Geometry = pineLayer });
 
             // the traffic light: its contact darkening is baked, so its ground is the pavement

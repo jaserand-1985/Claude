@@ -31,6 +31,14 @@ namespace WackyTown.Tracks
 #endif
         }
 
-        public static TrackFile LoadTracks() => JsonUtility.FromJson<TrackFile>(ReadStreamingAsset(TrackFilePath));
+        public static TrackFile ImportedTracks() => JsonUtility.FromJson<TrackFile>(ReadStreamingAsset(TrackFilePath));
+
+        public static TrackFile LoadTracks()
+        {
+            var file=ImportedTracks();
+            System.Array.Resize(ref file.tracks,file.tracks.Length+1);
+            file.tracks[file.tracks.Length-1]=RibbonRush.Create();
+            return file;
+        }
     }
 }

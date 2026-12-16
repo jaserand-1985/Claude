@@ -87,7 +87,7 @@ namespace WackyTown.Tracks
             if (pal == null) return;
 
             // the styles of buildRoad in stuntpark.js, with the palette's colours
-            double[] colRoad = PlushMath.LinearFromHex("#5e5b66");      // road
+            double[] colRoad = PlushMath.LinearFromHex(pal.Road);      // road
             double[] colShoulder = PlushMath.LinearFromHex("#fff3dc");  // shoulder and under
             double[] colSide = PlushMath.LinearFromHex(pal.Side);
             double[] colRail = PlushMath.LinearFromHex(pal.Rail);

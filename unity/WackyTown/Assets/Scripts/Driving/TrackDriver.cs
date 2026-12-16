@@ -64,6 +64,41 @@ namespace WackyTown.Driving
             for (int j = Math.Max(0, e - 70); j < end; j++) Fly[j] = 1;
         }
 
+        bool physical;
+
+        // Plan before a bank changes. A suspended car can run out of tyre load while the road rolls away.
+        public void PlanForSuspension()
+        {
+            physical = true;
+            var tr = R.Tr;
+            for (int i = 0; i < tr.Count; i++)
+            {
+                if ((tr.Flags[i] & TrackFlags.Loop) != 0) continue;
+                double kg = Math.Abs(tr.Kg[i]);
+                double bankRate = Math.Abs(tr.Bank[Math.Min(tr.Count - 1, i+2)] - tr.Bank[Math.Max(0, i-2)]) / 4;
+                double turn = Math.Sqrt(15 / Math.Max(.001, kg));
+                // Approach a sharp convex crest below launch speed when a turn follows the descent.
+                if (tr.Kn[i] < -.003 && (tr.Flags[i] & TrackFlags.Surf) != 0)
+                    for (int j = i; j < Math.Min(i + 240, tr.Count); j++)
+                    {
+                        if ((tr.Flags[j] & (TrackFlags.Gap | TrackFlags.Loop)) != 0) break;
+                        if (Math.Abs(tr.Kg[j]) < .002) continue;
+                        turn = Math.Min(turn, Math.Max(23, .92 * Math.Sqrt(R.G / -tr.Kn[i])));
+                        break;
+                    }
+                double transition = Math.Max(16, 1.15 / Math.Max(.001, bankRate));
+                if (transition < 24)
+                    for (int j = Math.Max(0,i-6); j < Math.Min(i+10,tr.Count); ++j)
+                        Plan[j] = (float)Math.Min(Plan[j], transition);
+                Plan[i] = (float)Math.Min(Plan[i], Math.Min(turn, transition));
+            }
+            for (int i = tr.Count - 2; i >= 0; i--)
+            {
+                double next = Plan[i+1];
+                Plan[i] = (float)Math.Min(Plan[i], Math.Sqrt(next*next + Car.Spec.Brake * TrackPath.Ds));
+            }
+        }
+
         public void Unstick()
         {
             R.Respawn(18);
@@ -80,13 +115,26 @@ namespace WackyTown.Driving
             double vt = c.Speed;
             int i = Math.Min(tr.Count - 1, (int)Math.Floor(r.S / TrackPath.Ds + 2 + Math.Max(0, vt) * 0.12));
             double want = Math.Min(Math.Max(Plan[i] * Skill * c.TopMul, Need[i]), Cap[i]);
+            if (physical)
+            {
+                // Leave room to accelerate on a jump approach after braking for a preceding turn.
+                want = Math.Min(want, Plan[i]);
+                if (Need[i] > 0 && Math.Abs(F.Kg) < .0005 && Math.Abs(F.By) < .08)
+                    want = Math.Min(Math.Max(want, Need[i]), Cap[i]);
+            }
             // racing line: a little inside each bend coming up, plus this driver's lane
             double k = tr.Kg[Math.Min(tr.Count - 1, (int)Math.Floor(r.S / TrackPath.Ds + Math.Max(8, vt * 0.8)))];
             double hw = F.Hw - 2.2;
             double dWant = Mathx.Clamp(Lane + Mathx.Clamp(k * 260, -1, 1) * hw * 0.6, -hw, hw);
-            double look = Math.Max(8, Math.Abs(vt) * 0.7);
+            if (physical) dWant = Lane * .45;
+            double look = Math.Max(8, Math.Abs(vt) * (physical ? .46 : .7));
             double aWant = Fly[i] != 0 ? 0 : Mathx.Clamp(Math.Atan2(dWant - r.D, look), -0.3, 0.3);
             double yawNeed = F.Kg * vt + (aWant - r.Alpha) * 3.2;
+            if (physical)
+            {
+                int ahead = Math.Min(tr.Count - 1, (int)(r.S + Math.Max(0, vt) * .11));
+                yawNeed = tr.Kg[ahead] * vt + (aWant - r.Alpha) * 3.7;
+            }
             c.Steer = Mathx.Clamp(yawNeed / YawCap(c, Math.Abs(vt)), -1, 1);
             if (vt < want - 0.5) { c.Throttle = 1; c.Brake = 0; }
             else if (vt > want + 1.5) { c.Throttle = 0; c.Brake = Mathx.Clamp((vt - want) / 8, 0.15, 1); }

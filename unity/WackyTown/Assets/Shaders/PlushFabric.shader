@@ -4,11 +4,11 @@ Shader "WackyTown/Plush Fabric"
     // data, set up by PlushCar.ToMesh: UV0 is the panel coordinates (m), UV1 the panel's size (m), UV2 the fabric, the
     // pattern, the scale times 16 and the seam, and UV3 the pattern's four parameters. The ten fabric layers are one texture
     // array, which FabricTextures.cs binds as _WackyFabricArray. The sun is the only light: it lights the plush with a soft
-    // wrap and casts and receives shadows. The sky's light is the constant the vertex-colour shader uses.
+    // wrap and casts and receives shadows. SkyView supplies the time-of-day hemisphere and night lighting.
     //
     // The town adds its contact shadows (when TownView sets _TownAoXform) and its instanced pieces and gondolas. Their material
     // has instancing on and the PLUSH_TINT keyword, and each instance's colour is _PlushInstanceColour; the per-vertex tint is
-    // UV4. Not ported yet: the shop sign (pattern 10 needs the sign atlas) and the night lights (uNight is 0 here).
+    // UV4. Not ported yet: the shop sign (pattern 10 needs the sign atlas).
     // The pointer (RaceMarks) is this shader's one see-through use: its material sets the blend, depth and opacity properties below
     // (PlushCar.CreateSeeThroughMaterial). A plain plush keeps the defaults: no blend (One Zero), depth written and tested as LEqual, opaque.
     Properties
@@ -18,11 +18,42 @@ Shader "WackyTown/Plush Fabric"
         [Enum(Off, 0, On, 1)] _ZWrite ("Depth write", Float) = 1
         [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("Depth test", Float) = 4
         _Opacity ("Opacity", Range(0, 1)) = 1
+        [HideInInspector] _CabinFill ("Cabin", Float) = 0
+        [HideInInspector] _SceneryShade ("Park contact shadows",2D) = "white" {}
+        [HideInInspector] _ShadeFrame ("Park bounds",Vector) = (0,0,0,0)
     }
 
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
+
+        HLSLINCLUDE
+        // One pause-aware clock drives the surface, hulls, sky and wind.
+        float4 _ScenicTime;
+        float4 _TownSignal;
+        float4 _TownWeather;
+        float4 _HarborBeam;
+        float3 SceneryOffset(float3 p, float3 local, float pat, float4 data)
+        {
+            float t=_ScenicTime.x;
+            if (pat==19)
+            {
+                float w=saturate((local.y-data.x)*data.y);
+                float gust=sin(dot(p.xz,float2(.058,.033))-1.48*t);
+                float flutter=sin(dot(p.xz,float2(.39,-.26))-2.7*t);
+                float bend=data.z*w*w*(.22+.71*gust+.22*flutter);
+                return float3(bend,-.11*abs(bend),bend*.47+.12*data.z*w*sin(.34*p.z-1.81*t));
+            }
+            if (pat==14 && data.w>0)
+            {
+                // Same two swells and handedness as HarborMotion.Height.
+                float a=dot(p.xz,float2(.217,.117))-t*1.34;
+                float b=dot(p.xz,float2(-.098,.31))-t*1.67;
+                return float3(0,data.w*(.19*sin(a)+.105*sin(b)),0);
+            }
+            return float3(0,0,0);
+        }
+        ENDHLSL
 
         Pass
         {
@@ -37,7 +68,8 @@ Shader "WackyTown/Plush Fabric"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_instancing
             #pragma shader_feature_local PLUSH_TINT
             #pragma multi_compile_fog
@@ -48,6 +80,10 @@ Shader "WackyTown/Plush Fabric"
 
             // the pointer's opacity (see Properties): 1 for the plush itself
             float _Opacity;
+            float _CabinFill;
+            TEXTURE2D(_SceneryShade);
+            SAMPLER(sampler_SceneryShade);
+            float4 _ShadeFrame;
 
             TEXTURE2D_ARRAY(_WackyFabricArray);
             SAMPLER(sampler_WackyFabricArray);
@@ -63,8 +99,57 @@ Shader "WackyTown/Plush Fabric"
             };
             static const float FabSheenRough[10] = { 0.55, 0.45, 0.4, 0.6, 0.5, 0.45, 0.45, 0.7, 0.5, 0.25 };
 
-            // The night lights are off until the day cycle is ported (fabric.js has uNight 0 by default).
-            static const float uNight = 0.0;
+            float4 _WackySkyLight, _WackyGroundLight;
+            #define uNight (_WackyGroundLight.w)
+            float4 _WackyHeadlight;
+            float3 _WackyHeadForward, _WackyHeadUp;
+
+            // Two overlapping pools from the player bumper. Compute on receiving surfaces
+            // so the beam follows tilted pavement and illuminates vehicles in its path.
+            float3 Headlight(float3 position, float3 normal)
+            {
+                float power = _WackyHeadlight.w>1.5 ? 1.22 : _WackyHeadlight.w * smoothstep(0.18, 0.94, uNight);
+                if (power <= 0) return 0;
+                float3 v = position - _WackyHeadlight.xyz;
+                float z = dot(v, _WackyHeadForward);
+                if (z <= 0 || z >= 70) return 0;
+                float x = abs(dot(v, cross(_WackyHeadUp, _WackyHeadForward)));
+                float y = dot(v, _WackyHeadUp);
+                float width = 0.62 + 0.43 * z;
+                float2 a = float2((x - 0.7) / width, (y + 0.078 * z) / (0.48 + 0.28 * z));
+                float2 b = float2((x + 0.7) / width, a.y);
+                float beams = exp2(-2.35 * dot(a, a)) + exp2(-2.35 * dot(b, b));
+                float cutoff = 1 - smoothstep(0.025, 0.16, y / (z + 1));
+                float falloff = (1 - smoothstep(34, 70, z)) / (1 + 0.0019 * z * z);
+                float facing = saturate(dot(normal, -v * rsqrt(max(dot(v, v), 0.01))) * 4 + .08);
+                return float3(1, .86, .62) * (1.22 * power * beams * cutoff * falloff * sqrt(facing));
+            }
+
+            // Set only on the town's road material. Centre.xyz is in Unity space, w is tyre radius.
+            // Axes.xy is the horizontal right vector, zw the axle offsets. Match TownView.ContactLimit.
+            float _CarContactCount;
+            float _WackyPickup;
+            float4 _CarContactCentre[4], _CarContactAxes[4];
+
+            float RoadContact(float3 p)
+            {
+                float shade = 0.0;
+                [loop] for (int i = 0; i < (int)_CarContactCount; ++i)
+                {
+                    float4 centre = _CarContactCentre[i];
+                    float3 d = p - centre.xyz;
+                    if (dot(d, d) > 25.0) continue;
+                    float4 axle = _CarContactAxes[i];
+                    float2 local = abs(float2(dot(d.xz, axle.xy), dot(d.xz, float2(-axle.y, axle.x))));
+                    float2 under = local / (axle.zw + float2(0.68, 1.22));
+                    float body = 1.0 - smoothstep(0.16, 1.18, dot(under, under));
+                    float2 tyre = (local - axle.zw) / (centre.w * float2(0.96, 1.42));
+                    float patch = 1.0 - smoothstep(0.0, 1.0, dot(tyre, tyre));
+                    float height = 1.0 - smoothstep(0.18, 0.78, abs(d.y));
+                    shade = max(shade, height * (0.44 * body + 0.49 * patch));
+                }
+                return 1.0 - shade;
+            }
 
             // The town's contact shadows (fabric.js's uAOMap and uAOXform, set by TownView). The map is laid out in the game's
             // frame, where z is minus Unity's, so the texture coordinates are taken from (x, -z). A zero xform.z turns them off.
@@ -151,6 +236,8 @@ Shader "WackyTown/Plush Fabric"
                 UNITY_SETUP_INSTANCE_ID(IN);
                 VertexPositionInputs positions = GetVertexPositionInputs(IN.positionOS.xyz);
                 VertexNormalInputs normals = GetVertexNormalInputs(IN.normalOS);
+                positions.positionWS += SceneryOffset(positions.positionWS,IN.positionOS.xyz,IN.fabric.y,IN.pattern);
+                positions.positionCS = TransformWorldToHClip(positions.positionWS);
                 OUT.positionCS = positions.positionCS;
                 OUT.fogFactor = ComputeFogFactor(positions.positionCS.z);
                 OUT.positionWS = positions.positionWS;
@@ -202,15 +289,26 @@ Shader "WackyTown/Plush Fabric"
                 if (pat == 14)
                 {
                     // water: satin that ripples and drifts
-                    float2 w1 = st * 0.08 + float2(_Time.y * 0.05, _Time.y * 0.02);
+                    // World-space waves cross the joins between river panels.
+                    st=IN.positionWS.xz;
+                    if(abs(IN.normalWS.y)<.55)
+                        st=float2(IN.positionWS.x,IN.positionWS.y+_ScenicTime.x*3.4);
+                    float2 w1 = st * 0.08 + float2(_ScenicTime.x * 0.05, _ScenicTime.x * 0.02);
                     float4 f2 = _WackyFabricArray.Sample(sampler_WackyFabricArray, float3(w1, 9.0));
-                    float4 f3 = _WackyFabricArray.Sample(sampler_WackyFabricArray, float3(st * 0.13 - float2(_Time.y * 0.03, -_Time.y * 0.04), 9.0));
+                    float4 f3 = _WackyFabricArray.Sample(sampler_WackyFabricArray, float3(st * 0.13 - float2(_ScenicTime.x * 0.03, -_ScenicTime.x * 0.04), 9.0));
                     nT = ((f2.ba + f3.ba) - 1.0) * 0.55;
                     base *= 0.9 + (f2.g + f3.g) * 0.12;
                     alb = 1.0; rough = 0.2; sheenK = 0.25; cav = 0.5;
                 }
 
                 float aw = fwidth(st.x) + fwidth(st.y);
+                float contact = 1.0;
+                if (_ShadeFrame.w > .5)
+                {
+                    float2 parkUV=(float2(IN.positionWS.x,-IN.positionWS.z)-_ShadeFrame.xy)*_ShadeFrame.z;
+                    float floorShade=SAMPLE_TEXTURE2D(_SceneryShade,sampler_SceneryShade,parkUV).r;
+                    contact=lerp(floorShade,1,smoothstep(.12,4,IN.positionWS.y));
+                }
 
                 // the town's contact shadows, as fabric.js has them (before the pattern adds its own creases)
                 if (_TownAoXform.z > 0.0)
@@ -258,7 +356,7 @@ Shader "WackyTown/Plush Fabric"
                         rough = lerp(rough, lerp(0.18, rough, cur), glass);
                         sheenK *= 1.0 - glass * (1.0 - cur);
                         float lit = step(0.42, frac(h * 7.13));
-                        emis += glass * lit * uNight * lerp(float3(1.0, 0.72, 0.36), float3(1.0, 0.85, 0.6), h) * (cur > 0.5 ? 0.9 : 1.6);
+                        emis += glass * lit * uNight * lerp(float3(1.0, 0.72, 0.36), float3(1.0, 0.85, 0.6), h) * (cur > 0.5 ? 0.52 : 0.90) * lerp(0.65, 1.0, h);
                         // a stitched outline round the frame
                         float sd2 = abs(sd + fw * 0.45);
                         float sl = 0.16;
@@ -376,6 +474,14 @@ Shader "WackyTown/Plush Fabric"
                 }
                 else if (pat == 8)
                 {
+                    // Keep corduroy up close. Fade the ribs with footprint before applying the painted markings.
+                    float rib = lerp(0.50, 0.09, smoothstep(0.025, 0.20, aw));
+                    alb = lerp(0.98, alb, rib);
+                    nT *= rib;
+                    ao *= rcp(lerp(0.82, 1.0, cav)) * lerp(0.94, lerp(0.82, 1.0, cav), rib);
+                    sheenK *= 0.60;
+                    contact = RoadContact(IN.positionWS);
+
                     // road markings: st is (along, across), P is (length, width); pat.x and pat.y the crosswalks at the start and
                     // the end, pat.z the centre line (0 none, 1 dashed, 2 double yellow), pat.w the stop lines
                     float L = P.x;
@@ -474,11 +580,12 @@ Shader "WackyTown/Plush Fabric"
                 {
                     // a traffic light bulb: pat.x is 0 for east-west and 1 for north-south, pat.y is 0 red, 1 amber, 2 green,
                     // and pat.z is the phase offset
-                    float ph = PlushMod(_Time.y + IN.pat.z, 18.0);
-                    if (IN.pat.x > 0.5) ph = PlushMod(ph + 9.0, 18.0);
-                    float lit = IN.pat.y < 0.5 ? step(9.0, ph) : (IN.pat.y < 1.5 ? step(7.5, ph) * step(ph, 9.0) : step(ph, 7.5));
+                    float halfCycle=max(_TownSignal.w, 1.0);
+                    float ph=PlushMod(_TownSignal.x+IN.pat.z+step(.5,IN.pat.x)*halfCycle,2.0*halfCycle);
+                    float active=ph < _TownSignal.y ? 2.0 : (ph < _TownSignal.z ? 1.0 : 0.0);
+                    float lit=1.0-step(.5,abs(IN.pat.y-active));
                     float3 lc = IN.pat.y < 0.5 ? float3(1.0, 0.12, 0.08) : (IN.pat.y < 1.5 ? float3(1.0, 0.65, 0.05) : float3(0.15, 1.0, 0.35));
-                    base = lerp(lc * 0.22, lc, lit);
+                    base = lerp(lc * 0.045, lc, lit);
                     emis += lc * lit * 2.4;
                     rough = 0.25;
                     sheenK = 0.0;
@@ -556,6 +663,22 @@ Shader "WackyTown/Plush Fabric"
 
                 // the colour: the albedo, the bumped normal, and the lighting
                 float3 albedo = base * alb;
+                // The same snowline as DriveWeather. Keep separate paint strips readable.
+                if((pat==8 || pat==20) && _TownWeather.x>.001)
+                {
+                    float2 p=IN.positionWS.xz;
+                    float ice=smoothstep(198,290,IN.positionWS.y);
+                    float swirls=sin(p.x*.92+sin(p.y*.68))*cos(p.y*.41+p.x*.72);
+                    float pooling=smoothstep(-.65,.74,swirls);
+                    float wet=_TownWeather.x*(1-ice);
+                    float frost=_TownWeather.x*ice;
+                    albedo*=1-wet*(.19+.17*pooling);
+                    albedo=lerp(albedo,float3(.66,.77,.86),frost*(.45+.25*pooling));
+                    rough=lerp(rough,.20,wet*(.52+.44*pooling));
+                    rough=lerp(rough,.69,frost);
+                    float grazing=1-saturate(abs(normalize(GetWorldSpaceViewDir(IN.positionWS)).y));
+                    emis+=float3(.053,.077,.108)*wet*pooling*grazing*grazing;
+                }
                 float3 plushNT = normalize(float3(nT, 1.0));
                 float plushRough = clamp(rough, 0.05, 1.0);
                 float sheenRough = clamp(FabSheenRough[fl], 0.07, 1.0);
@@ -571,7 +694,10 @@ Shader "WackyTown/Plush Fabric"
                 float wrap = saturate((dot(bumped, L) + 0.3) / 1.3);
                 float sun = wrap * mainLight.distanceAttenuation * mainLight.shadowAttenuation;
                 float3 sunLight = mainLight.color * sun;
-                float3 sky = float3(0.28, 0.28, 0.31);
+                // Broad forms follow the sky and ground, while the weave only perturbs the direct light.
+                // Keep the previous fill for standalone previews without a SkyView.
+                float3 hemi = lerp(_WackyGroundLight.rgb, _WackySkyLight.rgb, saturate(0.5 + 0.5 * N.y));
+                float3 sky = lerp(float3(0.28, 0.28, 0.31), hemi, _WackySkyLight.w);
                 float3 diffuse = albedo * (sunLight * lerp(1.0, ao, 0.5) + sky * ao);
 
                 // a soft highlight, which only the smoother fabrics (the vinyl and the satin) show
@@ -586,7 +712,75 @@ Shader "WackyTown/Plush Fabric"
 
                 // the fog goes over the lit colour, as three.js's fog does over a lit material; the alpha is the opacity (1 for the plush)
                 // URP's MixFog takes and returns the three colour channels, so the fog goes on the colour and the alpha is added after
-                half3 litRgb = half3(diffuse + specular + sheenTerm + emis);
+                // A small lift for the collectible only. Hub buttons keep their natural shading.
+                emis += albedo * _WackyPickup * (0.17 + 0.58 * uNight);
+                diffuse += albedo * Headlight(IN.positionWS, N) * lerp(0.7, 1, ao);
+                if (pat==14)
+                {
+                    float2 p=IN.positionWS.xz;
+                    if(abs(N.y)<.55) p=st;
+                    float t=_ScenicTime.x;
+                    float a=sin(p.y*2.6+sin(p.x*.94+t)+t*1.8);
+                    float b=cos(p.x*1.13-t*.9+sin(p.y*.98-t));
+                    float ripple=sin(p.y*6.8+p.x*.63+t*2.7+a+b);
+                    float2 slope=0;
+                    if (IN.pat.w>0)
+                    {
+                        float2 u=float2(.217,.117),v=float2(-.098,.31);
+                        slope=IN.pat.w*(u*.19*cos(dot(p,u)-t*1.34)+v*.105*cos(dot(p,v)-t*1.67));
+                    }
+                    float3 waveN=normalize(N+float3(.082*b-slope.x,0,.14*a+.065*ripple-slope.y));
+                    float3 reflection=reflect(-V,waveN);
+                    float rim=pow(1-saturate(dot(V,waveN)),3);
+                    float glint=pow(saturate(dot(waveN,H)),155);
+                    float foam=smoothstep(.78,.98,ripple)*smoothstep(.44,1.45,a+b);
+                    float3 skyReflection=sky*lerp(float3(.45,1.19,1.66),float3(1.05,1.62,2.1),saturate(reflection.y*3));
+                    diffuse=lerp(diffuse*(.93+.10*a+.06*b),skyReflection,.16+.52*rim);
+                    specular+=glint*mainLight.color*mainLight.shadowAttenuation*1.85;
+                    diffuse+=foam*(sky+sunLight*.62)*float3(.53,.89,.89);
+                    if (IN.pat.w>0)
+                    {
+                        float crest=smoothstep(.08,.265,IN.positionWS.y+1.5);
+                        float sparkle=smoothstep(.64,.99,ripple)*smoothstep(-.3,.8,a+b);
+                        diffuse+=float3(.34,.86,.88)*(sky+sunLight*.45)*(.2*crest+sparkle*.8);
+                        diffuse*=.93+.15*crest;
+                        if(_HarborBeam.w>0)
+                        {
+                            float2 fromTower=p-float2(1800,0);
+                            float range=dot(fromTower,_HarborBeam.xz);
+                            float crossDist=abs(dot(fromTower,float2(-_HarborBeam.z,_HarborBeam.x)));
+                            float band=(1-smoothstep(2,16+.09*max(range,0),crossDist));
+                            band*=smoothstep(0,64,range)*(1-smoothstep(150,245,range));
+                            emis+=float3(1,.72,.28)*band*(.13+.66*sparkle+.12*crest);
+                        }
+                    }
+                    if(abs(N.y)<.55)
+                    {
+                        float fiberWave=sin(p.x*5.2+.54*sin(p.y*.83)+.3*sin(p.x*17.1+p.y*.34));
+                        float surge=smoothstep(.48,.94,sin(p.y*1.1+sin(p.x*4)+t*2.7));
+                        float mist=saturate(.32+.31*fiberWave+.12*sin(p.x*15+p.y*.42)+.22*surge);
+                        diffuse=lerp(float3(.03,.42,.61),float3(.82,.98,1),mist)*(1-.85*uNight);
+                        specular*=.22;
+                    }
+                }
+                if(_HarborBeam.w>0)
+                {
+                    float3 toSurface=IN.positionWS-float3(1800,35,0);
+                    float along=dot(toSurface,_HarborBeam.xyz);
+                    float offAxis=length(toSurface-along*_HarborBeam.xyz);
+                    float cone=1-smoothstep(.035,.115,offAxis/max(along,1));
+                    float strength=smoothstep(4,10,along)*(1-smoothstep(90,226,along));
+                    diffuse+=albedo*float3(2.1,1.63,.87)*cone*strength*saturate(.23-dot(N,_HarborBeam.xyz));
+                }
+                if(_CabinFill>.5)
+                {
+                    // Soft light from the windscreen and local footwell lamps.
+                    float weave=clamp((fab.r-.5)*.68,-.23,.19);
+                    float key=.32+.22*saturate(N.y)+.15*saturate(dot(N,V));
+                    diffuse=diffuse*.52+albedo*key*lerp(1,.50,uNight)*(1+weave);
+                    specular*=.53;
+                }
+                half3 litRgb = half3((diffuse + specular + sheenTerm) * contact + emis);
                 return half4(MixFog(litRgb, half(IN.fogFactor)), half(_Opacity));
             }
             ENDHLSL
@@ -618,6 +812,8 @@ Shader "WackyTown/Plush Fabric"
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float4 fabric : TEXCOORD2;
+                float4 pattern : TEXCOORD3;
             };
 
             struct ShadowVaryings
@@ -630,6 +826,7 @@ Shader "WackyTown/Plush Fabric"
                 ShadowVaryings OUT;
                 UNITY_SETUP_INSTANCE_ID(IN);
                 float3 positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                positionWS += SceneryOffset(positionWS,IN.positionOS.xyz,IN.fabric.y,IN.pattern);
                 float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
                 #if UNITY_REVERSED_Z

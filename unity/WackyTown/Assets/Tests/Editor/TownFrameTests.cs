@@ -98,7 +98,7 @@ namespace WackyTown.Tests
                 Assert.AreEqual(ChunkCount, view.ChunkCount, "chunk meshes");
                 Assert.AreEqual(ModelCount, view.ModelCount, "instanced models");
                 Assert.AreEqual(town.Wheels.Count, view.WheelCount, "ferris wheels");
-                Assert.AreEqual(TrafficView.CarCount, view.TrafficCount, "cars of traffic");
+                Assert.AreEqual(TrafficView.CarCount + 18, view.TrafficCount, "town pool and 18 through cars");
                 Vector4 xform = Shader.GetGlobalVector("_TownAoXform");
                 Assert.AreEqual((float)TownAoMap.Offset, xform.x, Tolerance, "contact shadow origin");
                 Assert.AreEqual((float)(1.0 / TownAoMap.Span), xform.z, Tolerance, "contact shadow scale");

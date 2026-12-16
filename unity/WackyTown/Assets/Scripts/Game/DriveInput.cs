@@ -157,7 +157,13 @@ namespace WackyTown.Game
             if (kb == null) return false;
             switch (key)
             {
+                case KeyCode.L: return kb.lKey.wasPressedThisFrame;
+                case KeyCode.B: return kb.bKey.wasPressedThisFrame;
+                case KeyCode.J: return kb.jKey.wasPressedThisFrame;
+                case KeyCode.M: return kb.mKey.wasPressedThisFrame;
+                case KeyCode.V: return kb.vKey.wasPressedThisFrame;
                 case KeyCode.F: return kb.fKey.wasPressedThisFrame;
+                case KeyCode.F11: return kb.f11Key.wasPressedThisFrame;
                 case KeyCode.R: return kb.rKey.wasPressedThisFrame;
                 case KeyCode.P: return kb.pKey.wasPressedThisFrame;
                 case KeyCode.Escape: return kb.escapeKey.wasPressedThisFrame;

@@ -1125,6 +1125,27 @@ namespace WackyTown.Town
                         W = 60, H = 3.2, D = 0.8, R = 0.3, Puff = 0.1, Seg = 10, Style = bank,
                         M = PlushMath.TRS(x + 30, TownLayout.WaterY + 0.15, zb - dir * 0.4),
                     });
+                    if(inTown && layout.EastGround!=null)
+                    {
+                        // Keep bridge approaches and promenade paths free. Plant along the river wall.
+                        for (int j=0;j<4;j++)
+                        {
+                            double px=x+13+j*11;
+                            for (int n=-2;n<=2;n++)
+                            {
+                                double q=px+n*.55, pz=zb+dir*.23;
+                                ground.Lod0.Sphere(new SphereOpts { R=.61,Sy=.91,Sz=.85,W=8,H=5,
+                                    Style=PlushStyle.Make(n%2==0?"#32805d":"#78ac4b",FabKind.Felt,seam:SeamKind.None),
+                                    M=PlushMath.TRS(q,.26,pz) });
+                                ground.Lod0.Sphere(new SphereOpts { R=.23,W=6,H=4,
+                                    Style=PlushStyle.Make(j%2==0?"#ff7369":"#ffcc38",FabKind.Felt,seam:SeamKind.None),
+                                    M=PlushMath.TRS(q,.68,pz+dir*.27) });
+                                ground.Lod0.Sphere(new SphereOpts { R=.4,Sy=.16,W=7,H=4,
+                                    Style=PlushStyle.Make("#519451",FabKind.Felt,seam:SeamKind.None),
+                                    M=PlushMath.TRS(q,TownLayout.WaterY+.015,pz+dir*(1.25+.55*Math.Sin(q))) });
+                            }
+                        }
+                    }
                     // the promenade between the road and the river (outside the town it is a grassy bank)
                     double pz0 = dir > 0 ? z0 - TownLayout.WALK : z1, pz1 = dir > 0 ? z0 : z1 + TownLayout.WALK;
                     ground.Box(new BoxOpts
@@ -1169,6 +1190,25 @@ namespace WackyTown.Town
                     for (double z = strip[1]; z < z1 - 0.1; z += 60)
                     {
                         double xa = x, xb = Math.Min(x + 60, x1), za = z, zb = Math.Min(z + 60, z1);
+                        if (layout.HighGround!=null && zb<=-o0 && xb>-HR && xa<HR)
+                        {
+                            if(xa<-HR)
+                            {
+                                if(xb>HR) Chunks.Get((HR+xb)/2,(za+zb)/2).Ground.Box(new BoxOpts
+                                {
+                                    W=xb-HR,H=.5,D=zb-za,R=.2,Puff=.05,Seg=12,Style=grass,
+                                    M=PlushMath.TRS((HR+xb)/2,TownLayout.CURB-.25,(za+zb)/2)
+                                });
+                                xb=-HR;
+                            }
+                            else xa=HR;
+                        }
+                        if (((layout.EastGround != null && xa >= o0) || (layout.WestGround != null && xb <= -o0)) &&
+                            za < HR && zb > -HR)
+                        {
+                            if (za < -HR) zb = -HR;
+                            else za = HR;
+                        }
                         if (za < TownLayout.RiverZ1 + 10 && zb > TownLayout.RiverZ0 - 10 && (xa < -HALF || xb > HALF))
                         {
                             // the river passes under the verge: leave the water channel open
@@ -1209,6 +1249,9 @@ namespace WackyTown.Town
                 double x = side == 0 ? t : side == 1 ? t : side == 2 ? -off : off;
                 double z = side == 0 ? -off : side == 1 ? off : t;
                 if (z > TownLayout.RiverZ0 - 12 && z < TownLayout.RiverZ1 + 12) continue;
+                // Relocate instead of skipping, preserving the town's random stream.
+                if(layout.HighGround!=null && z < -o0 && Math.Abs(x)<13) x+=x<0?-16:16;
+                if (((layout.EastGround != null && x > o0) || (layout.WestGround != null && x < -o0)) && Math.Abs(z) < 12) z += z < 0 ? -15 : 15;
                 Tree(Chunks.Get(x, z).Solid, x, z, rng, null);
             }
 
@@ -1220,12 +1263,33 @@ namespace WackyTown.Town
                 for (double t = -EDGE; t < EDGE; t += 24)
                 {
                     double len = Math.Min(24, EDGE - t);
-                    Chunks.Get(t + len / 2, s * (EDGE + 3)).Solid.Box(new BoxOpts
+                    double start=t, span=len;
+                    if(layout.HighGround!=null && s<0 && t<12 && t+len>-12)
                     {
-                        W = len + 0.5, H = 5, D = 6, R = 1.6, Puff = 0.6, Seg = 5, Style = hedge,
-                        M = PlushMath.TRS(t + len / 2, TownLayout.CURB + 2.2, s * (EDGE + 3)),
+                        if(t < -12) span=-12-t;
+                        else {start=12;span=Math.Max(0,t+len-12);}
+                    }
+                    if(span>0)
+                    Chunks.Get(start + span / 2, s * (EDGE + 3)).Solid.Box(new BoxOpts
+                    {
+                        W = span + 0.5, H = 5, D = 6, R = 1.6, Puff = 0.6, Seg = 5, Style = hedge,
+                        M = PlushMath.TRS(start + span / 2, TownLayout.CURB + 2.2, s * (EDGE + 3)),
                     });
                     double zc = t + len / 2;
+                    if (s>0 ? layout.EastGround!=null : layout.WestGround!=null)
+                    {
+                        if (t < 11 && t + len > -11)
+                        {
+                            if (t < -11) len = -11 - t;
+                            else if (t + len > 11)
+                            {
+                                len = t + len - 11;
+                                zc = 11 + len / 2;
+                            }
+                            else continue;
+                            if (t < -11) zc = t + len / 2;
+                        }
+                    }
                     if (zc > TownLayout.RiverZ0 - 6 && zc < TownLayout.RiverZ1 + 6) continue;
                     Chunks.Get(s * (EDGE + 3), zc).Solid.Box(new BoxOpts
                     {
@@ -1238,8 +1302,29 @@ namespace WackyTown.Town
             // the hedges stop cars even in mid-air: at 180 mph a jump could otherwise clear them and leave town
             foreach (int s in new[] { -1, 1 })
             {
-                AddBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 60, "hedge");
-                AddBox(s > 0 ? EDGE : -EDGE - 6, -EDGE - 6, s > 0 ? EDGE + 6 : -EDGE, EDGE + 6, 60, "hedge");
+                if(s<0 && layout.HighGround!=null)
+                {
+                    AddBox(-EDGE-6,-EDGE-6,-12,-EDGE,60,"hedge");
+                    AddBox(12,-EDGE-6,EDGE+6,-EDGE,60,"hedge");
+                }
+                else if(s>0 && layout.HighGround!=null)
+                {
+                    // Split the long south hedge so collider triangles remain below PhysX's 500 m advisory.
+                    AddBox(-EDGE-6,EDGE,0,EDGE+6,60,"hedge");
+                    AddBox(0,EDGE,EDGE+6,EDGE+6,60,"hedge");
+                }
+                else AddBox(-EDGE - 6, s > 0 ? EDGE : -EDGE - 6, EDGE + 6, s > 0 ? EDGE + 6 : -EDGE, 60, "hedge");
+                if (s < 0 && layout.WestGround != null)
+                {
+                    AddBox(-EDGE-6,-EDGE-6,-EDGE,-11,60,"hedge");
+                    AddBox(-EDGE-6,11,-EDGE,EDGE+6,60,"hedge");
+                }
+                else if (s > 0 && layout.EastGround != null)
+                {
+                    AddBox(EDGE, -EDGE - 6, EDGE + 6, -11, 60, "hedge");
+                    AddBox(EDGE, 11, EDGE + 6, EDGE + 6, 60, "hedge");
+                }
+                else AddBox(s > 0 ? EDGE : -EDGE - 6, -EDGE - 6, s > 0 ? EDGE + 6 : -EDGE, EDGE + 6, 60, "hedge");
             }
         }
 
@@ -1257,6 +1342,13 @@ namespace WackyTown.Town
             };
             foreach (double[] s in sheets)
             {
+                if (layout.WestGround!=null && s[2]==-R0) continue;
+                if (layout.EastGround != null && s[0] == R0)
+                {
+                    Countryside.Flat(new FlatOpts { X0 = R0, X1 = 856, Z0 = -R0, Z1 = -256, Y = -.05, Seg = 110, World = true, Style = pw });
+                    Countryside.Flat(new FlatOpts { X0 = R0, X1 = 856, Z0 = 256, Z1 = R0, Y = -.05, Seg = 110, World = true, Style = pw });
+                    continue; // the coast terrain fills the east beyond x=856
+                }
                 Countryside.Flat(new FlatOpts { X0 = s[0], Z0 = s[1], X1 = s[2], Z1 = s[3], Y = -0.05, Seg = 110, World = true, Style = pw });
             }
 
@@ -1276,11 +1368,17 @@ namespace WackyTown.Town
                 }
                 double sy = hr.Range(0.18, 0.4);
                 string colour = hr.Pick(new[] { "#ffffff", "#f4f0e0", "#e8f4dc" });
+                // North is negative Z. The absolute sine above is only for distance
+                // from the town square. Keep whole hill footprints off the north tile.
+                double hillZ = JsMath.Sin(a) * dist;
+                if (layout.HighGround != null && hillZ - r <= -EDGE && ca * dist - r <= EDGE) continue;
+                if (layout.WestGround!=null && JsMath.Cos(a)*dist-r < -EDGE && sa*dist-r<512) continue;
+                if (layout.EastGround != null && JsMath.Cos(a) * dist + r > EDGE && sa * dist - r < 256) continue;
                 Countryside.Sphere(new SphereOpts
                 {
                     R = r, Sy = sy, W = 18, H = 6, TopOnly = true,
                     Style = PlushStyle.Make(colour, FabKind.Weave, PatKind.Patchwork, new double[] { 30, 0, 0, 0 }, SeamKind.None, 4),
-                    M = PlushMath.TRS(JsMath.Cos(a) * dist, -2, JsMath.Sin(a) * dist),
+                    M = PlushMath.TRS(JsMath.Cos(a) * dist, -2, hillZ),
                 });
             }
         }
@@ -1498,6 +1596,23 @@ namespace WackyTown.Town
         void Tree(DualBuilder S, double x, double z, SeededRandom rng, string kind)
         {
             TownChunk C = Chunks.OwnerOf(S);   // town.js's S.chunk, which keeps the instanced copies
+            // Small near-LOD plantings use the same tree footprint and leave the traffic RNG untouched.
+            if (layout.EastGround != null && Math.Abs(x)<HALF && Math.Abs(z)<HALF)
+            {
+                double phase=x*.71+z*.35;
+                for(int j=0;j<3;j++)
+                {
+                    double a=phase+j*2.09;
+                    double px=x+Math.Cos(a)*.61,pz=z+Math.Sin(a)*.61;
+                    S.Lod0.Sphere(new SphereOpts { R=.56,Sy=.72,Sz=.86,W=7,H=4,
+                        Style=PlushStyle.Make(j==0?"#498648":j==1?"#3f7950":"#83b83c",FabKind.Felt,seam:SeamKind.None),
+                        M=PlushMath.TRS(px,TownLayout.CURB+.19,pz,a) });
+                    if(j==0 || Math.Cos(phase)<0) continue;
+                    S.Lod0.Sphere(new SphereOpts { R=.18,W=6,H=4,
+                        Style=PlushStyle.Make(j==1?"#ffbf47":"#ffe3cf",FabKind.Felt,seam:SeamKind.None),
+                        M=PlushMath.TRS(px,TownLayout.CURB+.57,pz) });
+                }
+            }
             if (kind == null) kind = rng.Chance(0.25) ? "pine" : "pom";
             if (kind == "pine")
             {
@@ -1572,14 +1687,14 @@ namespace WackyTown.Town
             }
         }
 
-        void AddBox(double minX, double minZ, double maxX, double maxZ, double top, string kind)
+        internal void AddBox(double minX, double minZ, double maxX, double maxZ, double top, string kind)
         {
             var s = new TownSolid { Circle = false, MinX = minX, MinZ = minZ, MaxX = maxX, MaxZ = maxZ, Top = top, Kind = kind };
             Solids.Add(s);
             Solid.Insert(s, minX, minZ, maxX, maxZ);
         }
 
-        void AddCircle(double x, double z, double r, double top, string kind)
+        internal void AddCircle(double x, double z, double r, double top, string kind)
         {
             var s = new TownSolid { Circle = true, X = x, Z = z, R = r, Top = top, Kind = kind };
             Solids.Add(s);

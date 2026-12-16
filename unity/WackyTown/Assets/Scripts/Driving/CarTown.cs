@@ -38,6 +38,7 @@ namespace WackyTown.Driving
         // body here, which only draws it.)
         public void Place(double x, double z, double heading)
         {
+            Placement++;
             Pos.Set(x, Town.GroundAt(x, z).H, z);
             Heading = heading;
             Vel.Set(0, 0, 0);

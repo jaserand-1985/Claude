@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using WackyTown.Driving;
+using WackyTown.Game;
 using WackyTown.Town;
 
 namespace WackyTown.Tests
@@ -88,6 +90,92 @@ namespace WackyTown.Tests
         }
 
         [Test]
+        public void OpposingTrafficWaitsThroughTheClearanceInterval()
+        {
+            var j=new TownLayout().NearestNode(0,0);
+            j.Phase=0;
+            Assert.AreEqual("g",TownLayout.Signal(j,"x",5.99));
+            Assert.AreEqual("a",TownLayout.Signal(j,"x",6));
+            Assert.AreEqual("r",TownLayout.Signal(j,"x",8));
+            Assert.AreEqual("r",TownLayout.Signal(j,"z",8.99));
+            Assert.AreEqual("g",TownLayout.Signal(j,"z",9));
+            for(int i=0;i<1800;i++)
+            {
+                double t=i*.01;
+                if(TownLayout.Signal(j,"x",t)!="r") Assert.AreEqual("r",TownLayout.Signal(j,"z",t));
+            }
+        }
+
+        [Test]
+        public void TrafficStopsBehindTheLineAndRestartsInOrder()
+        {
+            var map=new TownLayout();
+            var traffic=new Traffic(map,new TownBuilder(map,7),()=>.5,2);
+            var dyn=new System.Collections.Generic.List<Body>();
+            var j=map.NearestNode(0,0);
+            j.Phase=0;
+            var lead=traffic.Cars[0];var second=traffic.Cars[1];
+            foreach(var c in traffic.Cars)
+            {
+                c.State="drive";
+                c.A=map.NearestNode(-60,0);c.B=j;c.C=map.NearestNode(60,0);
+                c.LaneLen=48;c.Speed=10;
+                c.S=c==lead?31:17;
+                c.Heading=System.Math.PI/2;
+                c.Pos.Set(-54+c.S,0,3);
+            }
+            for(int i=0;i<179;i++)
+            {
+                traffic.Update(.05,9+i*.05,0,0,false,dyn);
+                Assert.LessOrEqual(lead.Pos.X+lead.L*.5,-10);
+                Assert.Greater(lead.Pos.X-second.Pos.X,(lead.L+second.L)*.5);
+            }
+            Assert.AreEqual(0,lead.Speed,.02);
+            Assert.AreEqual(0,second.Speed,.04);
+            for(int i=0;i<65;i++) traffic.Update(.05,18+i*.05,0,0,false,dyn);
+            Assert.Greater(lead.Pos.X,0);
+            Assert.Greater(second.Pos.X,-17);
+        }
+
+        [Test]
+        public void ThroughTrafficAlsoObeysTownSignals()
+        {
+            var map=new TownLayout();
+            map.WestGround=(x,z)=>new TownGround(WestRoute.Grade(-x),"road");
+            var traffic=new Traffic(map,new TownBuilder(map,7),()=>.5,1);
+            var dyn=new System.Collections.Generic.List<Body>();
+            var car=traffic.Cars[1];
+            traffic.Cars.Clear();
+            traffic.Cars.Add(car);
+            car.State="drive";car.Speed=10;car.Cruise=13;car.S=0;
+            var junction=map.NearestNode(-300,0);
+            Assert.GreaterOrEqual(junction.Deg,3);
+            junction.Phase=0;
+            for(int i=0;i<6000;i++)
+            {
+                traffic.Update(.05,10,-480,0,false,dyn);
+                if(car.Pos.X> -320 && car.Pos.Z>0 && car.Speed<.1) break;
+            }
+            Assert.That(car.Pos.X+car.L*.5,Is.InRange(-312.0,-310.0));
+            for(int i=0;i<80;i++) traffic.Update(.05,1,-480,0,false,dyn);
+            Assert.Greater(car.Pos.X,-300);
+        }
+
+        [Test]
+        public void RainSnowAndTunnels()
+        {
+            Assert.AreEqual(1,DriveWeather.Grip(0,455),.001);
+            Assert.AreEqual(.79,DriveWeather.Grip(1,0),.001);
+            Assert.AreEqual(.58,DriveWeather.Grip(1,422),.001);
+            Assert.IsTrue(DriveWeather.InTunnel(-60,612));
+            Assert.IsFalse(DriveWeather.InTunnel(-60,525));
+            Assert.AreEqual(0,DriveWeather.Storm(0));
+            Assert.AreEqual(1,DriveWeather.Storm(140));
+            Assert.AreEqual(0,DriveWeather.Storm(254));
+            Assert.AreEqual(DriveWeather.Day(0),DriveWeather.Day(720));
+        }
+
+        [Test]
         public void TheTrafficLightsCycleEveryEighteenSeconds()
         {
             var layout = new TownLayout();
@@ -99,8 +187,8 @@ namespace WackyTown.Tests
                 if (TownLayout.Signal(junction, "x", t) == "g") green++;
                 steps++;
             }
-            // 7.5 seconds of green in every 18
-            Assert.AreEqual(7.5 / 18, (double)green / steps, 0.01);
+            // Six seconds green, two amber, one all-red before cross traffic starts.
+            Assert.AreEqual(6.0 / 18, (double)green / steps, 0.01);
         }
 
         [Test]

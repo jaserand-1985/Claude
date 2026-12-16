@@ -92,6 +92,10 @@ namespace WackyTown.Game
         readonly List<TrafficCar> looseCars = new List<TrafficCar>();
         TownLayout layout;          // the town's layout and its solids, for the cars that drive in it
         TownBuilder solids;
+        NativeRide ride;
+        EastValley valley;
+        WestPass west;
+        HighPass high;
         TownGame game;              // the joyride's game, or null while the town is only drawn
         TouchControls touchControls; // the touch controls, over the HUD on a touch screen; made with the HUD
         JoyrideHud hud;             // the joyride's HUD, made with the game (and the race's, and its results)
@@ -101,7 +105,7 @@ namespace WackyTown.Game
         SfxTownSound townSound;     // the joyride's sounds, as the game and the views call them (null without the sound)
         string appliedSound, appliedMusic; // the settings last applied to the sound
         FrontEnd front;             // the front end's screens and flow, made once the town is built (menus on)
-        FileGameStore gameStore;    // the save file: the bank, the garage and the bests
+        IGameStore gameStore;    // the save file: the bank, the garage and the bests
         Transform menuFocus;       // where the camera circles behind the menus; the streaming centre while they are up
         bool paused;                // the pause menu is up: the world stands still
         Transform follow;           // what the chase camera follows: the player's car, placed each frame
@@ -114,6 +118,7 @@ namespace WackyTown.Game
 
         // A stunt track's race, while one is on (PlayStunt): its controller makes the race and its cars, and this view draws its HUD and marks.
         StuntRaceController stunt;
+        readonly List<Car> parkCars = new List<Car>(4);
         GameObject stuntRoot;       // the stunt track's objects: its road and the controller (with the race's cars under it)
         List<TownCheckpoint> stuntGates; // the track's gates, the finish last: made once the race exists
         TownCheckpoint stuntStart;  // the track's start gate
@@ -125,8 +130,16 @@ namespace WackyTown.Game
         readonly List<WheelView> wheels = new List<WheelView>();
         Mesh countryside;
         Material plush, tinted, pointer, pointerEdge;
+        MaterialPropertyBlock pickupLight;
         Mesh goldenButton;           // the joyride's golden button, made the first time it is drawn
         Texture2D contactShadows;
+
+        // The road samples up to four nearby footprints (player first, then rivals or police).
+        // Upload once per frame after the preview or driving poses have been submitted.
+        const int ContactLimit = 4;
+        readonly Vector4[] contactCentres = new Vector4[ContactLimit];
+        readonly Vector4[] contactAxes = new Vector4[ContactLimit];
+        int contactCount;
         MaterialPropertyBlock block;
         readonly Matrix4x4[] batchMatrices = new Matrix4x4[Batch];
         readonly Vector4[] batchColours = new Vector4[Batch];
@@ -150,6 +163,7 @@ namespace WackyTown.Game
         {
             if (built) return;
             built = true;
+            ScenicGraphics.Apply();
 
             plush = PlushCar.CreateMaterial();
             tinted = PlushCar.CreateMaterial();
@@ -166,8 +180,14 @@ namespace WackyTown.Game
             block = new MaterialPropertyBlock();
 
             var layout = new TownLayout();
+            valley = new EastValley(layout);
+            west = new WestPass(layout);
+            high = new HighPass(layout);
             var town = new TownBuilder(layout, Seed);
             town.Build();
+            valley.Build(town);
+            west.Build(town);
+            high.Build(town);
 
             BuildChunks(town);
             BuildPieces(town);
@@ -199,7 +219,8 @@ namespace WackyTown.Game
             smashProp = (p, car, sp) => SmashProp(p, sp);
             this.layout = layout;
             solids = town;
-            gameStore = new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
+            gameStore = FrontEnd.GraphicsTourFolder() != null ? (IGameStore)new MemoryGameStore()
+                : new FileGameStore(System.IO.Path.Combine(Application.persistentDataPath, StuntRaceController.SaveFileName));
             menuFocus = new GameObject("Menu focus").transform;
             if (menus)
             {
@@ -217,6 +238,7 @@ namespace WackyTown.Game
         {
             StopStunt();
             EnsureDriving();
+            hud.Switches.Reset();
             hud.HideResults();
             resultsShown = false;
             ShowHud(true);
@@ -226,6 +248,13 @@ namespace WackyTown.Game
             focus = follow;
             SetChase(true);
             game.StartJoyride();
+            game.Later(7, () =>
+            {
+                if (game.Mode!=null && game.Player!=null && Math.Abs(game.Player.Pos.X)<300 && Math.Abs(game.Player.Pos.Z)<300)
+                    Toast(DriveInput.LastDevice==DriveInput.Device.Keyboard
+                        ? "B  Pine Falls   /   V  Sunset Cove   /   M  Skyline   /   J  Christmas"
+                        : "Head north for Skyline Pass, west for Pine Falls or east for Sunset Cove");
+            });
             if (sound != null) sound.Do(s => s.MusicVolume(0.22)); // main.js startMode: the joyride's music
         }
 
@@ -247,6 +276,7 @@ namespace WackyTown.Game
             }
             StopStunt();
             EnsureDriving();
+            hud.Switches.Reset();
             hud.HideResults();
             resultsShown = false;
             ShowHud(true);
@@ -279,6 +309,7 @@ namespace WackyTown.Game
             }
             StopStunt();
             EnsureDriving();
+            hud.Switches.Reset();
             game.EndDrive();
             hud.HideResults();
             resultsShown = false;
@@ -287,6 +318,7 @@ namespace WackyTown.Game
             paused = false;
             raceMarks.HideAll();
 
+            particles.Parts.Clear();
             stuntRoot = new GameObject("Stunt park");
             var road = new GameObject("Stunt road");
             road.transform.SetParent(stuntRoot.transform, false);
@@ -317,6 +349,7 @@ namespace WackyTown.Game
 
         // The stunt track's frame, once its controller has made the race: the chase camera and the streaming follow the player's car, and the
         // race's HUD, its marks and the banners' time go on. The race steps in its controller, which reports its events and its results.
+        RibbonTrim ribbonTrim;
         void UpdateStunt(float dt)
         {
             // the park takes its own sky once its road is built: modes.js's StuntRace.setup sets the tint, render.js's setSkyTint
@@ -327,10 +360,16 @@ namespace WackyTown.Game
             }
             if (stunt == null || stunt.Race == null || stunt.PlayerView == null) return; // the controller makes the race on its first frame
             StuntRace race = stunt.Race;
+            if(stuntRoad!=null && stuntRoad.trackId==RibbonRush.Id)
+            {
+                if(ribbonTrim==null) ribbonTrim=new RibbonTrim(race.Track);
+                ribbonTrim.Draw(plush,race.Player.Rider.S);
+            }
             Vector3 cam = CameraPosition();
             if (!stuntBegun)
             {
                 stuntBegun = true;
+                foreach (var racer in race.Racers) parkCars.Add(racer.Car);
                 stuntGates = race.GatePoses();
                 stuntStart = race.StartGatePose();
                 raceMarks.Begin(RaceMarks.OfStunt(race, stuntGates, stuntStart), race.Time, cam.x, -cam.z);
@@ -342,17 +381,25 @@ namespace WackyTown.Game
             if (hud.TakeCamera() && !paused && chase != null) chase.PressCamera(); // the HUD's CAM button, as the C key on a stunt track
             hud.Tick(step);
             DriveKeys keys = DriveInput.Read(touchControls); // the horn is read here: the stunt race's controller reads the car's other keys
+            bool keyboardSpecial=keys.Ability;
+            hud.Switches.Update(ref keys,race.Player.Car,chase!=null && chase.TrackDriver,!paused && !resultsShown);
+            // StuntRaceController already reads direct input. Only forward a dashboard-only request.
+            if(!keyboardSpecial && keys.Ability && race.KeysOn && !race.PressAbility() && race.Player.Car.Abil!=null)
+                UiKit.ButtonSound?.Invoke();
             if (keys.Horn && !paused && !resultsShown && race.Player.Car != null) townSound?.Horn(race.Player.Car.Type); // main.js: the horn, while it plays
             UpdateSound(step, paused ? null : race.Player.Car, 0); // the stunt race's engine, as the town's
             if (!resultsShown)
             {
                 Car player = race.Player.Car;
                 hud.ShowRace(race.Hud(), player.Speed);
+                hud.Cockpit(chase != null && chase.TrackDriver);
                 hud.Damage(player);
                 hud.Ability(player);
                 if (touchControls != null) touchControls.Ability(player);
                 hud.Map(player, StuntMapMarks(race), race.Time);
             }
+            if (step > 0 && !resultsShown) fx.Cars(parkCars);
+            propsView.EffectsOnly(step);
             raceMarks.Frame(RaceMarks.OfStunt(race, stuntGates, stuntStart), step, race.Time, cam.x, -cam.z);
         }
 
@@ -376,6 +423,32 @@ namespace WackyTown.Game
             townSound.Hit(stunt.Race.Racers[me ? 0 : e.Racer].Car.Type, e.Impulse * (me ? 1 : 0.6) * Mathx.Clamp(1 - d / 80, 0.2, 1));
         }
 
+        void SpecialFx(Car c, CarEvent e, bool player, double volume)
+        {
+            var p = c.Pos;
+            townSound?.Ability(e.Kind, e.P*volume);
+            switch (e.Kind)
+            {
+                case "jump":
+                    particles.Stuffing(p.X,p.Y+.4,p.Z,24,1.35);
+                    particles.Sparkle(p.X,p.Y+.65,p.Z,14,"#68ede2");
+                    if (player) hud.Popup("SPRING JUMP!", "#68ede2");
+                    break;
+                case "shock":
+                    fx.BlastRing(p.X,p.Y+.8,p.Z);
+                    particles.Stuffing(p.X,p.Y+1,p.Z,16,1.4);
+                    if (player) hud.Popup("SPRINKLE BLAST!", "#ff9aca");
+                    break;
+                case "nitro":
+                    if (player) hud.Popup("NITRO!", "#ff8a3d");
+                    break;
+                case "grip":
+                    particles.Sparkle(p.X,p.Y+1,p.Z,18,"#90be6d");
+                    if (player) hud.Popup("SUPER GRIP!", "#90be6d");
+                    break;
+            }
+        }
+
         // main.js's car events, for the player's car in a stunt race: its hits, landings, seams, splashes and speed pads, with the pad's
         // BOOST! popup. Its wrecks are the race's Wreck events, which StuntWreckSound hears.
         void StuntCarSounds(List<CarEvent> events)
@@ -384,7 +457,8 @@ namespace WackyTown.Game
             string type = stunt.Race.Player.Car.Type;
             foreach (CarEvent e in events)
             {
-                if (e.T == "hit") townSound?.Hit(type, e.S);
+                if (e.T == "ability") SpecialFx(stunt.Race.Player.Car, e, true, 1);
+                else if (e.T == "hit") townSound?.Hit(type, e.S);
                 else if (e.T == "land" && e.S > 4) townSound?.Land(type, e.S);
                 else if (e.T == "rip") townSound?.Rip(1);
                 else if (e.T == "splash") townSound?.Splash();
@@ -407,6 +481,7 @@ namespace WackyTown.Game
                 if (near <= 0) continue;
                 string type = stunt.Race.Racers[r.Racer].Car.Type;
                 CarEvent e = r.E;
+                if (e.T == "ability") SpecialFx(stunt.Race.Racers[r.Racer].Car, e, false, near*.6);
                 if (e.T == "hit") townSound.Hit(type, e.S * near * 0.6);
                 else if (e.T == "land" && e.S > 4) townSound.Land(type, e.S * near);
                 else if (e.T == "rip") townSound.Rip(near);
@@ -501,6 +576,9 @@ namespace WackyTown.Game
             // the park's sky gives way to the time of day, as modes.js's cleanup does
             if (sky != null && skyTinted) sky.SetTint(null);
             skyTinted = false;
+            parkCars.Clear();
+            particles.Parts.Clear();
+            ribbonTrim?.Dispose(); ribbonTrim=null;
             stuntRoad = null;
             if (stunt != null) stunt.Paused = true;
             if (chase != null && follow != null) chase.target = follow;
@@ -547,11 +625,17 @@ namespace WackyTown.Game
         {
             if (game != null) return;
             hud = new JoyrideHud();
+            if(chase!=null) chase.Switches=hud.Switches;
             touchControls = new GameObject("Touch controls").AddComponent<TouchControls>();
-            hud.KmH = GameSettings.KmH;
             hud.AddMap(layout, solids.Landmarks);
             game = new TownGame(layout, solids, traffic.Traffic, props, (p, sp) => SmashProp(p, sp), gameStore, this,
                                 () => (double)UnityEngine.Random.value);
+            ride = new NativeRide(layout, solids, game.VehicleImpact);
+            ride.AddLandscape(valley.Data);
+            ride.AddCoast(valley.CoastData);
+            ride.AddWestPass(west.Data);
+            ride.AddHighPass(high.Tiles);
+            game.VehicleStep = dt => ride.Step(game.Cars, dt);
             follow = new GameObject("Joyride follow").transform;
             if (focus == null) focus = follow;
             if (chase != null) chase.target = follow;
@@ -559,6 +643,8 @@ namespace WackyTown.Game
             if (chase != null)
             {
                 chase.Town = townChase;
+                chase.ChassisTilt = ride.Tilt;
+                chase.CabinColour = type => ColourOf?.Invoke(type);
                 chase.PlayerCar = () => game != null ? game.Player : null;
             }
             raceMarks = new RaceMarks(plush, tinted, pointer, pointerEdge);
@@ -658,9 +744,26 @@ namespace WackyTown.Game
             Shader.SetGlobalVector("_TownAoXform", new Vector4((float)off, (float)off, (float)(1.0 / TownAoMap.Span), 0f));
         }
 
+        float scenerySeconds;
+        bool nearNoelView;
+        static readonly int ScenicTime=Shader.PropertyToID("_ScenicTime");
+        static readonly int BeamVector=Shader.PropertyToID("_HarborBeam");
+
         void Update()
         {
             if (chunkMeshes == null || plush == null) return;
+            contactCount = 0;
+            if(!paused) scenerySeconds+=Time.deltaTime;
+            sky?.MountainVisibility(MainCamera,stunt==null);
+            UpdateWeather();
+            bool beam=stunt==null && sky!=null && sky.LighthouseNight;
+            Vector3 direction=HarborMotion.Beam(scenerySeconds);
+            Shader.SetGlobalVector(ScenicTime,new Vector4(scenerySeconds,0,0,0));
+            Shader.SetGlobalVector(BeamVector,beam ? new Vector4(direction.x,direction.y,direction.z,1) : Vector4.zero);
+            valley?.Draw(plush, stunt == null, scenerySeconds, beam);
+            west?.Draw(plush, stunt == null);
+            high?.Draw(plush,stunt==null,scenerySeconds,MainCamera.transform.position.z);
+
             if (stunt != null)
             {
                 // A stunt track is its own place, far from the town, so the town is neither drawn nor driven while it runs
@@ -677,11 +780,49 @@ namespace WackyTown.Game
                 UpdateTraffic();
             }
             if (front != null) front.Frame(Time.deltaTime);
+            plush.SetInt("_CarContactCount", contactCount);
+            if (contactCount > 0)
+            {
+                plush.SetVectorArray("_CarContactCentre", contactCentres);
+                plush.SetVectorArray("_CarContactAxes", contactAxes);
+            }
         }
 
         // The traffic moves on and is drawn for the camera, with its spawns kept away from the focus. The cars that have been knocked
         // loose knock props over before it moves on. Then the townsfolk walk on, the cars that have been knocked loose can bonk them,
         // and the props and their particles move on and are drawn, as main.js's update does.
+        // The fabric shader uses its own lighting path. Supply a single moving projector
+        // for the player, including the road bank and pitch in Stunt Park.
+        void LateUpdate()
+        {
+            if(!released && propsView!=null)
+                propsView.DrawParticles(chase!=null && chase.DrawingCabin ? MainCamera : null);
+            Car car = stunt != null ? stunt.Race?.Player.Car : game != null && game.Driving ? game.Player : null;
+            if (released || car == null || car.WreckT > 0 || car.SinkT > 0)
+            {
+                Shader.SetGlobalVector("_WackyHeadlight", Vector4.zero);
+                return;
+            }
+            Vector3 origin = new Vector3((float)car.Pos.X, (float)car.Pos.Y, -(float)car.Pos.Z);
+            Vector3 forward, up;
+            if (stunt != null && stunt.PlayerView != null)
+            {
+                Transform t = stunt.PlayerView.transform;
+                forward = t.forward;
+                up = t.up;
+            }
+            else
+            {
+                Matrix4x4 tilt = ride != null ? ride.Tilt(car) : Matrix4x4.identity;
+                forward = tilt.MultiplyVector(new Vector3((float)Math.Sin(car.Heading), 0, -(float)Math.Cos(car.Heading)));
+                up = tilt.MultiplyVector(Vector3.up);
+            }
+            Vector3 lamp = origin + forward * ((float)car.L * .5f) + up * 1.28f;
+            Shader.SetGlobalVector("_WackyHeadlight", new Vector4(lamp.x, lamp.y, lamp.z, hud?.Switches.Input.BeamPower ?? 1));
+            Shader.SetGlobalVector("_WackyHeadForward", forward);
+            Shader.SetGlobalVector("_WackyHeadUp", up);
+        }
+
         void UpdateTraffic()
         {
             Camera cam = viewCamera != null ? viewCamera : Camera.main;
@@ -711,11 +852,40 @@ namespace WackyTown.Game
             // main.js 'camera': the C key or the HUD's CAM button cycles the mode, with its toast; a tap while paused goes unused
             bool cameraPressed = DriveInput.CameraPressed() | (hud != null && hud.TakeCamera());
             if (!paused && cameraPressed) Toast(TownChase.ModeName(townChase.Cycle()));
-            if (k.Ability) game.PressAbility();
+            hud.Switches.Update(ref k,game.Player,townChase.DriverView,!paused && !resultsShown);
+            if (k.Ability && !paused && !resultsShown) game.PressAbility();
             if (k.Horn && !paused && !resultsShown && game.Player != null) townSound?.Horn(game.Player.Type); // main.js: the horn, while it plays
-            game.Frame(Math.Min(dt, 0.1f), k.GasAmount, k.BrakeAmount, k.Left, k.Right, k.PadSteer, k.Handbrake);
+            if (!paused && !resultsShown && game.Mode != null && game.Player != null &&
+                game.Player.WreckT <= 0 && !game.Player.Sunk && DriveInput.PressedThisFrame(KeyCode.V))
+            {
+                PlaceOnValleyRoad(316);
+                Toast("East Valley to Sunset Cove");
+            }
+            if (!paused && !resultsShown && game.Mode != null && game.Player != null &&
+                game.Player.WreckT<=0 && !game.Player.Sunk && DriveInput.PressedThisFrame(KeyCode.B))
+            {
+                PlaceWest(316);
+                Toast("West Pass to Pine Falls");
+            }
+            if(!paused && !resultsShown && game.Mode!=null && game.Player!=null &&
+               game.Player.WreckT<=0 && !game.Player.Sunk && DriveInput.PressedThisFrame(KeyCode.M))
+            {
+                PlaceNorth(316);
+                Toast("Skyline Pass to Juniper Ridge and Summit City");
+            }
+            if(!paused && !resultsShown && game.Mode!=null && game.Player!=null &&
+               game.Player.WreckT<=0 && !game.Player.Sunk && DriveInput.PressedThisFrame(KeyCode.J))
+            {
+                PlaceNorth(HighRoute.NoelStart);
+                Toast("Christmas Town   /   Follow the road to the market");
+            }
+            game.Frame(Math.Min(dt, 0.1f), (tourLeft || mixThrottle || tourHolidayGas) ? 1 : k.GasAmount, k.BrakeAmount, tourLeft || k.Left, k.Right, k.PadSteer, k.Handbrake);
             Car car = game.Player;
             if (car == null) return;
+            bool approach=Math.Abs(-car.Pos.Z-HighRoute.NoelBridge)<112 && car.Pos.Y>488;
+            if(approach && !nearNoelView && game.Mode!=null && !townChase.DriverView)
+                Toast("Stop near midspan for the Christmas Town view");
+            nearNoelView=approach;
             // The game's frame has z minus Unity's, so the car is at (x, y, -z). Its nose is at (sin heading, 0, -cos heading) in Unity,
             // which is the forward of a turn of 180 degrees minus the heading about y.
             follow.SetPositionAndRotation(new Vector3((float)car.Pos.X, (float)car.Pos.Y, (float)-car.Pos.Z),
@@ -760,6 +930,8 @@ namespace WackyTown.Game
         {
             if (sound == null) return;
             string sfxSetting = GameSettings.Get(GameSettings.Sound), musicSetting = GameSettings.Get(GameSettings.Music);
+            // The opt-in audio test needs both sources. Leave the saved preferences alone.
+            if(sound.MixTour) sfxSetting=musicSetting="true";
             if (sfxSetting != appliedSound)
             {
                 appliedSound = sfxSetting;
@@ -829,6 +1001,7 @@ namespace WackyTown.Game
                     hud.ShowRace(game.Race.Hud(), game.Player.Speed);
                     hud.Map(game.Player, game.Race.MapMarks(), game.Time);
                 }
+                hud.Cockpit(townChase.DriverView);
                 hud.Damage(game.Player);
                 hud.Ability(game.Player);
                 if (touchControls != null) touchControls.Ability(game.Player);
@@ -880,7 +1053,7 @@ namespace WackyTown.Game
             CarParts parts = CarPartsOf(type, colour);
             if (parts == null || plush == null) return;
             double[] m = PlushMath.TRS(x, GroundAt(x, z), z, heading);
-            DrawCar(parts, m, m, 0, 0);
+            DrawCar(parts, m, m, 0, 0, true);
         }
 
         public void SetChase(bool on)
@@ -894,10 +1067,343 @@ namespace WackyTown.Game
             if (sky != null) return;
             Camera cam = MainCamera;
             if (cam == null) return;
-            sky = new SkyView(cam.transform, GameSettings.Get(GameSettings.Quality), GameSettings.Get(GameSettings.TimeOfDay));
+            sky = new SkyView(cam.transform, ScenicGraphics.Tier, GameSettings.Get(GameSettings.TimeOfDay));
         }
 
         // Settings: the time of day and the graphics setting change the sky and its fog
+        bool tourLeft, mixThrottle;
+
+        internal void MixStart() => sound.BeginCapture();
+        internal void MixHorn(bool accelerate)
+        {
+            mixThrottle=accelerate;
+            Debug.Log($"[Mix] Hot Dogger horn speed={game.Player.Speed:F1} m/s throttle={game.Player.Throttle:F2}");
+            TapDashboard(1);
+        }
+        internal void MixFinish(string folder)
+        {
+            mixThrottle=false;
+            sound.SaveCapture(folder);
+        }
+
+        internal void CheckParticles(bool driver)
+        {
+            bool seat=chase!=null && chase.DrawingCabin;
+            Debug.Log($"[Windshield] seat={seat} hidden={propsView.Hidden} reduced={propsView.Reduced} drawn={propsView.Submitted}");
+            if(seat!=driver || (!seat && propsView.Hidden+propsView.Reduced>0))
+                Debug.LogError("Windshield test failed, unexpected camera or filter");
+        }
+
+        // The opt-in graphics tour uses the normal Joyride, steering and camera paths.
+        internal void ValleyShot(float x, bool driver = false, bool left = false)
+        {
+            tourLeft = left;
+            for (int i=0; i<4 && townChase.DriverView!=driver; i++) townChase.Cycle();
+            PlaceOnValleyRoad(x);
+        }
+
+        // Opt-in graphics tour only. Fire the normal race action after GO.
+        internal void PrepareDashboard(int x)
+        {
+            CoastShot(x,true);
+            hud.Tick(5);
+        }
+
+        internal void TapDashboard(int i) => hud.Switches.TestClick(i);
+        internal void CheckGrid(bool started)
+        {
+            var race=stunt.Race;
+            if(race.KeysOn!=started || race.Player.Car.Abil.Charge<.999)
+                Debug.LogError("Dashboard test failed, countdown state or charge");
+            Debug.Log($"[Dashboard] keys={race.KeysOn} countdown check charge={race.Player.Car.Abil.Charge:F2}");
+            if(started) stunt.TourGas=true;
+        }
+        internal void CheckDashboard(int i,int mode=0)
+        {
+            var car=stunt!=null?stunt.Race.Player.Car:game.Player;
+            float w=Shader.GetGlobalVector("_WackyHeadlight").w;
+            bool ok=i==0 ? w==mode : i==1 ? hud.Switches.Travel(1)>.1f : car.Abil.Charge<.5;
+            if(!ok) Debug.LogError("Dashboard test failed "+car.Type+" switch "+i);
+            Debug.Log($"[Dashboard] {car.Type} switch={i} projection={w} charge={car.Abil.Charge:F2} travel={hud.Switches.Travel(i):F2}");
+        }
+
+        internal void SpecialShot()
+        {
+            var race=stunt.Race;
+            for(int i=0;i<40 && !race.KeysOn;i++) race.Advance(.1);
+            hud.Tick(3.6f);
+            stunt.TourGas = true;
+            if(!race.PressAbility()) Debug.LogError("Special capture could not activate");
+        }
+
+        internal void LinkCamera(int shot)
+        {
+            SetChase(false);
+            ShowHud(false);
+            var cam=MainCamera;
+            Vector3[] from={new Vector3(-1095,5.88f,7.85f),new Vector3(-1106,12,6),
+                new Vector3(-1180,7.5f,-2),new Vector3(-623,45,23)};
+            Vector3[] to={new Vector3(-1117,5.15f,8.4f),new Vector3(-1146,4,-6),
+                new Vector3(-1220,5,1),new Vector3(-658,38,12)};
+            cam.transform.position=from[shot];
+            cam.transform.LookAt(to[shot]);
+            cam.fieldOfView=shot==3?56:60;
+        }
+
+        internal void HarborShot(int angle)
+        {
+            ShowHud(false);
+            SetChase(false);
+            var cam=MainCamera;
+            Vector3[] eyes={new Vector3(1749,12,-85),new Vector3(1661,3,-125),
+                new Vector3(1736,15,-87),new Vector3(1696,9,-93),new Vector3(1693,6,-72),
+                new Vector3(447,2,-32)};
+            Vector3[] targets={new Vector3(1825,13,-31),new Vector3(1666,7,-183),
+                new Vector3(1814,17,-18),new Vector3(1817,22,-43),new Vector3(1745,13,-79),
+                new Vector3(494,7,-50)};
+            cam.transform.position=eyes[angle];
+            cam.transform.LookAt(targets[angle]);
+            cam.fieldOfView=angle==1?47:angle==4?58:51;
+            if(angle==2) scenerySeconds=7.6f;
+        }
+
+        internal void CoastShot(float x,bool driver=false)
+        {
+            ShowHud(true);
+            SetChase(true);
+            ValleyShot(x,driver);
+        }
+
+        internal void CoveLook(int index)
+        {
+            ShowHud(false);
+            SetChase(false);
+            var cam=MainCamera;
+            Vector3[] eyes={new Vector3(940,82,-94),new Vector3(1349,32,-88),
+                new Vector3(1589,67,-74),new Vector3(1766,17,-78)};
+            Vector3[] targets={new Vector3(970,36,10),new Vector3(1378,21,6),
+                new Vector3(1696,6,-15),new Vector3(1804,13,0)};
+            cam.transform.position=eyes[index];
+            cam.transform.LookAt(targets[index]);
+            cam.fieldOfView=61;
+        }
+
+        internal void MountainCamera(Vector3 from,Vector3 target)
+        {
+            SetChase(false);
+            ShowHud(false);
+            MainCamera.transform.position=from;
+            MainCamera.transform.LookAt(target);
+            MainCamera.fieldOfView=59;
+        }
+
+        internal void ClockPreview()
+        {
+            hud.ShowResults(new RaceResult {Title="Clock beaten!",Sub="Sunset Sprint",Time=86.25,Left=3.75,
+                Best=86.25,IsBest=true,Earned=1250});
+        }
+
+        internal void ResultPreview()
+        {
+            hud.ShowResults(new RaceResult {Title="You win!",Sub="Pine Falls Express",Time=97.5,Best=97.5,IsBest=true,
+                Earned=12500,Bonus=2500,Rows=new List<RaceRow>{new RaceRow {Pos=1,Name="Puddle Jumper",Time=97.5,Me=true},
+                    new RaceRow{Pos=2,Name="Hot Dog",Time=103.8},new RaceRow{Pos=3,Name="Street Sweeper",Time=106.1},
+                    new RaceRow{Pos=4,Name="The Fuzz",Time=108.3}}});
+        }
+
+        internal void WestShot(float u,bool driver=false,bool back=false)
+        {
+            ShowHud(true);
+            SetChase(true);
+            for(int i=0;i<4 && townChase.DriverView!=driver;i++) townChase.Cycle();
+            PlaceWest(u);
+            if(back)
+            {
+                game.Player.Place(-u,WestRoute.Center(u),WestRoute.Heading(u)+Math.PI);
+                townChase.Reset(game.Player);
+            }
+        }
+
+        internal void WestOverlook(int view)
+        {
+            SetChase(false);
+            ShowHud(false);
+            var cam=MainCamera;
+            Vector3[] from={new Vector3(-619,65,-9),new Vector3(-656,6,27),
+                new Vector3(-1064,71,-52),new Vector3(-939,41,24),new Vector3(-1200,11,-3)};
+            Vector3[] to={new Vector3(-657,34,38),new Vector3(-643,13,50),
+                new Vector3(-1177,9,6),new Vector3(-973,8,-32),new Vector3(-1265,20,0)};
+            cam.transform.position=from[view];
+            cam.transform.LookAt(to[view]);
+            cam.fieldOfView=view==2?57:62;
+        }
+
+        // Only called from the opt-in silent graphics tour. Follow real traffic,
+        // so the pictures also exercise the normal vehicle and pedestrian pools.
+        internal void FestivalCamera(double x,double s,bool street)
+        {
+            var cars=traffic.Traffic.Cars;
+            Debug.Log($"[Festival] north={s:F0} walkers={people.OnStreet} vehicles={cars.FindAll(c=>c.State=="drive").Count} race={game.Race?.Course.Id}");
+            TrafficCar best=null;
+            double nearest=street?85:130;
+            foreach(var c in cars)
+            {
+                if(c.State!="drive") continue;
+                double range=Mathx.Hypot2(c.Pos.X-x,c.Pos.Z+s);
+                if(range>=nearest) continue;
+                nearest=range;best=c;
+            }
+            if(best==null) return;
+            var pos=new Vector3((float)best.Pos.X,(float)best.Pos.Y,(float)-best.Pos.Z);
+            var dir=new Vector3((float)Math.Sin(best.Heading),0,-(float)Math.Cos(best.Heading));
+            var side=new Vector3(dir.z,0,-dir.x);
+            MountainCamera(pos+Vector3.up*(street?3.1f:5f)+dir*13-side*3.2f,pos+Vector3.up*1.6f-dir*4);
+        }
+        internal void FestivalRaceCheck()
+        {
+            var race=game.Race;
+            if(race==null || race.Course.FestivalGates==null || !traffic.Traffic.PassClosed ||
+                traffic.Traffic.Cars.Exists(c=>c.State!="off"))
+                Debug.LogError("Festival race did not close the course");
+            else Debug.Log($"[Festival] {race.Course.Id} {race.Kind} racers={race.Racers.Count} gates={race.Checkpoints.Count} traffic closed");
+        }
+
+        internal bool tourHolidayGas;
+        internal void MarketShot(double x,double north,double heading)
+        {
+            ShowHud(true);
+            SetChase(true);
+            var car=game.Player;
+            car.Place(x,-north,heading);
+            townChase.Reset(car);
+        }
+        internal void RibbonShot(int angle)
+        {
+            var path=stunt.Race.Track;
+            Vector3 Point(int i)=>TrackView.ToUnity(path.P[3*i],path.P[3*i+1],path.P[3*i+2]);
+            Vector3 Side(int i)=>TrackView.ToUnity(path.B[3*i],path.B[3*i+1],path.B[3*i+2]);
+            int loop=Array.FindIndex(path.Flags,f=>(f&TrackFlags.Loop)!=0);
+            int jump=(int)path.Gaps[0].S;
+            if(angle==0) MountainCamera(Point(57)+Vector3.up*7+Side(57)*3,Point(106)+Vector3.up*9);
+            if(angle==1) MountainCamera(Point(245)+Vector3.up*61-Side(245)*76,Point(295));
+            if(angle==2) MountainCamera(Point(loop-44)+Vector3.up*24+Side(loop-44)*68,Point(loop+39));
+            if(angle==3) MountainCamera(Point(jump-29)+Vector3.up*13+Side(jump-29)*12,Point(jump+36));
+        }
+
+        internal void NorthSeat(bool driver)
+        {
+            for(int i=0;i<4 && townChase.DriverView!=driver;i++) townChase.Cycle();
+        }
+
+        internal void PlaceNorth(int s,double offset=0,bool reverse=false)
+        {
+            var c=game.Player;
+            c.Place(HighRoute.X(s)+offset,-s,HighRoute.Heading(s)+(reverse?Math.PI:0));
+            townChase.Reset(c);
+        }
+
+        internal void PlaceWest(float u)
+        {
+            var c=game.Player;
+            c.Place(-u,WestRoute.Center(u),WestRoute.Heading(u));
+            townChase.Reset(c);
+        }
+
+        void PlaceOnValleyRoad(float x)
+        {
+            var c = game.Player;
+            c.Place(x, valley.Center(x), valley.Heading(x));
+            townChase.Reset(c);
+        }
+
+        internal void ValleyOverlook(bool river)
+        {
+            tourLeft = false;
+            SetChase(false);
+            ShowHud(false);
+            var cam = MainCamera;
+            cam.transform.position = river ? new Vector3(449,13,-73) : new Vector3(378,95,-112);
+            cam.transform.LookAt(river ? new Vector3(505,12,13) : new Vector3(494,1,1));
+            cam.fieldOfView = river ? 43 : 46;
+        }
+
+        // Offset camera positions for the opt-in scenery capture, in Unity coordinates.
+        internal void SceneryShot(int index)
+        {
+            tourLeft=false;
+            SetChase(false);
+            ShowHud(false);
+            var cam=MainCamera;
+            if (index==-1)
+            {
+                cam.transform.position=new Vector3(49,6,-77);
+                cam.transform.LookAt(new Vector3(-15,2,-90));
+                cam.fieldOfView=56;
+                return;
+            }
+            if (index<3)
+            {
+                Vector3[] eyes={new Vector3(384,48,-99),new Vector3(436,5,-67),new Vector3(406,6,-6)};
+                Vector3[] aim={new Vector3(490,6,3),new Vector3(490,5,-23),new Vector3(487,8,2)};
+                cam.transform.position=eyes[index];
+                cam.transform.LookAt(aim[index]);
+                cam.fieldOfView=index==0?53:50;
+                return;
+            }
+            var path=stunt.Race.Track;
+            Vector3 At(int i)=>TrackView.ToUnity(path.P[3*i],path.P[3*i+1],path.P[3*i+2]);
+            int n=index==3 ? 103 : 14;
+            Vector3 left=TrackView.ToUnity(path.B[3*n],path.B[3*n+1],path.B[3*n+2]);
+            cam.transform.position=At(n)+Vector3.up*(index==3?4:22)+left*(index==3?0:27);
+            cam.transform.LookAt(At(n+66)+Vector3.up*(index==3?1:-5));
+            cam.fieldOfView=index==3?61:56;
+        }
+
+        WeatherParticles weatherFx;
+        string weatherMode;
+        float weatherTime,stormAmount,wetRoad;
+        public void SetWeather(string mode) => weatherMode=mode;
+        internal void SignalShot(double phase,bool reset=false)
+        {
+            if(reset)
+            {
+                game.Player.Place(-43,3,Math.PI/2);
+                MountainCamera(new Vector3(-23,7,-12),new Vector3(5,2,-4));
+            }
+            traffic.JunctionPreview(phase,reset);
+        }
+        internal void WeatherShot(string mode,float seconds)
+        {
+            weatherTime=seconds;
+            weatherMode=mode;
+            stormAmount=wetRoad=mode=="storm"?1:mode=="changing"?DriveWeather.Storm(seconds):0;
+        }
+        void UpdateWeather()
+        {
+            var cam=MainCamera;
+            if(sky==null || cam==null) return;
+            if(weatherMode==null) weatherMode=GameSettings.Get(GameSettings.Weather);
+            bool world=stunt==null;
+            float dt=paused || !world?0:Mathf.Min(Time.deltaTime,.1f);
+            if(game!=null && game.Driving) weatherTime+=dt;
+            float target=weatherMode=="changing"?DriveWeather.Storm(weatherTime):weatherMode=="storm"?1:0;
+            stormAmount=Mathf.MoveTowards(stormAmount,target,dt*.38f);
+            float precipitation=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.24f,.9f,stormAmount));
+            float dry=weatherMode=="clear"?.38f:.04f;
+            wetRoad=Mathf.MoveTowards(wetRoad,precipitation,dt*(precipitation>wetRoad?.26f:dry));
+            if(ride!=null) ride.Wetness=world?wetRoad:0;
+            var p=cam.transform.position;
+            float snow=DriveWeather.Snow(p.y);
+            bool sheltered=DriveWeather.InTunnel(p.x,p.z);
+            if(game!=null && game.Driving && game.Player!=null)
+                sheltered|=DriveWeather.InTunnel((float)game.Player.Pos.X,-(float)game.Player.Pos.Z);
+            Shader.SetGlobalVector("_TownWeather",new Vector4(world?wetRoad:0,0,0,0));
+            sky.Weather(weatherTime,world?stormAmount:0,snow);
+            float amount=world && !sheltered?precipitation:0;
+            if(weatherFx==null && amount>.015f) weatherFx=new WeatherParticles();
+            weatherFx?.Frame(cam,amount,snow,paused,ScenicGraphics.Tier=="low");
+        }
+
         public void SetTimeOfDay(string name)
         {
             EnsureSky();
@@ -910,15 +1416,10 @@ namespace WackyTown.Game
             if (sky != null) sky.SetQuality(setting);
         }
 
-        // The Settings screen's speed units: the HUD's speed is in km/h, or in miles an hour, from now on.
-        public void SetKmH(bool on)
-        {
-            if (hud != null) hud.KmH = on;
-        }
-
         public void SetPaused(bool on)
         {
             paused = on;
+            hud?.Switches.Input.Clear();
             if (touchControls != null) touchControls.SetPaused(on);
             if (stunt != null) stunt.Paused = on;
         }
@@ -928,6 +1429,7 @@ namespace WackyTown.Game
         public void StopDrive()
         {
             StopStunt();
+            tourLeft = false;
             if (game != null) game.EndDrive();
             if (sound != null) sound.Do(s => { s.Drive(null, false, 0); s.SirenLevel(0); }); // main.js endMode: no engine, no siren
             if (hud != null)
@@ -955,26 +1457,37 @@ namespace WackyTown.Game
             foreach (Car car in game.Cars)
             {
                 if (car.WreckT > 0) continue;
+                if (car == game.Player && chase != null && chase.enabled && townChase.DriverView) continue;
                 CarParts parts = CarPartsOf(car.Type, car == game.Player && ColourOf != null ? ColourOf(car.Type) : null);
                 if (parts == null) continue;
                 double[] body = TownCarBody.Matrix(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading, BodyPose.TownPitch(car), BodyPose.Roll(car), car.Squash);
                 double[] group = PlushMath.TRS(car.Pos.X, car.Pos.Y, car.Pos.Z, car.Heading);
-                DrawCar(parts, body, group, car.Spin, car.SteerVis);
+                DrawCar(parts, body, group, car.Spin, car.SteerVis, car.OnGround, car);
             }
         }
 
         // Draws a car: its body, which pitches and rolls with it, and its four wheels. The wheels hang from the car's group, which turns
         // with the heading only (vehicles.js), so they stay level. Each rolls by spin, and the front pair also turns by steer.
-        void DrawCar(CarParts parts, double[] body, double[] group, double spin, double steer)
+        void DrawCar(CarParts parts, double[] body, double[] group, double spin, double steer, bool grounded, Car car = null)
         {
-            Graphics.DrawMesh(parts.Body, TownFrame.ToMatrix(body), plush, 0, null, 0, null, ShadowCastingMode.On, true);
+            Matrix4x4 tilt = car != null ? ride.Tilt(car) : Matrix4x4.identity;
+            Graphics.DrawMesh(parts.Body, tilt * TownFrame.ToMatrix(body), plush, 0, null, 0, null, ShadowCastingMode.On, true);
             EnsureWheels();
-            Matrix4x4 at = TownFrame.ToMatrix(group);
+            Matrix4x4 at = tilt * TownFrame.ToMatrix(group);
+            if (grounded && contactCount < ContactLimit)
+            {
+                // Use the same mirrored, yaw-only transform as the wheels. No floating decal at curbs or on jumps.
+                contactCentres[contactCount] = new Vector4(at.m03, at.m13, at.m23, (float)parts.Wr);
+                contactAxes[contactCount] = new Vector4(at.m00, at.m20, (float)parts.WheelX, (float)parts.WheelZ);
+                contactCount++;
+            }
             foreach (int sx in new[] { 1, -1 })
             {
                 foreach (int sz in new[] { 1, -1 })
                 {
-                    double[] wheel = PlushMath.TRS(sx * parts.WheelX, parts.Wr, sz * parts.WheelZ, sz > 0 ? steer : 0, spin, 0);
+                    int corner = (sx > 0 ? 0 : 2) + (sz > 0 ? 0 : 1);
+                    double lift = car?.WheelTravel?[corner] ?? 0;
+                    double[] wheel = PlushMath.TRS(sx * parts.WheelX, parts.Wr + lift, sz * parts.WheelZ, sz > 0 ? steer : 0, spin, 0);
                     Graphics.DrawMesh(sx > 0 ? wheelPlain : wheelMirrored, at * TownFrame.ToMatrix(wheel), plush, 0, null, 0, null, ShadowCastingMode.On, true);
                 }
             }
@@ -1139,6 +1652,7 @@ namespace WackyTown.Game
         public void Coin() { townSound?.Coin(); }
 
         // The garage's car is shown with its engine, as main.js's showcase does; the menus' music sits at its level (main.js musicVolume).
+        internal void EndShowcase() => sound?.Do(s=>s.EndShowcase());
         public void ShowcaseCar(string type) { townSound?.Showcase(type); }
 
         public void MusicLevel(double level)
@@ -1151,11 +1665,16 @@ namespace WackyTown.Game
         public void ShowButtons(IList<JoyButton> buttons, double seconds)
         {
             if (plush == null) return;
-            if (goldenButton == null) goldenButton = TownFrame.ToMesh(RaceModels.Button(), "Golden button");
+            if (goldenButton == null)
+            {
+                goldenButton = TownFrame.ToMesh(RaceModels.Button(), "Golden button");
+                pickupLight = new MaterialPropertyBlock();
+                pickupLight.SetFloat("_WackyPickup", 1f);
+            }
             foreach (JoyButton b in buttons)
             {
                 if (b.Got) continue;
-                Graphics.DrawMesh(goldenButton, TownFrame.ToMatrix(RaceModels.ButtonPlace(b.X, b.Y, b.Z, seconds)), plush, 0, null, 0, null,
+                Graphics.DrawMesh(goldenButton, TownFrame.ToMatrix(RaceModels.ButtonPlace(b.X, b.Y, b.Z, seconds)), plush, 0, null, 0, pickupLight,
                     ShadowCastingMode.On, false);
             }
         }
@@ -1251,9 +1770,26 @@ namespace WackyTown.Game
         public void Release()
         {
             if (released) return;
+            Shader.SetGlobalVector("_WackyHeadlight", Vector4.zero);
+            Shader.SetGlobalVector(BeamVector,Vector4.zero);
+            Shader.SetGlobalVector(ScenicTime,Vector4.zero);
+            ride?.Dispose();
+            valley?.Dispose();
+            west?.Dispose();
+            high?.Dispose();
+            ribbonTrim?.Dispose(); ribbonTrim=null;
+            weatherFx?.Dispose();
+            Shader.SetGlobalVector("_TownWeather",Vector4.zero);
             released = true;
             Shader.SetGlobalVector("_TownAoXform", Vector4.zero);
+            if (sky != null)
+            {
+                sky.Release();
+                Shader.SetGlobalVector("_WackySkyLight", Vector4.zero);
+                Shader.SetGlobalVector("_WackyGroundLight", Vector4.zero);
+            }
             Discard(contactShadows);
+            Discard(goldenButton);
             Discard(plush);
             Discard(tinted);
             Discard(pointer);

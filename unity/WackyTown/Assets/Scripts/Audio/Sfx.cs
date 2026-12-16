@@ -279,7 +279,23 @@ namespace WackyTown.Sound
                 PlanAt = new double[] { 0, 0.3, 0.55, 0.95, 1.5 }, PlanV = new double[] { 0, 1, 0, 1, 0 },
             };
             if (HornTimer != 0) ClearTimeout(HornTimer);
-            HornTimer = SetTimeout(1900, () => Horn(type));
+            HornTimer = SetTimeout(1900, () => { HornTimer=0; Horn(type); });
+        }
+
+        public void EndShowcase()
+        {
+            Demo=null;
+            if(HornTimer!=0) ClearTimeout(HornTimer);
+            HornTimer=0;
+        }
+
+        // Leave room for the last sputter under load, then restore engine gain.
+        // EngineVoice already smooths gain over 40 ms. Music and other cars are unchanged.
+        public double HornEngineGain(double now, double throttle)
+        {
+            double elapsed=now-LastSqueeze;
+            if(EngType!="hotdog" || elapsed<0 || elapsed>=.97) return 1;
+            return 1-.4*Clamp(throttle,0,1)*Clamp((.97-elapsed)/.2,0,1);
         }
 
         SfxCar DemoTick(double dt)
@@ -371,7 +387,7 @@ namespace WackyTown.Sound
             Thump(6);
         }
 
-        // a horn, by car: a klaxon for the Hot Dogger, a two-tone chord for Zippity, a tune for the Sundae Supreme
+        // a horn, by car: a sputtering ketchup bottle for the Hot Dogger, a two-tone chord for Zippity, a tune for the Sundae Supreme
         public void Horn(string type)
         {
             if (type == "sundae")
@@ -410,21 +426,60 @@ namespace WackyTown.Sound
                 return;
             }
             if (type == "hotdog")
-            {   // an old klaxon: AH-OO-GAH
-                double t = Ctx != null ? Ctx.CurrentTime : 0;
-                OscillatorNode o = Ctx != null ? Ctx.CreateOscillator() : null;
-                if (o == null) return;
-                o.Type = "sawtooth";
-                o.Frequency.SetValueAtTime(170, t); o.Frequency.LinearRampToValueAtTime(330, t + 0.28);
-                o.Frequency.SetValueAtTime(330, t + 0.42); o.Frequency.LinearRampToValueAtTime(240, t + 0.72);
-                BiquadFilterNode f = Ctx.CreateBiquadFilter(); f.Type = "bandpass"; f.Frequency.Value = 900; f.Q.Value = 1.6;
-                o.Connect(f); Env(f, t, 0.03, 0.42, 0.78); Wobble(o, 55, 10, 0, 0.78);
-                o.Start(t); o.Stop(t + 0.85);
+            {
+                if (Ctx != null) SqueezeBottle();
                 return;
             }
             double f0 = 400;
             Osc("square", f0, f0 * 0.94, 0.22, 0.13); Osc("sawtooth", f0 * 1.26, f0 * 1.2, 0.22, 0.06);
             Osc("square", f0, f0 * 0.94, 0.22, 0.13, 0.26); Osc("sawtooth", f0 * 1.26, f0 * 1.2, 0.22, 0.06, 0.26);
+        }
+
+        // Hot Dogger. A plastic crease, then the nozzle flutters in short bursts as
+        // pressure drops. A late, much smaller pop finishes the squeeze.
+        internal double LastSqueeze => nextSqueeze>0 ? nextSqueeze-.47 : double.NegativeInfinity;
+        double nextSqueeze;
+        void SqueezeBottle()
+        {
+            if (Ctx.CurrentTime < nextSqueeze) return;
+            nextSqueeze=Ctx.CurrentTime+.47;
+            double pitch=.94+.12*Rand();
+            var crease=Osc("triangle",470*pitch,1260*pitch,.168,.087,0,.021);
+            Wobble(crease,31,76,0,.168);
+            Noise(.146,.16,"bandpass",1870,850,0,2);
+            void Puff(double delay,double length,double hz,double level)
+            {
+                double t=Ctx.CurrentTime+delay;
+                var valve=Ctx.CreateOscillator();
+                valve.Type="sawtooth";
+                valve.Frequency.SetValueAtTime(hz*pitch,t);
+                valve.Frequency.ExponentialRampToValueAtTime(hz*.43*pitch,t+length);
+                Wobble(valve,33+Rand()*17,hz*.26,delay,length);
+                var plastic=Ctx.CreateBiquadFilter();
+                plastic.Type="bandpass";
+                plastic.Frequency.SetValueAtTime(970*pitch,t);
+                plastic.Frequency.ExponentialRampToValueAtTime(350*pitch,t+length);
+                plastic.Q.Value=1.4;
+                valve.Connect(plastic);
+                var g=Ctx.CreateGain();
+                plastic.Connect(g);
+                g.Connect(Bus);
+                g.Gain.SetValueAtTime(0,t);
+                g.Gain.LinearRampToValueAtTime(level,t+.006);
+                g.Gain.LinearRampToValueAtTime(level*.63,t+.61*length);
+                g.Gain.LinearRampToValueAtTime(0,t+length);
+                valve.Start(t);
+                valve.Stop(t+length+.008);
+                Noise(length*1.95,level*.68,"bandpass",2820,510,delay,1.4);
+                Osc("sine",hz*2.2,61,length*1.7,level*.35,delay);
+            }
+            Puff(.058,.128,161,.53);
+            Puff(.174,.069,125,.44);
+            Puff(.248,.166,115,.63);
+            Puff(.453,.081,153,.36);
+            Noise(.36,.185,"bandpass",990,1960,.515,2.1);
+            Puff(.709,.059,213,.31);
+            Osc("sine",435*pitch,136,.107,.12,.716);
         }
 
         // a fast vibrato on an oscillator's pitch (Hz rate, Hz depth) for the length of a one-shot
@@ -948,6 +1003,8 @@ namespace WackyTown.Sound
         readonly double amMean;
         bool on;
 
+        internal double LastPeak() => out_.LastPeak();
+
         internal EngineVoice(Sfx sfx, string type)
         {
             this.sfx = sfx;
@@ -1004,6 +1061,7 @@ namespace WackyTown.Sound
             mod.Frequency.SetTargetAtTime(e.PuttHz, t, 0.05);
             // loudness: g, of which a share (depth) rides on the firing pattern: gain = g (1 - depth) + g depth pattern
             double g = (0.07 + 0.06 * r + 0.07 * thr) * (e.Shifting ? 0.5 : 1) * v.Level * Sfx.EngineTrim;
+            g*=sfx.HornEngineGain(t,thr);
             double depth = v.AmDepth0 + (v.AmDepth1 - v.AmDepth0) * r, mu = amMean;
             amp.Gain.SetTargetAtTime(g * (1 - depth + depth * mu), t, 0.04);
             mA.Gain.SetTargetAtTime(g * depth, t, 0.04);

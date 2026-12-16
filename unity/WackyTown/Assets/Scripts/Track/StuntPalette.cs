@@ -5,6 +5,7 @@ namespace WackyTown.Tracks
     public sealed class StuntPalette
     {
         public string Side, Rail, Rail2, Pipe;
+        public string Road="#5e5b66";
         public string[] Thread;
 
         // PALETTES[trackId], or loom's when the id has none (stuntpark.js: PALETTES[id] || PALETTES.loom).
@@ -12,6 +13,10 @@ namespace WackyTown.Tracks
         {
             switch (trackId)
             {
+                case RibbonRush.Id:
+                    var gift=Make("#8d1945","#16836b","#fff2dd","#ffcc61",new[]{"#b71b44","#147961","#f0b849"});
+                    gift.Road="#bb2349";
+                    return gift;
                 case "bobbin": return Make("#8a63d2", "#2a9d8f", "#fff6e0", "#f7a1c4", new[] { "#f7a1c4", "#8a63d2", "#90be6d", "#f2c14e", "#7fc8f0" });
                 case "thimble": return Make("#e8772e", "#3d7fd9", "#fff6e0", "#90be6d", new[] { "#3d7fd9", "#e8772e", "#f2c14e", "#e84a5f", "#90be6d" });
                 case "button": return Make("#2a9d8f", "#f2a541", "#fff6e0", "#e84a5f", new[] { "#f2a541", "#2a9d8f", "#e84a5f", "#8a63d2", "#7fc8f0" });

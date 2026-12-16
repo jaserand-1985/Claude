@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wacky Town • East to Button Bay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f0e3;color:#163f40;font:16px/1.45 "Segoe UI",sans-serif}
+main{max-width:1230px;margin:auto;padding:clamp(14px,3vw,34px)}header,nav,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}h1,h2,p{margin:0}h1{font-size:clamp(27px,4.1vw,52px);letter-spacing:-.045em;line-height:1.15}small{display:block;font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:800;color:#52706a;margin:0 0 6px}
+nav{justify-content:start;margin:19px 0 14px;gap:8px}button{cursor:pointer;font:700 14px "Segoe UI",sans-serif;border:1px solid #799189;color:#173e3b;background:#fffaf0;border-radius:24px;padding:10px 16px}button[aria-pressed=true]{color:white;background:#174742}button:focus-visible{outline:3px solid #c34f29;outline-offset:3px}
+i{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);vertical-align:middle;margin-right:7px}
+figure{margin:0;background:#fffcf4;border:1px solid #bdc3ae;border-radius:22px;overflow:hidden;box-shadow:0 8px 18px #2a46331a}.scroll{overflow:auto}svg{display:block;width:100%;min-width:730px}
+figcaption{display:grid;grid-template-columns:1fr 2fr;gap:16px;padding:20px 26px;min-height:120px;align-items:center}h2{font-size:25px;line-height:1.2;letter-spacing:-.035em}footer{margin:16px 2px;font-size:13px;color:#49635f}
+svg text{font-family:"Segoe UI",sans-serif;fill:#133c3b;font-weight:700}svg .name{font-size:20px;font-weight:800}svg .label{font-size:16px;paint-order:stroke;stroke:#fff6db;stroke-width:5px;stroke-linejoin:round}svg .caps{font-size:13px;letter-spacing:.12em}
+.route{transition:opacity .2s} .off{opacity:.24}
+@media(max-width:680px){figcaption{grid-template-columns:1fr;padding:17px}button{padding:9px 11px}}@media print{nav{display:none}figure{box-shadow:none}body{background:white}.route{opacity:1!important}}
+</style></head>
+<body><main><header><div><small>Wacky Town Rampage &nbsp; / &nbsp; World proposal 01</small><h1>East to Button Bay</h1></div><p>One exit. Two ways to the coast.</p></header>
+<nav aria-label="Choose a route">
+<button aria-pressed="true" data-mode="all">Overview</button>
+<button aria-pressed="false" data-mode="first"><i style="--c:#efbc36"></i>First 300 m</button>
+<button aria-pressed="false" data-mode="river"><i style="--c:#1582ae"></i>River Road</button>
+<button aria-pressed="false" data-mode="mill"><i style="--c:#d65535"></i>Mill Pass</button>
+<button aria-pressed="false" data-mode="loop">Circuit</button>
+</nav>
+<figure><div class="scroll"><svg viewBox="0 0 1120 490" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Route sketch from Wacky Town in the west to Button Bay in the east. The first 300 meters reach a fork. River Road follows the water. Mill Pass climbs the hills and crosses a viaduct. Both join at the harbor.">
+<defs>
+<pattern id="cloth" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 3h6M3 0v6" stroke="#204837" stroke-width=".65" opacity=".10"/></pattern>
+<pattern id="sea" width="52" height="36" patternUnits="userSpaceOnUse"><path d="M7 8q9 5 18 0M32 24q8 4 16 0" fill="none" stroke="white" opacity=".5" stroke-width="2.4"/></pattern>
+<g id="pine"><ellipse cy="4" rx="12" ry="5" fill="#285343" opacity=".18"/><path d="M0 5V-12" stroke="#996441" stroke-width="5"/><path d="M-12 -3L0 -33 12 -3Z" fill="#38765e" stroke="#25624f" stroke-width="2" stroke-linejoin="round"/><path d="M0 -30V-5H-10Z" fill="#73ac72"/></g>
+<g id="wood"><use href="#pine" x="-22"/><use href="#pine" y="-17"/><use href="#pine" x="20" y="4"/><use href="#pine" y="11"/></g>
+<g id="house"><rect x="-14" y="-19" width="28" height="22" rx="3" fill="#fff1c9" stroke="#925d47" stroke-width="2"/><path d="M-18 -18L0 -33L18 -18Z" fill="#df684c" stroke="#925d47" stroke-width="3" stroke-linejoin="round"/><path d="M-4 3V-10H4V3" fill="#407985"/></g>
+<path id="coast" d="M960 0Q1030 98 989 148T1041 242Q975 290 1017 363T958 490H1120V0Z"/>
+<path id="stream" d="M-12 173Q116 147 264 140T465 86Q538 31 661 69T795 115Q873 157 1020 146"/>
+<path id="first" d="M167 241H345"/>
+<path id="river" d="M345 241C407 231 406 157 489 158S587 90 683 133S806 146 880 235"/>
+<path id="mill" d="M345 241C426 248 392 375 498 378S572 285 631 298S691 417 772 394S772 241 880 235"/>
+<g id="node"><circle r="12" fill="#fff8e5" stroke="#173e3e" stroke-width="4"/><circle r="4" fill="#173e3e"/></g>
+</defs>
+<path fill="#c8db90" d="M0 0h1120v490H0z"/>
+<path d="M0 378Q218 294 315 327L390 490H0ZM93 0L407 0L348 143L138 164Z" fill="#e6d588"/>
+<path d="M422 490Q295 364 423 290T731 231Q874 276 922 490Z" fill="#97bf79"/>
+<g fill="none" stroke="#659e70" stroke-width="2.5" opacity=".7"><path d="M445 490Q325 362 448 306T715 250Q872 306 898 490"/><path d="M473 490Q346 355 483 314T700 271Q844 300 877 490"/><path d="M526 490Q390 373 500 335T674 282Q826 338 851 490"/></g>
+<path d="M0 0H1120V490H0Z" fill="url(#cloth)"/>
+<g fill="none" stroke="#fffbe8" stroke-width="3" stroke-dasharray="7 6" opacity=".75"><path d="M210 168L197 337M325 308L385 491M76 359L70 490M791 0L821 140M435 0L415 76M0 380Q161 321 323 334M292 0L262 139"/></g>
+<use href="#stream" fill="none" stroke="#ffedbd" stroke-width="48"/><use href="#stream" fill="none" stroke="#70bdd0" stroke-width="34"/>
+<use href="#stream" fill="none" stroke="#c9eef0" stroke-width="2.5" stroke-dasharray="16 13"/>
+<use href="#coast" fill="#72bdcf" stroke="#ffe8ae" stroke-width="12"/><use href="#coast" fill="url(#sea)"/>
+<g fill="none" stroke="#466d63" stroke-width="5" stroke-dasharray="6 8"><path d="M932 194Q919 103 851 47"/></g>
+<g><use href="#wood" x="71" y="78"/><use href="#wood" x="312" y="85"/><use href="#wood" x="423" y="54"/><use href="#wood" x="702" y="245"/><use href="#wood" x="741" y="255"/><use href="#wood" x="359" y="434"/><use href="#wood" x="650" y="443"/><use href="#wood" x="879" y="390"/><use href="#wood" x="930" y="424"/><use href="#wood" x="482" y="243"/><use href="#pine" x="443" y="229"/><use href="#pine" x="230" y="94"/></g>
+<g fill="#fff6dc" stroke="#64866f" stroke-width="3">
+<rect x="38" y="178" width="132" height="131" rx="23"/><rect x="874" y="184" width="110" height="115" rx="22"/></g>
+<g fill="none" stroke="#b6b29c" stroke-width="10"><path d="M45 241H166M103 179V306M49 204H154M49 277H154M67 188V297M139 188V297M889 235H975M914 188V294M953 189V290M878 271H982"/></g>
+<use href="#house" x="86" y="231"/><use href="#house" x="125" y="266"/><use href="#house" x="132" y="202"/><use href="#house" x="934" y="229"/><use href="#house" x="900" y="268"/>
+<g transform="translate(965 201)" stroke="#865b4a" stroke-width="2.5"><path fill="#fff5dd" d="M-14 0L-8 -58H8L14 0Z"/><path d="M-11 -24H11L10 -40H-10Z" fill="#df513c" stroke="none"/><path d="M-14 -57H14V-71H-14Z" fill="#ffdf76"/><path d="M-17 -72L0 -85L17 -72Z" fill="#d44c38"/></g>
+<g transform="translate(514 345)"><path d="M-19 0L-12 -50H12L19 0Z" stroke="#945440" stroke-width="3" fill="#d47950"/><path d="M-18 -50L0 -68L18 -50Z" fill="#355a57"/><path stroke="#fff8d5" stroke-width="9" d="M-30 -78L30 -18M-30 -18L30 -78"/><circle r="7" cy="-48" fill="#694936"/></g>
+<g stroke="#926442" stroke-width="6" fill="none"><path d="M680 348V405M705 378V424M730 394V434M755 397V430M674 346Q716 429 775 402" /></g>
+<g stroke="#3c534e" stroke-width="27" fill="none" stroke-linejoin="round" stroke-linecap="round"><use href="#first"/><use href="#river"/><use href="#mill"/></g>
+<g stroke="#fff7df" stroke-width="21" fill="none"><use href="#first"/><use href="#river"/><use href="#mill"/></g>
+<g stroke-width="14" fill="none">
+<g id="firstRoad" class="route"><use href="#first" stroke="#efbc36"/><use href="#first" stroke="#fff9e3" stroke-width="2" stroke-dasharray="8 7"/></g>
+<g id="riverRoad" class="route"><use href="#river" stroke="#1582ae"/><use href="#river" stroke="#fff9e3" stroke-width="2" stroke-dasharray="8 7"/></g>
+<g id="millRoad" class="route"><use href="#mill" stroke="#d65535"/><use href="#mill" stroke="#fff9e3" stroke-width="2" stroke-dasharray="8 7"/></g>
+</g>
+<use href="#node" x="167" y="241"/><use href="#node" x="345" y="241"/><use href="#node" x="880" y="235"/>
+<g class="label" text-anchor="middle"><text class="name" x="104" y="340">Wacky Town</text><text x="104" y="361">Existing hub</text><text x="256" y="215">East exit</text><text x="250" y="276">300 m</text><text x="343" y="285">Fork</text><text class="name" x="601" y="194">River Road</text><text x="602" y="215">Fast bends • 1.60 km total</text><text class="name" x="538" y="418">Mill Pass</text><text x="521" y="441">Drift route • 1.85 km total</text><text class="name" x="933" y="333">Button Bay</text><text x="935" y="354">Harbor hub</text><text x="789" y="30">Future road to Pine Peak</text><text x="740" y="463">Viaduct</text></g>
+<g transform="translate(22 441)"><rect width="233" height="32" rx="16" fill="#fff8df"/><text x="16" y="21" class="caps">CONCEPT • NOT TO SCALE</text></g>
+</svg></div>
+<figcaption aria-live="polite"><div><small id="length">Proposed road network</small><h2 id="mode">Two towns, one loop</h2></div><p id="detail">Leave town through the east hedge. Follow the river for speed or climb past the windmill for tighter turns. Both roads meet at the lighthouse. Select a route to compare the drives.</p></figcaption>
+</figure>
+<footer><span>All distances are design targets. Both town-to-town routes include the yellow approach.</span><span>WackyPort &nbsp; / &nbsp; December 2026</span></footer>
+</main><script>
+const get = id => document.getElementById(id);
+const routes = {
+all:[get('length').textContent,get('mode').textContent,get('detail').textContent,'frm'],
+first:['300 m • build first','The gateway','Match the existing street at the junction. Open the hedge and cross into a dip with a clear view of the windmill. End the test road in a turnaround before committing to the longer route.','f'],
+river:['1.60 km • east to the bay','River Road','Sweep past the water on a broad S-turn, slip through a short cutting and spot the lighthouse from the last bend. The first timed event follows this road with traffic cleared.','fr'],
+mill:['1.85 km • east to the bay','Mill Pass','Climb past the windmill, drift through a pair of linked bends, then descend across a viaduct. Give an optional jump its own bypass so ordinary traffic can stay on the road.','fm'],
+loop:['2.85 km • closed event','The round trip','Start at the fork, follow River Road to the harbor and return via Mill Pass. The yellow approach stays outside the timing gates. Close both race legs to traffic and test the reverse direction.','rm']
+};
+document.querySelectorAll('button').forEach(button=>button.addEventListener('click',()=>{
+ const mode=button.dataset.mode, info=routes[mode];
+ document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ ['length','mode','detail'].forEach((id,i)=>get(id).textContent=info[i]);
+ ['firstRoad','riverRoad','millRoad'].forEach(id=>get(id).classList.toggle('off',!info[3].includes(id[0])));
+}));
+</script></body></html>

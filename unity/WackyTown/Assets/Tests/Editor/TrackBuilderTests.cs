@@ -12,9 +12,23 @@ namespace WackyTown.Tests
         const double VecTolerance = 0.001; // unit vectors, half widths and curvature
 
         [Test]
-        public void EveryStuntTrackMatchesTheThreeJsReference()
+        public void RibbonRushIsPlayableAlongsideEveryImportedTrack()
         {
-            TrackFile file = TrackLibrary.LoadTracks();
+            var all=TrackLibrary.LoadTracks().tracks;
+            Assert.AreEqual(21,all.Length);
+            Assert.AreEqual(1,Array.FindAll(all,t=>t.id==RibbonRush.Id).Length);
+            var road=TrackBuilder.Build(Array.Find(all,t=>t.id==RibbonRush.Id));
+            Assert.AreEqual(3,road.Checkpoints.Count);
+            Assert.AreEqual(1,road.Gaps.Count);
+            Assert.Greater(road.Finish,1300);
+            for(int k=0;k<road.Count;k++) Assert.Greater(road.P[3*k+1],6);
+            Assert.Greater(StuntLandmarks.Build(road,RibbonRush.Create(),StuntPalette.For(RibbonRush.Id)).Builder.VCount,1000);
+        }
+
+        [Test]
+        public void EveryImportedTrackMatchesTheThreeJsReference()
+        {
+            TrackFile file = TrackLibrary.ImportedTracks();
             ReferenceFile reference = JsonUtility.FromJson<ReferenceFile>(
                 TrackLibrary.ReadStreamingAsset(TrackLibrary.ReferenceFilePath));
             Assert.AreEqual(reference.tracks.Length, file.tracks.Length, "track count");

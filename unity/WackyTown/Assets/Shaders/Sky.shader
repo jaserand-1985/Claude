@@ -12,8 +12,10 @@ Shader "WackyTown/Sky"
         _Ground ("Ground", Color) = (0.725, 0.788, 0.627, 1)
         _SunCol ("Sun colour", Color) = (1, 0.945, 0.863, 1)
         _SunDir ("Sun direction", Vector) = (0.55, 0.62, 0.42, 0)
+        _Storm ("Storm", Float) = 0
         _Night ("Night", Float) = 0
         _Clouds ("Clouds", Float) = 0
+        _SimpleClouds ("Lightweight clouds", Float) = 0
     }
     SubShader
     {
@@ -41,8 +43,11 @@ Shader "WackyTown/Sky"
                 half4 _SunCol;
                 float4 _SunDir;
                 float _Night;
+                float _Storm;
                 float _Clouds;
+                float _SimpleClouds;
             CBUFFER_END
+            float4 _ScenicTime;
 
             struct Attributes
             {
@@ -93,13 +98,14 @@ Shader "WackyTown/Sky"
             {
                 float v = 0.0;
                 float a = 0.5;
-                for (int k = 0; k < 4; k++)
+                int octaves=_SimpleClouds>.5 ? 2 : 4;
+                [loop] for (int k = 0; k < octaves; k++)
                 {
                     v += a * ValueNoise(p);
-                    p = p * 2.03 + float2(3.1, 1.7);
+                    p = p * 2.03 + float2(3.1, 1.7) + _ScenicTime.x*float2(.012,-.014);
                     a *= 0.5;
                 }
-                return v;
+                return v*(_SimpleClouds>.5 ? 1.25 : 1);
             }
 
             half4 frag(Varyings IN) : SV_Target
@@ -113,9 +119,25 @@ Shader "WackyTown/Sky"
                 // soft cloud banks: a noise layer on the dome, thinning toward the horizon
                 if (_Clouds > 0.0 && h > 0.0)
                 {
-                    float n = CloudFbm(d.xz / (h + 0.1) * 1.1);
-                    float cover = smoothstep(0.46 - 0.1 * _Clouds, 0.72, n) * _Clouds * smoothstep(0.02, 0.3, h);
-                    c = lerp(c, float3(1.0, 0.985, 0.96) * (0.9 + 0.1 * n), cover * 0.9);
+                    float2 uv=d.xz/(h+.13)*1.68;
+                    float2 drift=_ScenicTime.x*float2(-.034,.021);
+                    float n=CloudFbm(uv+drift);
+                    float fade=smoothstep(.018,.21,h);
+                    float cover=smoothstep(.44,.67,n)*fade*_Clouds;
+                    float warm=saturate(1-abs(_Night-.35)*3.1);
+                    float3 shade=lerp(float3(.43,.59,.76),float3(.68,.23,.23),warm);
+                    float3 light=lerp(float3(1,.975,.87),float3(1,.64,.34),warm);
+                    float3 cloud=lerp(shade,light,smoothstep(.41,.69,n+.035*h));
+                    cloud=lerp(cloud,lerp(_Mid.rgb,_Hor.rgb,.36)*1.6,smoothstep(.43,1,_Night));
+                    if(_Storm>.001)
+                    {
+                        float bank=CloudFbm(uv*.6+drift*1.9);
+                        float density=smoothstep(.19,.63,.6*n+.4*bank);
+                        float3 underside=lerp(_Mid.rgb*.92,_Top.rgb*.25,density);
+                        cloud=lerp(cloud,underside,_Storm);
+                        cover=lerp(cover,(.5+.5*density)*fade,_Storm);
+                    }
+                    c=lerp(c,cloud,saturate(cover)*.94);
                 }
 
                 float s = max(dot(d, normalize(_SunDir.xyz)), 0.0);
@@ -124,7 +146,7 @@ Shader "WackyTown/Sky"
                 // a few twinkly felt stars at night
                 float3 q = floor(d * 140.0);
                 float st = frac(sin(dot(q, float3(12.9898, 78.233, 37.719))) * 43758.5453);
-                c += _Night * step(0.9965, st) * smoothstep(0.02, 0.3, h) * float3(1.0, 0.95, 0.8) * 1.5;
+                c += _Night * (1-_Storm) * step(0.9965, st) * smoothstep(0.02, 0.3, h) * float3(1.0, 0.95, 0.8) * 1.5;
 
                 return half4(c, 1.0);
             }

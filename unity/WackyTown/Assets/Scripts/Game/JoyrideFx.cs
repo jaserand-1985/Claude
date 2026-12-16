@@ -126,8 +126,14 @@ namespace WackyTown.Game
                     }
                     else if (c.Abil.Kind == "grip" && c.OnGround)
                     {
-                        double sx = (random() < 0.5 ? -1 : 1) * c.W * 0.45;
-                        particles.Spawn("star", c.Pos.X + fz * sx, c.Pos.Y + 0.2, c.Pos.Z - fx * sx, 0, 1.2, 0, 0.22, "#90be6d", 0.4, 2, 0);
+                        // Spark trails clear the rear bumper even in a tight chase view.
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            double sx = side*(c.W*.53+random()*.14);
+                            particles.Spawn("star", bx+fz*sx, c.Pos.Y+.31, bz-fx*sx,
+                                side*fz*1.8-fx*2, 1.4+random(), -side*fx*1.8-fz*2,
+                                .25+random()*.11, random()<.5 ? "#b5f550" : "#58efb1", .44, 2, .8);
+                        }
                     }
                 }
                 if (c.OnGround && c.Slip > 6 && Math.Abs(c.Speed) > 6 && random() < 0.5)

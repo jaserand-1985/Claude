@@ -88,7 +88,12 @@ namespace WackyTown.Game
             star = TownFrame.ToMesh(starBuilder, "Prop sparkle");
         }
 
-        // Moves the props and the particles on by dt seconds (main.js caps the step at 0.1 s), then draws them for the camera.
+        // Keep simulation in Update. Particle drawing waits for the current frame's camera pose.
+        int particleFrame=-1;
+        internal int Hidden { get; private set; }
+        internal int Reduced { get; private set; }
+        internal int Submitted { get; private set; }
+
         public void Frame(float dt, Camera camera)
         {
             double step = Math.Min(dt, 0.1);
@@ -98,7 +103,14 @@ namespace WackyTown.Game
             Draw(camera);
         }
 
-        // The standing props within DrawRange of the camera, then the ones in the air or down, each kind a batch; then the particles.
+        // Stunt races share the particle meshes, but never draw the town props.
+        public void EffectsOnly(float dt)
+        {
+            particles.Update(Math.Min(dt, .1));
+            particleFrame=Time.frameCount;
+        }
+
+        // Draw standing and airborne props immediately, one batch per kind.
         void Draw(Camera camera)
         {
             Vector3 eye = camera.transform.position;
@@ -118,7 +130,7 @@ namespace WackyTown.Game
                 bool shadows = SmallShadows || kinds[k] == "lamp";
                 Flush(meshes[k], kindMatrices[k], whites, counts[k], shadows, true);
             }
-            DrawParticles();
+            particleFrame=Time.frameCount;
         }
 
         // Adds a prop to its kind's batch, if it is in the view and its kind has room (props.js's cap). The shadow box is not checked yet.
@@ -134,34 +146,48 @@ namespace WackyTown.Game
         }
 
         // The puffs, the scraps and the stars, newest first, as props.js's FX draws them: a full buffer draws no more of its kind.
-        void DrawParticles()
+        internal void DrawParticles(Camera seat)
         {
+            Hidden=Reduced=Submitted=0;
+            if(particleFrame!=Time.frameCount) return;
+            particleFrame=-1;
+            var visibility=seat!=null ? new Windshield(seat.transform.worldToLocalMatrix, seat.fieldOfView, seat.aspect)
+                                      : default;
+
             int puffs = 0, chips = 0, stars = 0;
             for (int i = particles.Parts.Count - 1; i >= 0; i--)
             {
                 Particle p = particles.Parts[i];
+                double scale=p.Scale;
+                if(seat!=null)
+                {
+                    float factor=visibility.Factor(new Vector3((float)p.X,(float)p.Y,-(float)p.Z),(float)scale);
+                    if(factor<=0) { Hidden++; continue; }
+                    if(factor<1) { Reduced++; scale*=factor; }
+                }
                 if (p.Kind == "puff" && puffs < PuffCap)
                 {
-                    ParticlePose(p, pose);
+                    ParticlePose(p, pose, scale);
                     puffMatrices[puffs] = TownFrame.ToMatrix(pose);
                     puffColours[puffs] = ColourOf(p.Colour);
                     puffs++;
                 }
                 else if (p.Kind == "chip" && chips < ChipCap)
                 {
-                    ParticlePose(p, pose);
+                    ParticlePose(p, pose, scale);
                     chipMatrices[chips] = TownFrame.ToMatrix(pose);
                     chipColours[chips] = ColourOf(p.Colour);
                     chips++;
                 }
                 else if (p.Kind == "star" && stars < StarCap)
                 {
-                    ParticlePose(p, pose);
+                    ParticlePose(p, pose, scale);
                     starMatrices[stars] = TownFrame.ToMatrix(pose);
                     starColours[stars] = ColourOf(p.Colour);
                     stars++;
                 }
             }
+            Submitted=puffs+chips+stars;
             Flush(puff, puffMatrices, puffColours, puffs, true, false);
             Flush(chip, chipMatrices, chipColours, chips, false, false);
             Flush(star, starMatrices, starColours, stars, false, false);
@@ -178,10 +204,10 @@ namespace WackyTown.Game
 
         // A particle's matrix: where it is, turned by its spin (the Euler angles rx and ry, with no third one, as FX.update sets them),
         // and scaled by its size this frame.
-        static void ParticlePose(Particle p, double[] te)
+        static void ParticlePose(Particle p, double[] te, double scale)
         {
             double s1 = Math.Sin(p.Rx / 2), c1 = Math.Cos(p.Rx / 2), s2 = Math.Sin(p.Ry / 2), c2 = Math.Cos(p.Ry / 2);
-            Compose(te, p.X, p.Y, p.Z, s1 * c2, c1 * s2, s1 * s2, c1 * c2, p.Scale);
+            Compose(te, p.X, p.Y, p.Z, s1 * c2, c1 * s2, s1 * s2, c1 * c2, scale);
         }
 
         // Matrix4x4.compose(position, quaternion, a uniform scale), from three.js, into sixteen elements, column by column.

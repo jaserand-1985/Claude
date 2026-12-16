@@ -43,6 +43,11 @@ namespace WackyTown.Town
         public double Tx, Tz;               // the point on the loop it walks back to after it gets up
         public double LandPitch;            // how it lies once it has landed
         public string State = "off";        // off, walk, return, dive, bonk, down, dizzy or getup
+        public Sidewalk CoveBlock;
+        public Sidewalk VillageBlock;
+        public Sidewalk SummitWalk,MarketWalk;
+        public double SummitSlot, MarketSlot;
+        public double VillageSlot;
         public Sidewalk Ring;               // the loop it walks on
     }
 
@@ -100,9 +105,67 @@ namespace WackyTown.Town
                     });
                 }
             }
+            int coveStart=Sidewalks.Count;
+            if(layout.EastGround!=null)
+                for(int x=CanyonRoute.First;x<CanyonRoute.Last;x+=64)
+                for(int z=-64;z<64;z+=64)
+                    Sidewalks.Add(new Sidewalk{X0=x+8.5,X1=x+55.5,Z0=z+8.5,Z1=z+55.5,
+                        Cx=x+32,Cz=z+32,Per=188});
+            // The outer strip of each raised Pine Falls sidewalk clears benches,
+            // trees and flower boxes. Keep walkers off the mountain carriageway.
+            if (layout.WestGround != null)
+            {
+                for (int u=WestRoute.FirstStreet; u<WestRoute.LastStreet; u+=WestRoute.Block)
+                for (int z=-WestRoute.SideStreet; z<WestRoute.SideStreet; z+=WestRoute.SideStreet)
+                {
+                    const double edge = 8.25;
+                    Sidewalks.Add(new Sidewalk
+                    {
+                        X0=-u-WestRoute.Block+edge, X1=-u-edge,
+                        Z0=z+edge, Z1=z+WestRoute.SideStreet-edge,
+                        Cx=-u-WestRoute.Block*.5, Cz=z+WestRoute.SideStreet*.5,
+                        Per=2*(WestRoute.Block+WestRoute.SideStreet-4*edge)
+                    });
+                }
+            }
+            int pineStart=Sidewalks.Count-6;
+            int summitStart=Sidewalks.Count;
+            void Loop(double a,double b,double south,double north)
+            {
+                Sidewalks.Add(new Sidewalk{X0=a,X1=b,Z0=-north,Z1=-south,
+                    Cx=(a+b)/2,Cz=-(north+south)/2,Per=2*(b-a+north-south)});
+            }
+            if(layout.HighGround!=null)
+            {
+                for(int i=-2;i<2;i++)
+                for(int j=-2;j<2;j++)
+                {
+                    double x=HighRoute.X(HighRoute.Summit)+54*i,s=HighRoute.Summit+54*j;
+                    Loop(x+9,x+45,s+9,s+45);
+                }
+                foreach(var path in MarketRoad.Walks) Loop(path.x0,path.x1,path.s0,path.s1);
+            }
+            double Slot(int i,int n)=>(i/n+.5)/Math.Ceiling((count-i%n)/(double)n);
             for (int i = 0; i < count; i++)
             {
                 var p = new Townsperson { Species = i % 5 };
+                if (layout.WestGround != null)
+                {
+                    p.VillageBlock = Sidewalks[pineStart + i%6];
+                    p.VillageSlot = (i/6 + .5) / Math.Ceiling(count/6.0);
+                }
+                if(layout.EastGround!=null)
+                {
+                    p.CoveBlock=Sidewalks[coveStart+i%6];
+                    p.VillageSlot=(i/6+.5)/Math.Ceiling(count/6.0);
+                }
+                if(layout.HighGround!=null)
+                {
+                    p.SummitWalk=Sidewalks[summitStart+i%16];
+                    p.SummitSlot=Slot(i,16);
+                    p.MarketWalk=Sidewalks[summitStart+16+i%MarketRoad.Walks.Length];
+                    p.MarketSlot=Slot(i,MarketRoad.Walks.Length);
+                }
                 p.Phase = random() * 6;
                 People.Add(p);
             }
@@ -156,7 +219,13 @@ namespace WackyTown.Town
                 p.T += dt;
                 double dx = p.X - px, dz = p.Z - pz;
                 double d2 = dx * dx + dz * dz;
-                if (d2 > 175 * 175 && p.State == "walk")
+                bool inVillage = p.Ring == p.VillageBlock && p.VillageBlock != null &&
+                    px < -WestRoute.FirstStreet+170 && px > -WestRoute.LastStreet-170;
+                inVillage |= p.CoveBlock!=null && p.Ring==p.CoveBlock &&
+                    px>CanyonRoute.First-170 && px<CanyonRoute.Last+170;
+                inVillage |= p.Ring==p.SummitWalk && p.Ring!=null && Math.Abs(pz+HighRoute.Summit)<235;
+                inVillage |= p.Ring==p.MarketWalk && p.Ring!=null && Math.Abs(pz+5158)<190 && Math.Abs(px-91)<185;
+                if (!inVillage && d2 > 175 * 175 && p.State == "walk")
                 {
                     p.State = "off";
                     continue;
@@ -211,7 +280,7 @@ namespace WackyTown.Town
                     p.Yaw += Mathx.WrapAngle(JsMath.Atan2(dx, dz) - p.Yaw) * Math.Min(1, dt * 8);
                 }
             }
-            p.Y = layout.GroundAt(p.X, p.Z).H;
+            p.Y = Feet(p.X, p.Z);
             p.Roll = JsMath.Sin(p.Phase) * 0.13;
             p.Pitch = 0.05;
             p.Bob = Math.Abs(JsMath.Sin(p.Phase)) * 0.09;
@@ -401,6 +470,35 @@ namespace WackyTown.Town
         // Put on a random sidewalk loop, at a random point and pace, between minR and maxR from (px, pz). Up to eight tries.
         bool Place(Townsperson p, double px, double pz, double minR, double maxR)
         {
+            if (px>TownLayout.HALF+maxR && px<CanyonRoute.First-maxR) return false;
+            if (px < -TownLayout.HALF-maxR && px > -WestRoute.FirstStreet+maxR) return false;
+            // Reserve equal shares of the pool for all six blocks. Approaching
+            // from the pass must not spend all 60 walkers at the first corner.
+            var block=px>=CanyonRoute.First-maxR ? p.CoveBlock :
+                px<=-WestRoute.FirstStreet+maxR ? p.VillageBlock : null;
+            if(pz< -600)
+            {
+                if(Math.Abs(pz+HighRoute.Summit)<260) block=p.SummitWalk;
+                else if(Math.Abs(pz+5158)<205 && Math.Abs(px-91)<185) block=p.MarketWalk;
+                else return false;
+                if(block==null) return false;
+            }
+            if(block!=null)
+            {
+                if (Mathx.Hypot2(block.Cx-px,block.Cz-pz)>maxR+30) return false;
+                double slot = (block==p.MarketWalk?p.MarketSlot:block==p.SummitWalk?p.SummitSlot:p.VillageSlot)*block.Per;
+                var at = RingAt(block,slot);
+                p.S = slot;
+                p.Ring = block;
+                p.Dir = random() < .5 ? 1 : -1;
+                p.Speed = 1.05 + random()*.6;
+                p.T = p.Pitch = p.Roll = p.Squash = 0;
+                p.X = at.X;
+                p.Z = at.Z;
+                p.Y = Feet(at.X,at.Z);
+                p.State = "walk";
+                return true;
+            }
             var ok = new List<Sidewalk>();
             foreach (Sidewalk r in Sidewalks)
             {
@@ -426,11 +524,14 @@ namespace WackyTown.Town
                 p.Squash = 0;
                 p.X = q.X;
                 p.Z = q.Z;
-                p.Y = layout.GroundAt(q.X, q.Z).H;
+                p.Y = Feet(q.X, q.Z);
                 return true;
             }
             return false;
         }
+
+        double Feet(double x, double z) =>
+            layout.GroundAt(x,z).H + (z< -3900 && z> -4300 ? .21 : z< -5100 && z> -5220 ? .19 : 0) + (x>=CanyonRoute.First && !CanyonRoute.Road(x,z) ? .17 : 0) + (-x >= WestRoute.FirstStreet && !WestRoute.Street(-x,z) ? .19 : 0);
 
         // Is there a solid or the water at (x, z)? (peds.js's blockedAt)
         bool BlockedAt(double x, double z)

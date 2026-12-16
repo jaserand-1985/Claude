@@ -26,6 +26,7 @@ namespace WackyTown.WebAudio
 
         int nextId;
         long quantumNo;
+        internal long LastBlock => quantumNo-1;
         // the sources that have started and not yet finished: a finished one leaves the graph at the start of a block
         readonly List<AudioNode> sources = new List<AudioNode>();
         // rendered samples not yet handed to the host: a block makes Quantum of them, and the host asks for any number
@@ -278,6 +279,16 @@ namespace WackyTown.WebAudio
             }
             Process(block);
             return Output;
+        }
+
+        // Read-only probe of the last completed audio block. Never pull a node twice
+        // or count a disconnected node's stale output. Caller holds the context lock.
+        internal double LastPeak()
+        {
+            if(doneBlock<0 || doneBlock!=Ctx.LastBlock) return 0;
+            double peak=0;
+            for(int i=0;i<Output.Length;i++) peak=Math.Max(peak,Math.Abs(Output[i]));
+            return peak;
         }
 
         protected abstract void Process(long block);

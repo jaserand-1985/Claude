@@ -25,6 +25,7 @@ namespace WackyTown.Driving
         public Car Car;
         public Driver Driver;  // a rival's driver; null for the player
         public string Name;    // 'You', or the rival's name
+        public double Lane, Stalled;
         public double Base;    // a rival's top speed before the rubber band (0.9 to 0.95)
         public bool Me;
         public int Cp;         // the next checkpoint to reach
@@ -79,6 +80,14 @@ namespace WackyTown.Driving
 
         public int Finished { get { return finished; } }
 
+        // Signed westing keeps both routes in one controller. Preserve the
+        // original spline through Mill Bend for eastbound and returning drivers.
+        double RouteCenter(double u) => u>=0 ? WestRoute.Center(u) :
+            layout.EastRoad!=null ? layout.EastRoad((float)-u) : CanyonRoute.Z(-u);
+        double RouteGrade(double u) => u>=0 ? WestRoute.Grade(u) :
+            -u>=CanyonRoute.Start ? CanyonRoute.Y(-u) : layout.GroundAt(-u,RouteCenter(u)).H;
+        double RouteHeading(double u) => Math.Atan2(-2,RouteCenter(u+1)-RouteCenter(u-1));
+
         // modes.js's constructor and setup(): the checkpoints, the nav field to each one, and the length of the course leg by leg.
         public TownRace(TownCourse course, RaceKind kind, Car player, TownLayout layout, Nav nav, IList<IDanger> obstacles,
                         ITownRaceGame game, IGameStore store)
@@ -92,14 +101,36 @@ namespace WackyTown.Driving
             this.game = game;
             this.store = store;
 
-            foreach (double[] point in course.Checkpoints) Checkpoints.Add(CheckpointAt(layout, point[0], point[1]));
+            foreach (double[] point in course.Checkpoints)
+            {
+                TownCheckpoint cp = CheckpointAt(layout, point[0], point[1]);
+                if(course.FestivalGates!=null)
+                    cp.Yaw=FestivalRoute.Heading(course.FestivalGates[Checkpoints.Count+1])+(course.PassDirection<0?Math.PI:0);
+                else if (course.PassDirection != 0) cp.Yaw = RouteHeading(-cp.X);
+                Checkpoints.Add(cp);
+            }
             fields = new NavField[Checkpoints.Count];
-            for (int k = 0; k < Checkpoints.Count; k++) fields[k] = nav.Field(Checkpoints[k].X, Checkpoints[k].Z);
+            if (course.PassDirection == 0)
+                for (int k = 0; k < Checkpoints.Count; k++) fields[k] = nav.Field(Checkpoints[k].X, Checkpoints[k].Z);
             cum = new double[Checkpoints.Count + 1];
             double acc = 0, px = TownLayout.LX(course.StartI), pz = TownLayout.LX(course.StartJ);
             for (int k = 0; k < Checkpoints.Count; k++)
             {
-                acc += nav.Dist(fields[k], px, pz);
+                if(course.FestivalGates!=null) acc+=Math.Abs(course.FestivalGates[k+1]-course.FestivalGates[k]);
+                else if (course.PassDirection == 0) acc += nav.Dist(fields[k], px, pz);
+                else
+                {
+                    // Integrate along the pass, which is outside the original Nav graph.
+                    double end = -Checkpoints[k].X;
+                    for (double u = -px; Math.Abs(end-u) > .00001;)
+                    {
+                        double v = u + Mathx.Clamp(end-u, -1, 1);
+                        double dy = RouteGrade(v)-RouteGrade(u);
+                        double dz = RouteCenter(v)-RouteCenter(u);
+                        acc += Math.Sqrt((v-u)*(v-u)+dy*dy+dz*dz);
+                        u = v;
+                    }
+                }
                 cum[k + 1] = acc;
                 px = Checkpoints[k].X;
                 pz = Checkpoints[k].Z;
@@ -154,7 +185,7 @@ namespace WackyTown.Driving
                     Racers.Add(new TownRacer
                     {
                         Car = car, Driver = new Driver(car, nav, skills[k]), Name = RivalName(types[k]),
-                        Cp = 0, Done = false, Time = 0, Prog = 0, Base = bases[k],
+                        Cp = 0, Done = false, Time = 0, Prog = 0, Base = bases[k], Lane = slots[grid[k]][1] * (Course.FestivalGates!=null ? Course.PassDirection*.73 : Math.Sign(fx)*.82),
                     });
                 }
             }
@@ -393,7 +424,7 @@ namespace WackyTown.Driving
         // modes.js passed(r): a rival is pointed at its next checkpoint's field.
         void Passed(TownRacer r)
         {
-            if (r.Driver != null) r.Driver.SetField(fields[r.Cp]);
+            if (r.Driver != null && Course.PassDirection == 0) r.Driver.SetField(fields[r.Cp]);
         }
 
         // modes.js reached(c, cp): the car is inside the checkpoint's radius, and near its height.
@@ -406,14 +437,70 @@ namespace WackyTown.Driving
         // modes.js progress(r): how far along the course the racer is, from the last checkpoint it passed.
         double Progress(TownRacer r)
         {
+            if(Course.FestivalGates!=null)
+            {
+                double advance=(FestivalRoute.Position(r,Course)-Course.FestivalGates[r.Cp])*Course.PassDirection;
+                return Mathx.Clamp(cum[r.Cp]+advance,cum[r.Cp]-20,cum[r.Cp+1]);
+            }
+            if (Course.PassDirection != 0)
+            {
+                double start = r.Cp == 0 ? TownLayout.LX(Course.StartI) : Checkpoints[r.Cp-1].X;
+                double fraction = Mathx.Clamp((r.Car.Pos.X-start)/(Checkpoints[r.Cp].X-start), -.2, 1);
+                return cum[r.Cp] + (cum[r.Cp+1]-cum[r.Cp])*fraction;
+            }
             return cum[r.Cp] + (cum[r.Cp + 1] - cum[r.Cp]) - nav.Dist(fields[r.Cp], r.Car.Pos.X, r.Car.Pos.Z);
         }
 
         // modes.js drive(r, dt): a rival's driver steers its car, and unsticks it when it is stuck.
         void Drive(TownRacer r, double dt)
         {
+            if (Course.PassDirection != 0)
+            {
+                if(Course.FestivalGates!=null) FestivalRoute.Steer(r,Course,dt,Racers);
+                else DrivePass(r, dt);
+                return;
+            }
             r.Driver.Update(dt, obstacles);
             if (r.Driver.Hopeless) r.Driver.Unstick();
+        }
+
+        // Aim at the curved road, not the straight chord between two checkpoints.
+        // The same suspension, tyres and collision solver drive all four cars.
+        void DrivePass(TownRacer r, double dt)
+        {
+            Car c = r.Car;
+            int dir = Course.PassDirection;
+            double u = -c.Pos.X, look = Mathx.Clamp(c.Speed*.57, 11, 17);
+            double dz = RouteCenter(u+dir*look) + r.Lane - c.Pos.Z;
+            double error = Mathx.WrapAngle(Math.Atan2(-dir*look, dz) - c.Heading);
+            c.Steer = Mathx.Clamp(2.75*error, -1, 1);
+            double bend = Math.Abs(RouteHeading(u+dir*32)-RouteHeading(u));
+            double target = (32 - 17*Math.Min(.72, bend)) * c.TopMul;
+            if (Math.Abs(error)>.5) target = 13;
+            c.Throttle = Mathx.Clamp((target-c.Speed)*.35, 0, 1);
+            c.Brake = c.Speed > target+2 ? Math.Min(.7, (c.Speed-target)*.07) : 0;
+            bool stuck = c.Speed < 2 || Math.Abs(error)>1.5 || (u+Checkpoints[r.Cp].X)*dir > 11;
+            r.Stalled = stuck ? r.Stalled+dt : 0;
+            if (r.Stalled > 2.5 && c.WreckT <= 0) RecoverPass(r);
+        }
+
+        public void RecoverPass(TownRacer r)
+        {
+            if(Course.FestivalGates!=null)
+            {
+                FestivalRoute.Recover(r,Course,Racers);
+                return;
+            }
+            double u = r.Cp == 0 ? -TownLayout.LX(Course.StartI) : -Checkpoints[r.Cp-1].X;
+            int dir = Course.PassDirection;
+            for (int i=0; i<5; i++)
+            {
+                double z = RouteCenter(u)+r.Lane;
+                if (!Racers.Exists(o => o != r && Math.Abs(o.Car.Pos.X+u)<7 && Math.Abs(o.Car.Pos.Z-z)<3)) break;
+                u -= dir*8;
+            }
+            r.Car.Place(-u, RouteCenter(u)+r.Lane, RouteHeading(u)+(dir<0 ? Math.PI : 0));
+            r.Stalled = 0;
         }
 
         // The order of the race (modes.js update): finished racers by their times, and the rest by how far they have got.

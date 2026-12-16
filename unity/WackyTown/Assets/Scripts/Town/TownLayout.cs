@@ -289,8 +289,19 @@ namespace WackyTown.Town
 
         // groundAt(x, z): the height of the drivable surface at a point, and what it is. A feature comes first, then the roads
         // and the rest of the grid.
+        // Optional extension so offline tools and town-only layouts retain their original bounds.
+        public Func<double, double, TownGround> EastGround, WestGround, HighGround;
+        public Func<float,float> EastRoad, EastRiver;
+        public float EastEnd;
+
         public TownGround GroundAt(double x, double z)
         {
+            if (HighGround!=null && z<=-HALF-HR && Math.Abs(x)<=EDGE && (z<=-EDGE || Math.Abs(x)<=HR))
+                return HighGround(x,z);
+            if (WestGround != null && x <= -HALF-HR && (x <= -EDGE || Math.Abs(z)<10))
+                return WestGround(x,z);
+            if (EastGround != null && x >= HALF + HR && (x >= EDGE || Math.Abs(z) < 10))
+                return EastGround(x, z);
             TownFeature best = null;
             double bh = -1e9;
             foreach (TownFeature f in features)
@@ -385,12 +396,13 @@ namespace WackyTown.Town
 
         // The traffic light for traffic moving along an axis through a junction at time t: "g", "a" (amber) or "r". A road
         // that is not a junction (fewer than three roads meet) is always green.
+        // Shared by the driver simulation and the near/far traffic light shader.
+        public const double HalfCycle=9, GreenEnd=6, AmberEnd=8;
         public static string Signal(TownNode n, string axis, double t)
         {
             if (n.Deg < 3) return "g";
-            double ph = (t + n.Phase) % 18;
-            if (axis == "z") ph = (ph + 9) % 18;
-            return ph < 7.5 ? "g" : ph < 9 ? "a" : "r";
+            double ph = (t + n.Phase + (axis=="z"?HalfCycle:0)) % (2*HalfCycle);
+            return ph < GreenEnd ? "g" : ph < AmberEnd ? "a" : "r";
         }
 
         // Math.round in JavaScript: halves round up, so 2.5 gives 3 and -2.5 gives -2. C#'s Math.Round rounds halves to even,

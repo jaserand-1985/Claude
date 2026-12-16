@@ -38,6 +38,7 @@ namespace WackyTown.Game
         public TouchControls touchControls; // the touch controls the cars read beside the keys (null: none); the owner sets it before Start
         double steer;
         bool reported;
+        internal bool TourGas; // Set only by the opt-in ability screenshot tour.
 
         void Start()
         {
@@ -56,8 +57,14 @@ namespace WackyTown.Game
             store = Store ?? new FileGameStore(Path.Combine(Application.persistentDataPath, SaveFileName));
             race = new StuntRace(path, course, kind, playerType, 2.0, () => (double)UnityEngine.Random.value, store);
 
+            // Run the original road-frame simulation for the entire grid. Its body springs
+            // are visual only, so a tire sliding across the road cannot overturn the car.
+            race.Player.Rider.DriftControls = true;
+
             foreach (RaceRacer r in race.Racers)
             {
+                // Keep the existing AI braking plan for crests and bank transitions.
+                r.Driver?.PlanForSuspension();
                 var go = new GameObject(r.Me ? "Player car" : r.Name);
                 go.transform.SetParent(transform, false); // the cars go with the race, so that the owner can destroy this object to end it
                 TrackCar view = go.AddComponent<TrackCar>();
@@ -79,11 +86,11 @@ namespace WackyTown.Game
 
             // the keys and the gamepad, smoothed as input.js smooths them
             DriveKeys keys = DriveInput.Read(touchControls);
-            steer = SteerSmoothing.FromInput(steer, keys.Left, keys.Right, keys.PadSteer, Math.Min(dt, 0.1));
+            steer = TrackRider.Steering(steer, keys.Left, keys.Right, keys.PadSteer, Math.Min(dt, .1));
             race.SetInput(new RaceInput
             {
                 Steer = steer,
-                Throttle = keys.GasAmount,
+                Throttle = TourGas ? 1 : keys.GasAmount,
                 Brake = keys.BrakeAmount,
                 Handbrake = keys.Handbrake
             });

@@ -25,6 +25,10 @@ namespace WackyTown.Driving
 
         public double S, D, Alpha;           // distance along, distance left of centre, the car's yaw off the road
         public bool Grounded = true;
+        // Opt-in for the local track player. The unmodified driver remains the reference
+        // simulation used for AI, offline comparisons and the standalone previews.
+        public bool DriftControls;
+        double slide, railTimer;
         public double Hint, PrevH, PadT;
         public bool Fell;
         public double FallT;
@@ -50,6 +54,9 @@ namespace WackyTown.Driving
         public void Place(double s, double d, double speed = 0)
         {
             Car c = Car;
+            slide = railTimer = 0;
+            c.Placement++;
+            Hint = s;
             FrameInfo F = FrameAt(s);
             S = s; D = d; Alpha = 0; Grounded = true; Fell = false; FallT = 0; PadT = 0;
             Off = false; Over = false; Tumble = 0;
@@ -71,6 +78,7 @@ namespace WackyTown.Driving
             Car c = Car;
             // a bad number must never strand a car: put it back at the last checkpoint
             if (!Mathx.IsFinite(S + D + Alpha + c.Pos.X + c.Pos.Y + c.Pos.Z + c.Vel.X + c.Vel.Y + c.Vel.Z + c.YawRate)) Respawn();
+            railTimer = Math.Max(0, railTimer - dt);
             c.AbilityTick(dt);
             if (PadT > 0)
             {
@@ -110,6 +118,55 @@ namespace WackyTown.Driving
         }
 
         // ---- on the road
+        public static double Steering(double current, bool left, bool right, double stick, double dt)
+        {
+            if (!left && !right && Math.Abs(stick) < .08) return 0;
+            if (left && right) return 0;
+            if (left || right)
+            {
+                double target = left ? -1 : 1;
+                // Drop the previous direction immediately on a reversal.
+                if (target * current < 0) current = 0;
+                return current + Mathx.Clamp(target - current, -7 * dt, 7 * dt);
+            }
+            return Mathx.Clamp(stick, -1, 1);
+        }
+
+        // Slip is the angle from the nose to the velocity. Existing momentum rotates
+        // gradually into the turn. Never rotate the velocity outwards to fake a drift.
+        void Drift(double dt, double forward, double lateral, double load, bool loop)
+        {
+            Car c = Car;
+            double steer = Math.Abs(c.Steer);
+            bool braking = c.Brake > .1 && c.Throttle > .1 && steer > .12;
+            double power = Mathx.Clamp((steer - .62) / .38, 0, 1);
+            double request = c.Handbrake ? 1 : braking ? .96 : .52 * power;
+            request *= Mathx.Clamp((forward - 6) / 12, 0, 1);
+            if (loop) request = 0;
+            slide = Mathx.Damp(slide, request, request > slide ? 17 : 5.5, dt);
+            double grip = Mathx.Clamp(load, .45, 1.6);
+            if (forward < 4 || loop)
+            {
+                c.Drive(dt, forward, lateral, grip, 0);
+                return;
+            }
+
+            double speed = Math.Sqrt(forward * forward + lateral * lateral);
+            c.Drive(dt, speed, lateral, grip, 0, trackDrift: true);
+            double slip = Math.Atan2(lateral, forward);
+            bool counter = slip * c.Steer < -.015;
+            double response = counter ? .075 : .055 + .48 * slide;
+            double decay = Math.Exp(-dt * Mathx.Clamp(c.GripBoost * grip, .55, 1.6) / response);
+            double angle = Mathx.Clamp(slip * decay, -.58, .58);
+            double exit = c.Vf;
+            if (c.Handbrake) exit += speed * .68 * dt;
+            else if (braking) exit += c.Spec.Brake * c.Brake * .63 * dt;
+            exit *= 1 - dt * Math.Abs(angle) * .23;
+            c.Vf = exit * Math.Cos(angle);
+            c.Vl = exit * Math.Sin(angle);
+            c.Slip = Math.Abs(c.Vl);
+        }
+
         void Ground(double dt)
         {
             Car c = Car;
@@ -125,7 +182,8 @@ namespace WackyTown.Driving
             vt -= g * F.Ty * dt;
             vb -= g * F.By * dt;
             double ca = Math.Cos(Alpha), sa = Math.Sin(Alpha);
-            c.Drive(dt, vt * ca + vb * sa, vt * sa - vb * ca, Mathx.Clamp(load, 0.45, 1.6), 0);
+            if (DriftControls) Drift(dt, vt * ca + vb * sa, vt * sa - vb * ca, load, (F.Fl & TrackFlags.Loop) != 0);
+            else c.Drive(dt, vt * ca + vb * sa, vt * sa - vb * ca, Mathx.Clamp(load, 0.45, 1.6), 0);
             double vf = c.Vf, vl = c.Vl;
             vt = vf * ca + vl * sa;
             vb = vf * sa - vl * ca;
@@ -153,6 +211,7 @@ namespace WackyTown.Driving
             if ((F.Fl & TrackFlags.Surf) == 0) { Pose(F, vt, vb); Leave(0); return; } // off the lip of a gap
             // the edges: cushioned rails, or off the side
             double ext = c.W * 0.5 * Math.Abs(Math.Cos(Alpha)) + c.L * 0.5 * Math.Abs(Math.Sin(Alpha));
+            if (DriftControls) ext = c.W * .47 + c.Half * Math.Abs(Math.Sin(Alpha));
             double lim = F.Hw - ext, sd = Mathx.Sign(D);
             // running along a rail turns the nose to run with it
             if ((F.Fl & TrackFlags.Rail) != 0 && Math.Abs(D) > lim - 0.5 && Alpha * sd > 0)
@@ -165,12 +224,29 @@ namespace WackyTown.Driving
                     double outv = vb * sd;
                     if (outv > 0)
                     {
-                        vb -= sd * outv * 1.3;
-                        vt *= 1 - Math.Min(0.25, outv * 0.012);
-                        c.YawRate += -sd * Mathx.Sign(vt) * Math.Min(2, outv * 0.25); // the rail turns the nose back in
-                        c.RollV -= sd * outv * 0.04;
-                        c.SquashV -= outv * 0.1;
-                        if (outv > 2.5) Bump(outv * RailGive, "rail", F.Bx * sd, F.By * sd, F.Bz * sd);
+                        if (DriftControls)
+                        {
+                            // Return just the outward component. Avoid a steering kick or repeated
+                            // rebounds when the player is still pressing into the rail.
+                            vb = -sd * (railTimer > 0 ? 0 : Math.Min(5.5, outv * .35));
+                            if (Alpha * sd > 0 && vt > 0) Alpha *= .15;
+                            if (c.YawRate * sd > 0) c.YawRate = 0;
+                            if (railTimer <= 0 && outv > 2)
+                            {
+                                Bump(outv * RailGive, "rail", F.Bx * sd, F.By * sd, F.Bz * sd);
+                                c.SquashV -= Math.Min(3, outv * .1);
+                                railTimer = .2;
+                            }
+                        }
+                        else
+                        {
+                            vb -= sd * outv * 1.3;
+                            vt *= 1 - Math.Min(0.25, outv * 0.012);
+                            c.YawRate += -sd * Mathx.Sign(vt) * Math.Min(2, outv * 0.25); // the rail turns the nose back in
+                            c.RollV -= sd * outv * 0.04;
+                            c.SquashV -= outv * 0.1;
+                            if (outv > 2.5) Bump(outv * RailGive, "rail", F.Bx * sd, F.By * sd, F.Bz * sd);
+                        }
                     }
                 }
                 else if (Math.Abs(D) > F.Hw + 0.4) // over the edge, and clear of it
@@ -244,7 +320,12 @@ namespace WackyTown.Driving
             c.Vy = c.Vel.Y;
             c.Slip = 0;
             // a little air control: the nose turns round the car's up
-            c.YawRate = Mathx.DampRide(c.YawRate, c.Steer * 1.4, 3, dt);
+            if (DriftControls)
+            {
+                slide = Mathx.Damp(slide, 0, 6, dt);
+                c.YawRate = Mathx.DampRide(c.YawRate, c.Steer * .95, 10, dt);
+            }
+            else c.YawRate = Mathx.DampRide(c.YawRate, c.Steer * 1.4, 3, dt);
             RideMath.Rot(f, n, c.YawRate * dt);
             // find the road under (or around) the car, and turn the car to meet it
             LocateInfo L = TrackBuilder.Locate(Tr, c.Pos.X, c.Pos.Y, c.Pos.Z, Hint, 40, 90);
@@ -263,10 +344,11 @@ namespace WackyTown.Driving
                 }
                 // the rails: a car flung sideways into them bounces back in, unless it gets to them higher in the air
                 // than they stand: then over it goes (and stays over, even once it drops below their top)
+                double railTop = DriftControls ? 1.15 : RailTop;
                 double lim = Lf.Hw - 1.1;
                 if (Math.Abs(L.D) <= lim) Over = false;
-                else if (!Off && !Over && (Lf.Fl & TrackFlags.Rail) != 0 && L.H >= RailTop) Over = true;
-                if (!Off && !Over && (Lf.Fl & TrackFlags.Rail) != 0 && L.H > -0.5 && L.H < RailTop && Math.Abs(L.D) > lim)
+                else if (!Off && !Over && (Lf.Fl & TrackFlags.Rail) != 0 && L.H >= railTop) Over = true;
+                if (!Off && !Over && (Lf.Fl & TrackFlags.Rail) != 0 && L.H > -0.5 && L.H < railTop && Math.Abs(L.D) > lim)
                 {
                     double sd = Mathx.Sign(L.D), back = Math.Abs(L.D) - lim;
                     c.Pos.X -= Lf.Bx * back * sd;

@@ -26,6 +26,17 @@ namespace WackyTown.Tracks
         // The park's theme (null for a park with none), and whether the road is built. A stunt park's sky takes its tint from the theme.
         public string Theme { get; private set; }
         public bool Built { get; private set; }
+        Texture2D groundShade;
+        Mesh scenery;
+        Material sceneryMaterial;
+
+        void ReleaseScenery()
+        {
+            EastValley.Free(groundShade);
+            EastValley.Free(scenery);
+            EastValley.Free(sceneryMaterial);
+        }
+        void OnDestroy() => ReleaseScenery();
 
         // A game point or direction (right-handed) in Unity's left-handed world.
         public static Vector3 ToUnity(double x, double y, double z) =>
@@ -68,6 +79,15 @@ namespace WackyTown.Tracks
             StuntLandmarks landmarks = StuntLandmarks.Build(path, data, pal);
             AddPlushMesh("Landmarks", landmarks.Builder);
             AddPlushMesh("Park ground", StuntScenery.Ground(path, data, file.park, trackId, landmarks.Footprints));
+            ReleaseScenery();
+            var garden=new CourseGarden(path,data,file.park,landmarks.Footprints);
+            var parkMaterial=ChildNamed("Park ground").GetComponent<MeshRenderer>().sharedMaterial;
+            groundShade=garden.Shade.Bake(parkMaterial);
+            var detail=ChildNamed("Circuit surroundings");
+            scenery=PlushCar.ToMesh(PlushMesh.From(garden.Mesh).MirrorZ(),"Circuit surroundings "+trackId);
+            sceneryMaterial=PlushCar.CreateMaterial();
+            detail.GetComponent<MeshFilter>().sharedMesh=scenery;
+            detail.GetComponent<MeshRenderer>().sharedMaterial=sceneryMaterial;
             Built = true;
         }
 
@@ -90,8 +110,9 @@ namespace WackyTown.Tracks
         void AddChevronMesh(string name, RoadMesh chevrons, Color colour)
         {
             Transform child = ChildNamed(name);
-            child.GetComponent<MeshFilter>().sharedMesh = ToMesh(chevrons, name + " " + trackId);
-            child.GetComponent<MeshRenderer>().sharedMaterial = MakeColourMaterial(name, colour);
+            // The standalone build strips URP/Lit. Use the vertex-colour shader already kept by GameBuildSetup.
+            child.GetComponent<MeshFilter>().sharedMesh = ToMesh(chevrons, name + " " + trackId, colour.linear);
+            child.GetComponent<MeshRenderer>().sharedMaterial = PlushCar.CreateVertexColourMaterial();
         }
 
         // Plush geometry from RoadDecor, mirrored into Unity's frame and drawn with the plush fabric material. An empty builder
@@ -107,19 +128,19 @@ namespace WackyTown.Tracks
 
         // A Unity mesh from a RoadMesh: z mirrored, each triangle's order reversed so that its front face points out, the
         // vertex colours of its parts when it has them, and their panel data for the fabric shader.
-        static Mesh ToMesh(RoadMesh road, string name)
+        static Mesh ToMesh(RoadMesh road, string name, Color? flatColour = null)
         {
             int count = road.VertexCount;
             var vertices = new Vector3[count];
             var normals = new Vector3[count];
-            bool coloured = road.Colours.Count == count * 3;
+            bool coloured = flatColour.HasValue || road.Colours.Count == count * 3;
             var colours = coloured ? new Color[count] : null;
             for (int v = 0; v < count; v++)
             {
                 vertices[v] = ToUnity(road.Positions[v * 3], road.Positions[v * 3 + 1], road.Positions[v * 3 + 2]);
                 normals[v] = ToUnity(road.Normals[v * 3], road.Normals[v * 3 + 1], road.Normals[v * 3 + 2]);
                 if (coloured)
-                    colours[v] = new Color((float)road.Colours[v * 3], (float)road.Colours[v * 3 + 1], (float)road.Colours[v * 3 + 2], 1f);
+                    colours[v] = flatColour ?? new Color((float)road.Colours[v * 3], (float)road.Colours[v * 3 + 1], (float)road.Colours[v * 3 + 2], 1f);
             }
 
             int tcount = road.TriangleCount;
@@ -141,14 +162,6 @@ namespace WackyTown.Tracks
             mesh.triangles = triangles;
             mesh.RecalculateBounds();
             return mesh;
-        }
-
-        static Material MakeColourMaterial(string name, Color colour)
-        {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            var mat = new Material(shader) { name = name };
-            mat.SetColor("_BaseColor", colour);
-            return mat;
         }
     }
 }

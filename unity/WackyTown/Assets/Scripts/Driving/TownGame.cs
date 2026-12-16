@@ -169,6 +169,7 @@ namespace WackyTown.Driving
             inputEnabled = true;
             race = new TownRace(course, kind, player, town, nav, obstacles, this, store);
             race.Start();
+            traffic.PassClosed = course.PassDirection != 0;
             FollowPlayer();
             traffic.Reset(player.Pos.X, player.Pos.Z);
             ClearNearStart();
@@ -180,6 +181,12 @@ namespace WackyTown.Driving
         public void Unstick()
         {
             if (player == null) return;
+            if (race != null && race.Course.PassDirection != 0)
+            {
+                race.RecoverPass(race.Racers[0]);
+                view.ResetChase(player);
+                return;
+            }
             TownNode n = town.NearestNode(player.Pos.X, player.Pos.Z);
             TownNode nb = n.Adj[0];
             player.Place(n.X, n.Z, Math.Atan2(nb.X - n.X, nb.Z - n.Z));
@@ -197,6 +204,7 @@ namespace WackyTown.Driving
             }
             if (race != null)
             {
+                traffic.PassClosed = false;
                 race.Cleanup();
                 race = null;
                 view.HideMarks();
@@ -302,13 +310,18 @@ namespace WackyTown.Driving
 
         // main.js update's physics: the frame is cut into up to eight steps of at most 1/120 s. Each step moves the cars that are not
         // sinking or wrecked, and then collides them.
+        // The portable simulation remains available for the offline tools.
+        public Action<double> VehicleStep;
+        public void VehicleImpact(Car a, Car b, double impulse) => Crash(a, b, impulse);
+
         void Physics(double dt)
         {
-            int n = (int)Math.Max(1, Math.Min(8, Math.Ceiling(dt * 120 - 0.01)));
+            int n = (int)Math.Max(1, Math.Min(12, Math.Ceiling(dt * 120 - 0.01)));
             double h = dt / n;
             for (int s = 0; s < n; s++)
             {
-                for (int i = 0; i < cars.Count; i++)
+                if (VehicleStep != null) VehicleStep(h);
+                else for (int i = 0; i < cars.Count; i++)
                 {
                     Car c = cars[i];
                     if (c.SinkT <= 0 && c.WreckT <= 0) c.Step(h);
@@ -321,7 +334,7 @@ namespace WackyTown.Driving
         // the limit knocks it loose, and each car smashes the props it meets. The loose traffic smashes props too.
         void Collide()
         {
-            for (int i = 0; i < cars.Count; i++)
+            if (VehicleStep == null) for (int i = 0; i < cars.Count; i++)
             {
                 for (int j = i + 1; j < cars.Count; j++)
                 {
@@ -726,6 +739,11 @@ namespace WackyTown.Driving
                     }
                     else if (e.T == "splash")
                     {
+                        if (e.Small)
+                        {
+                            view.Splash(c.Pos.X, c.Pos.Y + .08, c.Pos.Z, 3, .3);
+                            continue;
+                        }
                         if (c.SinkT <= 0)
                         {
                             c.SinkT = SinkTime;
@@ -794,7 +812,8 @@ namespace WackyTown.Driving
             c.Repair();
             // modes.js unwreck: a rival in a race is unstuck where it is, and every other car goes back to its last safe spot
             TownRacer racer = race != null ? race.Racers.Find(r => r.Car == c) : null;
-            if (!me && racer != null && racer.Driver != null) racer.Driver.Unstick();
+            if (racer != null && race.Course.PassDirection != 0) race.RecoverPass(racer);
+            else if (!me && racer != null && racer.Driver != null) racer.Driver.Unstick();
             else c.Respawn();
             if (me) view.ResetChase(c);
             view.Stuffing(c.Pos.X, c.Pos.Y + 1, c.Pos.Z, 12, 0.7);

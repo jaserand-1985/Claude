@@ -6,7 +6,7 @@ namespace WackyTown.Driving
 {
     // camera.js ChaseCam on the town's streets: the camera sits behind the car and above it, along where the car points with a little of
     // where it is sliding, and pulls in when a building is in the way. It widens with the speed and a boost, and shakes when the car is
-    // knocked (main.js chase.bump). C cycles three modes. The camera works in the game's frame; the view turns its positions into Unity's.
+    // knocked (main.js chase.bump). C cycles three exterior modes and the driver view. The camera works in the game's frame; the view turns its positions into Unity's.
     [Serializable] // ChaseCamera holds one in a public field, which Unity wants serializable
     public sealed class TownChase
     {
@@ -26,6 +26,7 @@ namespace WackyTown.Driving
         readonly Func<double, double, double, bool> blocked; // is (x, y, z) inside something tall (the town's solids)?
         readonly Func<double, double, double> groundH;       // the height of the ground at (x, z)
         int mode;
+        public bool DriverView => mode == 3;
         double yaw, y, d = Modes[0].Dist, fovAdd, shake, t;
 
         // Where the camera is and where it looks, in the game's frame, and its field of view. Each Update sets them.
@@ -44,6 +45,7 @@ namespace WackyTown.Driving
             {
                 case 1: return "Far cam";
                 case 2: return "Bumper cam";
+                case 3: return "Driver view";
                 default: return "Chase cam";
             }
         }
@@ -51,7 +53,7 @@ namespace WackyTown.Driving
         // main.js C (the camera key): the next mode. The chase camera is the first.
         public int Cycle()
         {
-            mode = (mode + 1) % Modes.Length;
+            mode = (mode + 1) % (Modes.Length + 1);
             return mode;
         }
 
@@ -60,7 +62,7 @@ namespace WackyTown.Driving
         {
             yaw = car.Heading;
             y = car.Pos.Y;
-            d = Modes[mode].Dist;
+            d = Modes[DriverView ? 0 : mode].Dist;
             Update(0, car, 1);
         }
 
@@ -94,7 +96,7 @@ namespace WackyTown.Driving
         // camera.js update(dt, car, baseFov) for a car on the town's streets. With dt 0 (the game is paused) nothing eases.
         public void Update(double dt, Car car, double baseFov)
         {
-            Mode m = Modes[mode];
+            Mode m = Modes[DriverView ? 0 : mode];
             double sp = Math.Sqrt(car.Vel.X * car.Vel.X + car.Vel.Z * car.Vel.Z);
             t += dt;
             // follow a blend of where the car points and where it is actually going (drifts look great)

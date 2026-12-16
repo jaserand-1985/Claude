@@ -15,7 +15,7 @@ namespace WackyTown.Driving
 
     public static class StuntCourses
     {
-        // The twenty stunt courses, in the order the game lists them. A new array each call, so a test may change a clock.
+        // The stunt courses, in the order the game lists them. A new array each call, so a test may change a clock.
         public static StuntCourse[] All()
         {
             return new[]
@@ -36,10 +36,11 @@ namespace WackyTown.Driving
                 Make("twin", "Twin Gaps", 4, 100, "A stacked ring over the start, two double jumps back to back, the second with a faster window, a tunnel, a loop and a sweeper with open edges."),
                 Make("summit", "Summit Control", 4, 100, "A stacked ring over the start, a steep climb over a tight crest, a double jump, a loop and a sweeper with open edges."),
                 Make("triple", "Triple Trouble", 4, 75, "A stacked ring over the start, then two rows of three gaps with short islands between them, a tunnel, a loop and an open sweeper. The speed has to stay in a narrow window all the way through."),
-                Make("gatekeep", "Gate Keeper", 4, 100, "A stacked ring over the start, then five gaps that need 44 to 48 m/s, with speed pads, a loop, a sweeper with open edges and a rock tunnel."),
-                Make("climbdrop", "Summit Drop", 4, 100, "A stacked ring over the start, a long steep climb over a tight crest, a drop, then a gap that needs 46 m/s. After a loop, an open sweeper, humps and a tunnel, a last gap needs 44 m/s."),
+                Make("gatekeep", "Gate Keeper", 4, 100, "A stacked ring over the start, then five gaps that need 98 to 107 mph, with speed pads, a loop, a sweeper with open edges and a rock tunnel."),
+                Make("climbdrop", "Summit Drop", 4, 100, "A stacked ring over the start, a long steep climb over a tight crest, a drop, then a gap that needs 103 mph. After a loop, an open sweeper, humps and a tunnel, a last gap needs 98 mph."),
                 Make("loopline", "Loop Relay", 4, 85, "A stacked ring over the start, then three loops and two double jumps, with an open sweeper before the finish."),
                 Make("finale", "Grand Finale", 4, 105, "A stacked ring over the start, then a crest, a tunnel, a double jump, a controlled crest, two gaps, a loop and an open sweeper."),
+                Make("ribbonrush", "Ribbon Rush", 2, 76, "Follow the red ribbon downhill, loop through the bows and jump the gift gap."),
             };
         }
 

@@ -156,7 +156,82 @@ namespace WackyTown.Town
         {
             Size = (int)Math.Ceiling((Off * 2) * K);
             BuildBase(town, landmarks);
-            TownPicture = new MinimapPicture(Base, Size, Size, Off, Off);
+            int width = Size;
+            if (town.EastRoad != null)
+            {
+                width = (int)Math.Ceiling(PX(town.EastEnd+255));
+                Fill(Size,0,width-Size,Size,"#8cc97a");
+                Fill(PX(620),0,width-PX(620),Size,"#c77c52");
+                Fill(PX(1520),PX(-104),286*K,194*K,"#ffcf8e");
+                Fill(PX(1806),0,width-PX(1806),Size,"#30acb7");
+                Fill(PX(1515),PX(90),300*K,Size-PX(90),"#30acb7");
+                for (float x=344;x<680;x+=5)
+                    Line(PX(x),PX(town.EastRiver(x)),PX(x+5),PX(town.EastRiver(x+5)),26*K,"#4fa6e0",0);
+                foreach(int gap in new[]{CanyonRoute.Sky,CanyonRoute.Arch})
+                    Line(PX(gap),PX(-242),PX(gap),PX(242),69*K,"#30acb7",0);
+                for(int x=300;x<CanyonRoute.First;x+=4)
+                    Line(PX(x),PX(town.EastRoad(x)),PX(x+4),PX(town.EastRoad(x+4)),14*K,
+                        CanyonRoute.Bore(x+2)?"#3d324d":CanyonRoute.Span(x+2)?"#ed563f":"#5b5e70",0);
+                for(int x=CanyonRoute.First;x<=CanyonRoute.Last;x+=64)
+                    Line(PX(x),PX(-71),PX(x),PX(71),14*K,"#5b5e70",0);
+                for(int z=-64;z<=64;z+=64)
+                    Line(PX(1577),PX(z),PX(1783),PX(z),14*K,"#5b5e70",0);
+                Round(PX(1794),PX(-6),12*K,12*K,3,"#ed563f");
+            }
+            double origin=Off;
+            if(town.WestGround!=null)
+            {
+                const int shift=600; // whole pixels so the existing streets stay aligned
+                foreach(var shape in Base) { shape.X+=shift; shape.X1+=shift; }
+                width+=shift;
+                origin+=shift/K;
+                double W(double u)=>PX(-u)+shift;
+                Fill(0,0,shift,Size,"#54855c");
+                Fill(W(1282),PX(-99),254*K,198*K,"#e7c48c");
+                foreach(int gorge in new[]{WestRoute.HighSpan,WestRoute.LowSpan})
+                    Line(W(gorge),PX(-75),W(gorge),PX(92),39*K,"#4fa6e0",0);
+                for(int u=300;u<WestRoute.FirstStreet;u+=4)
+                    Line(W(u),PX(WestRoute.Center(u)),W(u+4),PX(WestRoute.Center(u+4)),WestRoute.Width*K,
+                        WestRoute.Tunnel(u+2)?"#403854":WestRoute.Bridge(u+2)?"#b77946":"#646472",0);
+                for(int u=WestRoute.FirstStreet;u<=WestRoute.LastStreet;u+=WestRoute.Block)
+                    Line(W(u),PX(-67),W(u),PX(67),14*K,"#5b5e70",0);
+                for(int z=-60;z<=60;z+=60)
+                    Line(W(1049),PX(z),W(1255),PX(z),14*K,"#5b5e70",0);
+                Round(W(1272),PX(-5),10*K,10*K,1,"#b93636");
+            }
+            int rise=0;
+            if(town.HighGround!=null)
+            {
+                rise=(int)Math.Ceiling((HighRoute.End-Off)*K);
+                foreach(var shape in Base){shape.Y+=rise;shape.Y1+=rise;}
+                double X(double x)=>(x+origin)*K;
+                double Y(double s)=>PX(-s)+rise;
+                Fill(0,0,width,rise,"#527767");
+                foreach(int city in HighRoute.Cities)
+                {
+                    double x=HighRoute.X(city);
+                    Fill(X(x-120),Y(city+120),240*K,240*K,"#d6ac78");
+                    for(int i=-108;i<=108;i+=54)
+                    {
+                        Line(X(x+i),Y(city-115),X(x+i),Y(city+115),14*K,"#515165",0);
+                        Line(X(x-115),Y(city+i),X(x+115),Y(city+i),14*K,"#515165",0);
+                    }
+                }
+                for(int s=300;s<HighRoute.Finish;s+=4)
+                    Line(X(HighRoute.X(s)),Y(s),X(HighRoute.X(s+4)),Y(s+4),14*K,
+                        HighRoute.Tunnel(s+2)?"#303348":HighRoute.Bridge(s+2)?"#df5c40":"#646472",0);
+                Fill(X(HighRoute.X(HighRoute.Station)-32),Y(HighRoute.Finish),64*K,64*K,"#db9a53");
+                var market=MarketRoad.Line;
+                for(int i=0;i<market.Length-1;i+=3)
+                {
+                    var a=market[i]; var b=market[Math.Min(i+3,market.Length-1)];
+                    Line(X(a.x),Y(a.s),X(b.x),Y(b.s),2*MarketRoad.HalfWidth*K,"#d79460",0);
+                }
+                Round(X(82),Y(5167),18*K,18*K,4,"#ed394e");
+                Fill(X(-172),Y(3554),54*K,64*K,"#efc35a");
+                Fill(X(-172),Y(3534),272*K,20*K,"#efc35a");
+            }
+            TownPicture = new MinimapPicture(Base, width, Size+rise, origin, Off+rise/K);
             Current = TownPicture;
         }
 

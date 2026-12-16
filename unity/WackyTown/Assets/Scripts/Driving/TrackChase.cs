@@ -12,7 +12,7 @@ namespace WackyTown.Driving
     {
         // MODES in camera.js: how far behind the car the camera sits, how high, how far ahead it looks, and how high
         // above the car's up it looks. The modes are the chase cam (0), the far cam (1) and the bumper cam (2).
-        public const int ModeCount = 3;
+        public const int ModeCount = 4;
 
         public struct CamMode
         {
@@ -23,6 +23,7 @@ namespace WackyTown.Driving
         {
             switch (((mode % ModeCount) + ModeCount) % ModeCount)
             {
+                case 3: // keep the chase pose warm while driving inside the car
                 case 0: return new CamMode { Dist = 9.2, H = 3.5, Look = 1.5, Ahead = 4 };
                 case 1: return new CamMode { Dist = 14.5, H = 6.2, Look = 1.2, Ahead = 6 };
                 default: return new CamMode { Dist = 5.6, H = 2.3, Look = 1.6, Ahead = 8 };
@@ -36,6 +37,7 @@ namespace WackyTown.Driving
             {
                 case 0: return "Chase cam";
                 case 1: return "Far cam";
+                case 3: return "Driver view";
                 default: return "Bumper cam";
             }
         }

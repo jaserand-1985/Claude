@@ -18,8 +18,10 @@ namespace WackyTown.Game
         const int Across = 32, Down = 16;
 
         GameObject root;
+        Camera skyCamera;
         Material material;
         SkyLook timeOfDay;
+        SkyTint activeTint;
         string tier;                     // "high", "medium" or "low"
 
         // The sky of a level: the dome goes under the camera, and the sky and the fog start at the given time of day and graphics setting.
@@ -45,21 +47,116 @@ namespace WackyTown.Game
                 renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = false;
+                // URP draws its skybox after opaque geometry. It would overwrite this depth-free dome.
+                Camera cam = parent.GetComponent<Camera>();
+                if (cam != null && cam.clearFlags == CameraClearFlags.Skybox)
+                {
+                    skyCamera = cam;
+                    cam.clearFlags = CameraClearFlags.SolidColor;
+                }
             }
-            SetQuality(qualitySetting);
             SetTimeOfDay(timeOfDayName);
         }
 
+        public void Release()
+        {
+            if (skyCamera != null && skyCamera.clearFlags == CameraClearFlags.SolidColor)
+                skyCamera.clearFlags = CameraClearFlags.Skybox;
+            if (root != null)
+            {
+                ReleaseObject(root.GetComponent<MeshFilter>().sharedMesh);
+                ReleaseObject(root);
+            }
+            if (material != null) ReleaseObject(material);
+        }
+
+        static void ReleaseObject(UnityEngine.Object obj)
+        {
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
+        }
+
         // setTimeOfDay in render.js: the sky and the fog take the time of day's colours. The fog's distances stay as they are.
+        bool cycling;
+        float darkness;
+        public bool LighthouseNight => activeTint==null && darkness>.7f;
+        sealed class Palette
+        {
+            public Color Top,Mid,Hor,Ground,Sun,Fog,Upper,Lower;
+            public Vector4 SkyLight,GroundLight,Direction;
+            public float Night,Power;
+            public Palette(SkyLook s)
+            {
+                Top=UiKit.Hex(s.Top); Mid=UiKit.Hex(s.Mid); Hor=UiKit.Hex(s.Hor);
+                Ground=UiKit.Hex(s.Ground); Sun=UiKit.Hex(s.Sun); Fog=UiKit.Hex(s.Fog);
+                Upper=UiKit.Hex(s.HemiSky)*s.HemiI; Lower=UiKit.Hex(s.HemiGround)*s.HemiI;
+                Night=s.Night; Power=s.SunI/Mathf.PI; Direction=SunDirection(s);
+                FabricLight(s,Night,out SkyLight,out GroundLight);
+            }
+        }
+        readonly Palette noon=new Palette(SkyLook.Of("day")), dusk=new Palette(SkyLook.Of("sunset")),
+            midnight=new Palette(SkyLook.Of("night"));
+
+        public void Weather(float seconds,float storm,float snow)
+        {
+            if(material==null) return;
+            material.SetFloat("_Storm",storm);
+            if(activeTint!=null) return;
+            float t=DriveWeather.Day(seconds);
+            Palette a,b;
+            float k;
+            if(!cycling){a=b=timeOfDay.Name=="night"?midnight:timeOfDay.Name=="sunset"?dusk:noon;k=0;}
+            else if(t<.39f){a=noon;b=dusk;k=Mathf.InverseLerp(.22f,.39f,t);}
+            else if(t<.52f){a=dusk;b=midnight;k=Mathf.InverseLerp(.39f,.52f,t);}
+            else if(t<.83f){a=midnight;b=dusk;k=Mathf.InverseLerp(.71f,.83f,t);}
+            else {a=dusk;b=noon;k=Mathf.InverseLerp(.83f,1,t);}
+            k=Mathf.SmoothStep(0,1,k);
+            darkness=Mathf.Lerp(a.Night,b.Night,k);
+            Color Mix(Color x,Color y)=>Color.Lerp(x,y,k);
+            var haze=Color.Lerp(new Color(.29f,.35f,.44f),new Color(.64f,.71f,.79f),snow);
+            haze*=Mathf.Lerp(1,.31f,darkness);
+            float dim=1-.58f*storm;
+            RenderSettings.fogColor=Color.Lerp(Mix(a.Fog,b.Fog),haze,storm);
+            RenderSettings.fogStartDistance=Mathf.Lerp(RenderSettings.fogStartDistance,24,storm);
+            RenderSettings.fogEndDistance=Mathf.Lerp(RenderSettings.fogEndDistance,Mathf.Lerp(350,240,snow),storm);
+            material.SetColor("_Top",Color.Lerp(Mix(a.Top,b.Top),haze*.46f,storm));
+            material.SetColor("_Mid",Color.Lerp(Mix(a.Mid,b.Mid),haze*.82f,storm));
+            material.SetColor("_Hor",RenderSettings.fogColor);
+            material.SetColor("_Ground",Mix(a.Ground,b.Ground)*dim);
+            material.SetColor("_SunCol",Mix(a.Sun,b.Sun)*(1-storm));
+            Vector4 dir=Vector4.Lerp(a.Direction,b.Direction,k).normalized;
+            material.SetVector("_SunDir",dir);
+            material.SetFloat("_Night",darkness);
+            material.SetFloat("_Clouds",Mathf.Lerp(.97f,.59f,darkness)+storm*.45f);
+            var sun=RenderSettings.sun;
+            if(sun!=null)
+            {
+                sun.transform.rotation=Quaternion.LookRotation(new Vector3(-dir.x,-dir.y,dir.z));
+                sun.color=Mix(a.Sun,b.Sun);
+                sun.intensity=Mathf.Lerp(a.Power,b.Power,k)*(1-.83f*storm);
+            }
+            RenderSettings.ambientSkyColor=Mix(a.Upper,b.Upper)*dim;
+            RenderSettings.ambientGroundColor=Mix(a.Lower,b.Lower)*dim;
+            RenderSettings.ambientEquatorColor=(RenderSettings.ambientSkyColor+RenderSettings.ambientGroundColor)*.5f;
+            var skyLight=Vector4.Lerp(a.SkyLight,b.SkyLight,k)*dim;
+            var groundLight=Vector4.Lerp(a.GroundLight,b.GroundLight,k)*dim;
+            skyLight.w=1;
+            groundLight.w=Mathf.Max(darkness,storm*.68f);
+            Shader.SetGlobalVector("_WackySkyLight",skyLight);
+            Shader.SetGlobalVector("_WackyGroundLight",groundLight);
+        }
+
         public void SetTimeOfDay(string name)
         {
+            cycling=name=="cycle";
             timeOfDay = SkyLook.Of(name);
-            Paint(timeOfDay.Top, timeOfDay.Mid, timeOfDay.Hor, timeOfDay.Ground, timeOfDay.Night, 0f, timeOfDay.Fog);
+            darkness=timeOfDay.Night;
+            SetTint(activeTint);
             ApplyLights(timeOfDay);
         }
 
         // setTimeOfDay's lights in render.js: the sun takes the time of day's direction, colour and strength, and the hemisphere light's
-        // colours become the scene's ambient (for the URP-lit road and town; the plush shaders keep their own sky term). The sun is the
+        // colours become the scene's ambient (for the URP-lit road and town; the fabric shader gets its own linear hemisphere below). The sun is the
         // scene's (RenderSettings.sun, which the Game scene sets); with none, the lights are left as they are. three.js's lit materials
         // divide a light's strength by pi where Unity's do not, so the sun's intensity is sunI / pi. The ambient's strength is a first
         // guess (the hemisphere's colours times its intensity, standing in for the image-based lighting too), to be judged by eye.
@@ -85,6 +182,8 @@ namespace WackyTown.Game
         // day's sky back. The fog then takes the park's distances, which the tier has for the park.
         public void SetTint(SkyTint tint)
         {
+            activeTint = tint;
+            if(tint!=null) ApplyLights(timeOfDay);
             SkyLook s = timeOfDay;
             bool park = tint != null && s.Name == "day";
             string top = park && tint.Top != null ? tint.Top : s.Top;
@@ -93,21 +192,50 @@ namespace WackyTown.Game
             string ground = park && tint.Ground != null ? tint.Ground : s.Ground;
             string fog = park && tint.Fog != null ? tint.Fog : s.Fog;
             float night = park && tint.Night.HasValue ? tint.Night.Value : s.Night;
-            // the clouds show on a park only, and not on the low tier
-            float clouds = park && tier != "low" && tint.Clouds.HasValue ? tint.Clouds.Value : 0f;
+            float clouds = park ? tint.Clouds ?? 0f : (night>.8f ? .59f : .97f);
+            if(material!=null) material.SetFloat("_SimpleClouds",tier=="low" ? 1 : 0);
             Paint(top, mid, hor, ground, night, clouds, fog);
+            // The space park has its own night strength even at noon.
+            FabricLight(s, night, out Vector4 upper, out Vector4 lower);
+            Shader.SetGlobalVector("_WackySkyLight", upper);
+            Shader.SetGlobalVector("_WackyGroundLight", lower);
             float[] distances = FogOf(tier, park);
+            baseStart=distances[0]; baseEnd=distances[1];
             RenderSettings.fogStartDistance = distances[0];
             RenderSettings.fogEndDistance = distances[1];
         }
 
-        // applyQuality in render.js: a graphics tier moves the fog's distances (the tier's own, not a park's)
+        float baseStart,baseEnd,originalFar;
+        public void MountainVisibility(Camera camera,bool active)
+        {
+            if(camera==null) return;
+            if(originalFar==0) originalFar=camera.farClipPlane;
+            float t=active?Mathf.SmoothStep(0,1,Mathf.InverseLerp(340,1200,camera.transform.position.z)):0;
+            float range=tier=="low"?1550:tier=="medium"?2900:4900;
+            camera.farClipPlane=Mathf.Lerp(originalFar,range,t);
+            RenderSettings.fogStartDistance=Mathf.Lerp(baseStart,range*.19f,t);
+            RenderSettings.fogEndDistance=Mathf.Lerp(baseEnd,range,t);
+        }
+
+        // Linear irradiance for dyed cloth. A neutral fill keeps dark paint readable at night.
+        // Upper.w enables the hemisphere for this scene. Lower.w drives the existing window and clock masks.
+        public static void FabricLight(SkyLook look, float night, out Vector4 upper, out Vector4 lower)
+        {
+            float n = Mathf.Clamp01(night);
+            float fill = Mathf.Lerp(0.105f, 0.058f, n);
+            Color bounce = new Color(fill, fill, fill);
+            float gain = look.HemiI * Mathf.Lerp(0.82f, 0.50f, Mathf.Max(0f, n - look.Night));
+            Color sky = UiKit.Hex(look.HemiSky).linear * gain + bounce;
+            Color ground = UiKit.Hex(look.HemiGround).linear * (gain * 0.82f) + bounce;
+            upper = new Vector4(sky.r, sky.g, sky.b, 1f);
+            lower = new Vector4(ground.r, ground.g, ground.b, n);
+        }
+
+        // Keep the active park's clouds and visibility distance when the quality changes.
         public void SetQuality(string setting)
         {
             tier = TierOf(setting);
-            float[] distances = FogOf(tier, false);
-            RenderSettings.fogStartDistance = distances[0];
-            RenderSettings.fogEndDistance = distances[1];
+            if (timeOfDay != null) SetTint(activeTint);
         }
 
         // The sky's colours and clouds and night, and the fog's colour. The sun is the time of day's, as render.js sets it.

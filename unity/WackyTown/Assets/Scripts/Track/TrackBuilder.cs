@@ -68,7 +68,7 @@ namespace WackyTown.Tracks
         // at lower speeds than the web game's and its flight is shorter than at 9.81 (it felt floaty there). A track built with any gravity
         // keeps the web game's shape: each gap's speed is scaled by sqrt(g / DesignGravity), which leaves its arc (g / v^2) as it was.
         // The parity checks build with 15.
-        public const double DefaultGravity = 12.0;
+        public const double DefaultGravity = 13.0;
 
         static double SStep(double x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
         static double SStepD(double x) => (x <= 0 || x >= 1) ? 0 : 6 * x * (1 - x);

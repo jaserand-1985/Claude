@@ -30,6 +30,7 @@ namespace WackyTown.Game
         public TrackPath Path { get; private set; }
 
         TrackDriver driver;
+        float wheelRest;
         readonly List<Transform> wheels = new List<Transform>(); // the plush wheels, turned by Place()
         readonly List<bool> wheelFront = new List<bool>();       // true for the front pair, which steer
         double accumulator;
@@ -160,7 +161,7 @@ namespace WackyTown.Game
             Car c = Vehicle;
             double[] f = Rider.Nose, n = Rider.Up;
             double x = c.Pos.X, y = c.Pos.Y, z = c.Pos.Z;
-            if (Rider.Grounded && !Rider.Off)
+            if (c.WheelTravel == null && Rider.Grounded && !Rider.Off)
             {
                 double lift = ChordLift(Rider.S);
                 x += n[0] * lift;
@@ -180,6 +181,12 @@ namespace WackyTown.Game
             {
                 float roll = (float)(Math.IEEERemainder(Vehicle.Spin, 2 * Math.PI) * Mathf.Rad2Deg);
                 float turn = wheelFront[i] ? (float)(-Vehicle.SteerVis * Mathf.Rad2Deg) : 0f;
+                if (c.WheelTravel != null)
+                {
+                    Vector3 p = wheels[i].localPosition;
+                    p.y = wheelRest + c.WheelTravel[i];
+                    wheels[i].localPosition = p;
+                }
                 wheels[i].localRotation = Quaternion.Euler(roll, turn, 0f);
             }
         }
@@ -238,6 +245,7 @@ namespace WackyTown.Game
                     wheel.transform.localPosition = new Vector3((float)(-sx * car.WheelX), (float)car.Wr, (float)(sz * car.WheelZ));
                     wheel.AddComponent<MeshFilter>().sharedMesh = sx > 0 ? mirrored : plain;
                     wheel.AddComponent<MeshRenderer>().sharedMaterial = material;
+                    wheelRest = (float)car.Wr;
                     wheels.Add(wheel.transform);
                     wheelFront.Add(sz > 0);
                 }
